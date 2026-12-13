@@ -72,8 +72,11 @@ def test_dcf_calculator_matches_the_engine():
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is not installed")
 def test_rule_11ua_logic_node_suite_passes():
     node = shutil.which("node")
+    # Pass files, not the folder: Node 24 treats a folder argument as a module to load.
+    test_files = sorted(str(path) for path in (ROOT / "tests" / "js").glob("*.test.mjs"))
+    assert test_files, "no Node test files found"
     result = subprocess.run(  # nosec B603 - fixed arguments, no user input
-        [node, "--test", str(ROOT / "tests" / "js")],
+        [node, "--test", *test_files],
         capture_output=True, text=True, timeout=120, check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
