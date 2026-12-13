@@ -77,6 +77,24 @@ RL_HIGHLIGHT_BLUE = colors.HexColor("#DBEAFE")
 
 # ── Formatting Helpers ───────────────────────────────────────────────────────
 
+def _latest_actuals(normalized_financials: Any) -> dict:
+    """Last actual revenue, EBITDA and PAT from the input; a key is left out when its value is missing."""
+    if normalized_financials is None:
+        return {}
+    from src.engine.orchestrator import _to_hist_dict
+
+    try:
+        hist = _to_hist_dict(normalized_financials)
+    except Exception:  # unknown input shape: fall back to the period heuristic
+        return {}
+    out = {}
+    for key in ("revenue", "ebitda", "pat"):
+        series = hist.get(key) or []
+        if series and series[-1] is not None:
+            out[key] = float(series[-1])
+    return out
+
+
 def _fmt_currency(val: Any, decimals: int = 1, prefix: str = "") -> str:
     """Format a currency / numeric value cleanly."""
     if val is None or val == "" or (isinstance(val, float) and (math.isnan(val) or math.isinf(val))):
@@ -272,6 +290,11 @@ class ExecutivePackCompiler:
         last_rev = (rev_dict.get(last_hist_p, 0.0) if last_hist_p else 0.0) or 0.0
         last_ebitda = (ebitda_dict.get(last_hist_p, 0.0) if last_hist_p else 0.0) or 0.0
         last_net_income = (pat_dict.get(last_hist_p, 0.0) if last_hist_p else 0.0) or 0.0
+        # Prefer the actual input over guessing which output periods are historical.
+        actuals = _latest_actuals(normalized_financials)
+        last_rev = actuals.get("revenue", last_rev)
+        last_ebitda = actuals.get("ebitda", last_ebitda)
+        last_net_income = actuals.get("pat", last_net_income)
 
         preview = {
             "ev_base": float(dcf_base.get("enterprise_value", 0.0)),

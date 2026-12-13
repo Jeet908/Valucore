@@ -24,6 +24,21 @@ def test_memo_shows_net_debt_and_failed_audit():
     assert "nothing flagged" in memo
 
 
+def test_memo_states_the_reporting_unit_and_only_the_checks_that_ran():
+    memo = build_upload_memo("X", "INR", PREVIEW, unit="Crores")
+    assert "*Amounts in INR Crores, except per-share values.*" in memo
+    assert "cash ties out" not in memo
+    assert "*Amounts in INR, except per-share values.*" in build_upload_memo("X", "INR", PREVIEW)
+
+
+def test_preview_latest_year_uses_last_actual_input():
+    from src.exporters.executive_pack import _latest_actuals
+
+    hist = {"revenue": [1200.0, 1380.0, 1560.0], "ebitda": [240.0, 295.0, 355.0], "pat": [128.0, 167.0, None]}
+    assert _latest_actuals(hist) == {"revenue": 1560.0, "ebitda": 355.0}
+    assert _latest_actuals(None) == {}
+
+
 def test_memo_tolerates_missing_and_bad_values():
     memo = build_upload_memo("X", "INR", {"revenue": "n/a"})
     assert "Revenue: INR 0.00" in memo

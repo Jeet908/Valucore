@@ -33,6 +33,12 @@ def test_net_debt_is_zero_when_balance_sheet_is_missing():
     assert valuation_date_net_debt({}) == 0.0
 
 
+def test_blank_latest_balance_is_not_read_as_zero():
+    # Debt blank in the latest year: use 500 from the year before, not 0 (which would invent net cash).
+    assert valuation_date_net_debt({"debt": [500.0, None], "cash": [100.0, 100.0]}) == pytest.approx(400.0)
+    assert valuation_date_net_debt({"debt": [200.0, 200.0], "cash": [80.0, None]}) == pytest.approx(120.0)
+
+
 def test_net_cash_adds_to_equity_value():
     out = ModelOrchestrator().run(_hist(debt=200.0, cash=213.0), scenarios=["Base"], n_years=5)
     dcf = out["Base"]["dcf_results"]
