@@ -3933,6 +3933,16 @@
                     <div id="dropzone-inline-error" role="alert" hidden style="margin-top:10px; padding:8px 12px; border-radius:8px; background:rgba(220,38,38,0.08); border:1px solid rgba(220,38,38,0.28); color:#991B1B; font-size:12px; font-weight:500; text-align:left;"></div>
                     <input type="file" id="file-input" style="display: none;" accept=".xlsx,.xls,.csv,.json,.pdf" aria-label="Select financial model file">
                 </div>
+                <details id="assumption-controls" class="bento-cell" style="margin-top:12px; padding:12px 16px; border:1px solid var(--border, #E5E7EB); border-radius:12px; text-align:left;">
+                    <summary style="cursor:pointer; font-weight:600;">Set your own assumptions (optional)</summary>
+                    <p style="font-size:13px; margin:8px 0 12px; opacity:0.8;">Leave blank to use the values calibrated from the company's history. Any value you set needs a written reason, which goes into the report and the audit certificate.</p>
+                    <div id="assumption-rows" style="display:grid; gap:12px;">
+                        <div class="assumption-row" data-field="revenue_growth"><label>Revenue growth per year (%) <input type="number" step="0.1" min="-30" max="60" class="assumption-value" style="width:90px;"></label><textarea class="assumption-reason" rows="2" maxlength="600" placeholder="Why this growth rate?" aria-label="Reason for revenue growth" style="width:100%;"></textarea></div>
+                        <div class="assumption-row" data-field="ebitda_margin"><label>EBITDA margin (%) <input type="number" step="0.1" min="-20" max="80" class="assumption-value" style="width:90px;"></label><textarea class="assumption-reason" rows="2" maxlength="600" placeholder="Why this margin?" aria-label="Reason for EBITDA margin" style="width:100%;"></textarea></div>
+                        <div class="assumption-row" data-field="discount_rate"><label>Discount rate / WACC (%) <input type="number" step="0.1" min="4" max="35" class="assumption-value" style="width:90px;"></label><textarea class="assumption-reason" rows="2" maxlength="600" placeholder="Why this discount rate?" aria-label="Reason for discount rate" style="width:100%;"></textarea></div>
+                        <div class="assumption-row" data-field="terminal_growth"><label>Terminal growth (%) <input type="number" step="0.1" min="-2" max="8" class="assumption-value" style="width:90px;"></label><textarea class="assumption-reason" rows="2" maxlength="600" placeholder="Why this long-term growth?" aria-label="Reason for terminal growth" style="width:100%;"></textarea></div>
+                    </div>
+                </details>
             </div>
         </div>
 

@@ -313,6 +313,34 @@ function showDropzoneError(message) {
     showError(message);
 }
 
+const MIN_REASON_CHARS = 15;
+
+/**
+ * Read the optional assumption controls. A value without a reason, or a
+ * reason without a value, is rejected so every change is explained.
+ * @returns {{field: string, value_pct: number, reason: string}[]}
+ */
+export function collectAssumptions() {
+    const rows = document.querySelectorAll('#assumption-rows .assumption-row');
+    const collected = [];
+    rows.forEach((row) => {
+        const valueInput = row.querySelector('.assumption-value');
+        const reasonInput = row.querySelector('.assumption-reason');
+        const rawValue = valueInput ? valueInput.value.trim() : '';
+        const reason = reasonInput ? reasonInput.value.trim() : '';
+        const label = row.querySelector('label')?.firstChild?.textContent.trim() || row.dataset.field;
+        if (!rawValue && !reason) return;
+        if (!rawValue) throw new Error(`${label}: enter a value or clear the reason.`);
+        const value = Number(rawValue);
+        if (!Number.isFinite(value)) throw new Error(`${label}: enter a number.`);
+        if (reason.length < MIN_REASON_CHARS) {
+            throw new Error(`${label}: give a reason of at least ${MIN_REASON_CHARS} characters.`);
+        }
+        collected.push({ field: row.dataset.field, value_pct: value, reason });
+    });
+    return collected;
+}
+
 export async function handleUpload(file) {
     const state = appState.getState();
     const fileInput = document.getElementById('file-input');
@@ -362,6 +390,17 @@ export async function handleUpload(file) {
         return;
     }
 
+    let assumptions;
+    try {
+        assumptions = collectAssumptions();
+    } catch (validationError) {
+        showToast(validationError.message, 'error');
+        const controls = document.getElementById('assumption-controls');
+        if (controls) controls.open = true;
+        if (fileInput) fileInput.value = '';
+        return;
+    }
+
     clearError();
     appState.setState({ analysisBusy: true, pendingUploadFile: null, pendingAction: null });
     setAccess(account);
@@ -379,6 +418,7 @@ export async function handleUpload(file) {
 
     const formData = new FormData();
     formData.append('file', file);
+    if (assumptions.length) formData.append('assumptions', JSON.stringify(assumptions));
 
     try {
         const uploadAccount = appState.getState().currentAccount;

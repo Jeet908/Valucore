@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Union
 
+from src.engine.assumption_overrides import apply_driver_overrides, parse_overrides, resolve_rates
+
 
 def _to_hist_dict(data: Any) -> dict:
     """Convert various input types to a plain hist dict."""
@@ -103,6 +105,7 @@ class ModelOrchestrator:
         scenarios: List[str] = None,
         n_years: int = 5,
         valuation_inputs: Optional[Any] = None,
+        assumption_overrides: Optional[Any] = None,
     ) -> Dict[str, Any]:
         """
         Run the full engine pipeline.
@@ -126,7 +129,8 @@ class ModelOrchestrator:
         is_startup = hist.get("is_startup", False)
 
         # Calibrate drivers
-        base_drivers = self.calibrator.calibrate(hist)
+        overrides = parse_overrides(assumption_overrides)
+        base_drivers, assumption_log = apply_driver_overrides(self.calibrator.calibrate(hist), overrides)
         all_scenarios = self.calibrator.generate_scenarios(base_drivers)
 
         # Valuation inputs (defaults)
@@ -176,7 +180,7 @@ class ModelOrchestrator:
                 debt_weight=vi["debt_weight"],
             )
             ufcf = self.dcf_engine.compute_ufcf(model_output)
-            tgr = vi["terminal_growth_rate"]
+            wacc, tgr, rate_log = resolve_rates(wacc, vi["terminal_growth_rate"], overrides)
             ebitda_terminal = model_output.is_ebitda[-1] if model_output.is_ebitda else None
             tv = self.dcf_engine.compute_terminal_value(
                 ufcf, wacc, tgr,
@@ -224,6 +228,7 @@ class ModelOrchestrator:
                 "dcf_results": dcf_results,
                 "sensitivity_wacc_tgr": sensitivity,
                 "startup_metrics": startup_metrics,
+                "assumption_log": [entry.to_dict() for entry in (assumption_log + rate_log)],
             }
 
         return engine_output

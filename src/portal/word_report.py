@@ -191,6 +191,29 @@ def _market_check(doc: Document, check: Mapping[str, Any] | None, currency: str)
     doc.add_paragraph(str(check.get("verdict") or ""))
 
 
+def _valuer_judgements(doc: Document, log: list[Mapping[str, Any]] | None) -> None:
+    """Assumptions the valuer changed from the calibrated values, with reasons."""
+    if not log:
+        return
+    _heading(doc, "Valuer's judgements")
+    doc.add_paragraph(
+        "The following assumptions were changed from the values calibrated from the company's own history. "
+        "Each change and its reason is recorded in the audit certificate."
+    )
+    table = doc.add_table(rows=1, cols=4)
+    table.style = "Light Grid Accent 1"
+    for cell, text in zip(table.rows[0].cells, ("Assumption", "Calibrated", "Used", "Reason")):
+        cell.text = text
+        cell.paragraphs[0].runs[0].bold = True
+    for entry in log:
+        cells = table.add_row().cells
+        cells[0].text = str(entry.get("label") or entry.get("field") or "")
+        cells[1].text = _pct(entry.get("calibrated_pct"))
+        cells[2].text = _pct(entry.get("override_pct"))
+        cells[3].text = str(entry.get("reason") or "")
+    doc.add_paragraph()
+
+
 def _range(doc: Document, monte_carlo: Mapping[str, Any] | None, currency: str) -> None:
     if not monte_carlo:
         return
@@ -262,6 +285,7 @@ def build_word_report(
     _methodology(doc, company)
     _regulatory(doc, purpose)
     _conclusion(doc, company)
+    _valuer_judgements(doc, result.get("assumption_log"))
     _market_check(doc, result.get("market_check"), str(company.get("currency") or ""))
     _range(doc, result.get("monte_carlo"), str(company.get("currency") or ""))
     _checks(doc, result.get("accounting_audit"), result.get("merkle_root_sha256"))

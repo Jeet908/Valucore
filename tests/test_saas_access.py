@@ -216,3 +216,15 @@ def test_invalid_razorpay_webhook_signature_is_rejected(client, monkeypatch):
         headers={"X-Razorpay-Signature": "invalid"},
     )
     assert response.status_code == 400
+
+
+def test_upload_rejects_assumption_without_reason(client):
+    csrf, _ = register_and_sign_in(client, "assume@example.com")
+    response = client.post(
+        "/api/v1/model/generate-pack",
+        headers={"X-CSRF-Token": csrf},
+        data={"assumptions": '[{"field": "discount_rate", "value_pct": 14, "reason": "short"}]'},
+        files={"file": ("sample.xlsx", b"workbook-data", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    assert response.status_code == 422
+    assert "reason" in response.json()["detail"]

@@ -480,6 +480,7 @@ def generate_pack_task(
     job_id: str,
     user_id: str,
     input_path: str,
+    assumption_overrides: list | None = None,
 ) -> dict[str, Any]:
     """
     Generates multi-method valuation workbook, tear-sheet PDF, and presentation
@@ -506,14 +507,16 @@ def generate_pack_task(
         output_dir = workspace / "client_outbox"
         inferred_name = Path(original_input_name).stem.replace("_", " ").strip() or "Uploaded Company"
         import inspect
-        if "metadata_override" in inspect.signature(process_file).parameters:
-            pack = process_file(
-                file_path=input_path,
-                output_dir=str(output_dir),
-                metadata_override={"name": inferred_name},
-            )
-        else:
-            pack = process_file(file_path=input_path, output_dir=str(output_dir))
+        accepted = inspect.signature(process_file).parameters
+        optional_kwargs = {
+            "metadata_override": {"name": inferred_name},
+            "assumption_overrides": assumption_overrides,
+        }
+        pack = process_file(
+            file_path=input_path,
+            output_dir=str(output_dir),
+            **{key: value for key, value in optional_kwargs.items() if key in accepted},
+        )
         emit_job_progress(job_id, "wacc_dcf", 50, "Running Hamada relevering & WACC cost of capital...", 1.4)
         emit_job_progress(job_id, "monte_carlo", 70, "Simulating 10,000 Monte Carlo stochastic scenarios...", 2.1)
         emit_job_progress(job_id, "invariants", 88, "Verifying 6 structural accounting invariant gates (0.000000e+00 error)...", 2.8)
@@ -938,6 +941,7 @@ def generate_pack_task(
             "sensitivity": sensitivity,
             "monte_carlo": monte_carlo,
             "dupont_roe": dupont_roe,
+            "assumption_log": list(base_eng.get("assumption_log") or []),
             "files": download_links,
             "_s3_keys": s3_keys,
             "_private_files": private_files,

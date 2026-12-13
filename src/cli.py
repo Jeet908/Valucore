@@ -42,6 +42,7 @@ def process_file(
     n_years: int = 5,
     metadata_override: dict | None = None,
     valuation_inputs_override: dict | None = None,
+    assumption_overrides: list | None = None,
 ) -> dict:
     """
     Ingests financial statement file, runs 3-statement + DCF engine, and
@@ -100,6 +101,7 @@ def process_file(
         scenarios=scenarios,
         n_years=n_years,
         valuation_inputs=valuation_inputs_override,
+        assumption_overrides=assumption_overrides,
     )
 
     os.makedirs(output_dir, exist_ok=True)
@@ -141,6 +143,8 @@ def process_file(
         "enterprise_value": float(dcf_b.get("enterprise_value", 0.0) or 0.0),
         "equity_value": float(dcf_b.get("equity_value", 0.0) or 0.0),
         "value_per_share": float(dcf_b.get("price_per_share", 0.0) or 0.0),
+        # Valuer overrides and their reasons are hashed into the solve stage.
+        "assumption_overrides": list(base_eng.get("assumption_log") or []),
     }
     provenance = build_provenance_ledger(
         job_id=str(metadata.get("job_id") or f"JOB-{clean_name[:16].upper()}"),

@@ -10,13 +10,14 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Request, Response, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
 from starlette.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from src.cli import SUPPORTED_EXTS
+from src.engine.assumption_overrides import AssumptionError, parse_overrides, to_payload
 from src.storage import object_store
 from src.workers.celery_app import celery_app
 from src.workers.tasks import generate_pack_task, live_scrape_task
@@ -158,13 +159,18 @@ def _run_live_job_fallback(
         _update_job(job_id, status="failed", error_code="execution_failed")
 
 
-def _run_upload_job_fallback(job_id: str, user_id: str, input_path: str) -> None:
+def _run_upload_job_fallback(
+    job_id: str,
+    user_id: str,
+    input_path: str,
+    assumption_overrides: list | None = None,
+) -> None:
     """Fallback in-process execution for file uploads when Celery is not active."""
     try:
         if hasattr(generate_pack_task, "apply"):
-            generate_pack_task.apply(args=[job_id, user_id, input_path])
+            generate_pack_task.apply(args=[job_id, user_id, input_path, assumption_overrides])
         else:
-            generate_pack_task(None, job_id, user_id, input_path)
+            generate_pack_task(None, job_id, user_id, input_path, assumption_overrides)
     except Exception as exc:
         logger.exception("Fallback upload valuation job failed for %s: %s", job_id, exc)
         _update_job(job_id, status="failed", error_code="execution_failed")
@@ -337,12 +343,17 @@ async def generate_pack(
     response: Response,
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
+    assumptions: str | None = Form(None, max_length=8000),
     auth: AuthContext = Depends(require_model_write),
     db: Session = Depends(get_db),
 ) -> dict[str, str]:
     try:
         check_csrf(request)
         user = auth.user
+        try:
+            overrides_payload = to_payload(parse_overrides(assumptions)) or None
+        except AssumptionError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
         filename = Path(file.filename or "upload").name
         extension = Path(filename).suffix.lower()
         if extension not in SUPPORTED_EXTS:
@@ -427,14 +438,14 @@ async def generate_pack(
         if use_celery:
             try:
                 generate_pack_task.apply_async(
-                    args=[job.id, user.id, str(input_path)],
+                    args=[job.id, user.id, str(input_path), overrides_payload],
                     queue="valuation_heavy",
                 )
             except Exception as exc:
                 logger.warning("Failed to enqueue generate_pack_task via Celery (%s); falling back to background thread.", exc)
-                background_tasks.add_task(_run_upload_job_fallback, job.id, user.id, str(input_path))
+                background_tasks.add_task(_run_upload_job_fallback, job.id, user.id, str(input_path), overrides_payload)
         else:
-            background_tasks.add_task(_run_upload_job_fallback, job.id, user.id, str(input_path))
+            background_tasks.add_task(_run_upload_job_fallback, job.id, user.id, str(input_path), overrides_payload)
 
         return {"job_id": job.id, "status": job.status}
     except HTTPException:
