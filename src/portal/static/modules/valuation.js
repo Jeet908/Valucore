@@ -446,6 +446,52 @@ function getCurrencyUnit(currencyCode, defaultNonInr = 'B', explicitUnit = null)
     return defaultNonInr;
 }
 
+/**
+ * Shows what the share price implies (reverse DCF) and the exit-multiple value
+ * beside the model value, so a large gap to the market is explained, not hidden.
+ * @param {object|null} check  result.market_check from the API
+ * @param {string} symbol      currency symbol
+ * @param {HTMLElement|null} anchor  element the panel is placed after
+ */
+function renderMarketCheck(check, symbol, anchor) {
+    const existing = document.getElementById('val-market-check');
+    if (existing) existing.remove();
+    if (!check || !anchor || !anchor.parentElement) return;
+
+    const panel = document.createElement('div');
+    panel.id = 'val-market-check';
+    panel.setAttribute('role', 'note');
+    const inLine = Math.abs(Number(check.gap_pct || 0)) <= 15;
+    panel.style.cssText = `margin-top:10px; padding:10px 12px; border-radius:10px; font-size:12.5px; line-height:1.5; text-align:left; border:1px solid ${inLine ? 'rgba(5,150,105,0.3)' : 'rgba(217,119,6,0.35)'}; background:${inLine ? 'rgba(5,150,105,0.06)' : 'rgba(217,119,6,0.07)'};`;
+
+    const title = document.createElement('strong');
+    title.textContent = 'Market check';
+    panel.appendChild(title);
+
+    const rows = [
+        ['Price implies a discount rate of', check.implied_wacc_pct, `% (model ${Number(check.model_wacc_pct).toFixed(2)}%)`],
+        ['Price implies growth forever of', check.implied_terminal_growth_pct, `% a year (model ${Number(check.model_terminal_growth_pct).toFixed(2)}%)`],
+    ];
+    rows.forEach(([label, val, suffix]) => {
+        if (val == null) return;
+        const line = document.createElement('div');
+        line.textContent = `${label} ${Number(val).toFixed(2)}${suffix}`;
+        panel.appendChild(line);
+    });
+    if (check.exit_multiple_value != null) {
+        const line = document.createElement('div');
+        const mult = check.exit_multiple != null ? ` at ${Number(check.exit_multiple).toFixed(0)}x EBITDA` : '';
+        line.textContent = `Exit-multiple value${mult}: ${symbol}${Number(check.exit_multiple_value).toFixed(2)}`;
+        panel.appendChild(line);
+    }
+    const verdict = document.createElement('div');
+    verdict.style.cssText = 'margin-top:6px; color:var(--text-dim);';
+    verdict.textContent = check.verdict || '';
+    panel.appendChild(verdict);
+
+    anchor.insertAdjacentElement('afterend', panel);
+}
+
 export function renderLiveDashboard(data) {
     const resultsDashboard = document.getElementById('results-dashboard');
     if (resultsDashboard) resultsDashboard.style.display = 'block';
@@ -487,6 +533,7 @@ export function renderLiveDashboard(data) {
     if (valMarketComp) valMarketComp.textContent = isPrivateBenchmark
         ? 'Private Partnership Benchmark (No Public Share Price)'
         : `Market Price: ${symbol}${market.toFixed(2)} (${upside >= 0 ? '+' : ''}${upside.toFixed(2)}% modeled ${upside >= 0 ? 'upside' : 'downside'})`;
+    renderMarketCheck(isPrivateBenchmark ? null : data.market_check, symbol, valMarketComp);
 
     if (isBankFi) {
         const roePct = bankVal && (bankVal.roe_pct ?? (bankVal.roe != null ? (Number(bankVal.roe) <= 1 ? Number(bankVal.roe) * 100 : Number(bankVal.roe)) : null));

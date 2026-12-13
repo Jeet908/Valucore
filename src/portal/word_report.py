@@ -172,6 +172,25 @@ def _conclusion(doc: Document, company: Mapping[str, Any]) -> None:
     _table(doc, rows, header=("Measure", "Result"))
 
 
+def _market_check(doc: Document, check: Mapping[str, Any] | None, currency: str) -> None:
+    """Reverse-DCF cross-check: what the share price implies versus the model."""
+    if not check:
+        return
+    _heading(doc, "Market cross-check")
+    rows: list[tuple[str, str]] = [
+        ("Discount rate implied by the price", _pct(check.get("implied_wacc_pct"))),
+        ("Discount rate used in the model", _pct(check.get("model_wacc_pct"))),
+        ("Growth forever implied by the price", _pct(check.get("implied_terminal_growth_pct"))),
+        ("Growth forever used in the model", _pct(check.get("model_terminal_growth_pct"))),
+    ]
+    if check.get("exit_multiple_value") is not None:
+        multiple = _num(check.get("exit_multiple"))
+        label = f"Value at {multiple:.0f}x EBITDA exit" if multiple else "Value at exit multiple"
+        rows.append((label, _money(check.get("exit_multiple_value"), currency)))
+    _table(doc, rows, header=("Measure", "Result"))
+    doc.add_paragraph(str(check.get("verdict") or ""))
+
+
 def _range(doc: Document, monte_carlo: Mapping[str, Any] | None, currency: str) -> None:
     if not monte_carlo:
         return
@@ -243,6 +262,7 @@ def build_word_report(
     _methodology(doc, company)
     _regulatory(doc, purpose)
     _conclusion(doc, company)
+    _market_check(doc, result.get("market_check"), str(company.get("currency") or ""))
     _range(doc, result.get("monte_carlo"), str(company.get("currency") or ""))
     _checks(doc, result.get("accounting_audit"), result.get("merkle_root_sha256"))
     _conditions_and_signature(doc)

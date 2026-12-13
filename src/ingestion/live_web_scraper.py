@@ -375,6 +375,20 @@ DOMAIN_CATALOG: Dict[str, List[Dict[str, Any]]] = {
 }
 
 
+MAX_WORKING_CAPITAL_DAYS = 730.0
+
+
+def latest_days(balances: List[float], flows: List[float]) -> float:
+    """Days of flow held in the latest balance (balance / flow * 365), 0 when undefined."""
+    if not balances or not flows:
+        return 0.0
+    flow = float(flows[-1] or 0.0)
+    if flow <= 1e-6:
+        return 0.0
+    days = max(0.0, float(balances[-1] or 0.0)) / flow * 365.0
+    return round(min(MAX_WORKING_CAPITAL_DAYS, days), 1)
+
+
 class LiveWebScraper:
     """
     Autonomous multi-source financial scraper and dual-format output generator.
@@ -1133,11 +1147,12 @@ class LiveWebScraper:
         avg_emp = sum(hist["employee_costs"]) / sum(revs)
         avg_oth = sum(hist["other_expenses"]) / sum(revs)
 
-        # Days metrics (safe against zero COGS & capped to prevent WC distortions)
-        sum_cogs = sum(hist["cogs"])
-        avg_ar_days = min(120.0, (sum(hist["receivables"]) / max(1e-6, sum(revs))) * 365.0)
-        avg_inv_days = min(120.0, (sum(hist["inventory"]) / sum_cogs) * 365.0) if sum_cogs > 1e-6 else 0.0
-        avg_ap_days = min(120.0, (sum(hist["payables"]) / sum_cogs) * 365.0) if sum_cogs > 1e-6 else 0.0
+        # Days metrics anchored on the latest actual year. The balances carried here
+        # aggregate other current items, so a generic cap (e.g. 120 days) forces an
+        # artificial one-year swing in working capital and distorts year-1 free cash flow.
+        avg_ar_days = latest_days(hist["receivables"], revs)
+        avg_inv_days = latest_days(hist["inventory"], hist["cogs"])
+        avg_ap_days = latest_days(hist["payables"], hist["cogs"])
 
         # Capex & depr %
         capex_pct = sum(hist["capex"]) / max(1.0, sum(revs))

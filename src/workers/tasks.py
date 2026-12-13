@@ -383,10 +383,21 @@ def live_scrape_task(
             company.get("model_archetype") == "advisory_partnership"
             or not bool(company.get("is_public", True))
         )
+        market_check = None
+        if not is_private_advisory and bank_valuation_summary is None and current_price > 0:
+            try:
+                from financial_engine.valuation.market_implied import market_implied_check
+
+                exit_mult = getattr(model.config.valuation_inputs, "exit_multiple_ev_ebitda", None)
+                check = market_implied_check(model.dcf_result, current_price, exit_mult)
+                market_check = check.to_dict() if check else None
+            except Exception as exc:
+                logger.warning("Market-implied check skipped for %s: %s", job_id, exc)
         result = {
             "status": "success",
             "merkle_root_sha256": provenance.stage_4_merkle_root_sha256,
             "bank_valuation": bank_valuation_summary,
+            "market_check": market_check,
             "company": {
                 "name": company["name"],
                 "ticker": company["ticker"],
