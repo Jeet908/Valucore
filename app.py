@@ -225,6 +225,12 @@ async def serve_portal():
     return _read_page("index.html")
 
 
+@app.get("/tools/rule-11ua-calculator", response_class=HTMLResponse)
+async def serve_rule_11ua_calculator():
+    """Free Rule 11UA net-asset calculator (runs entirely in the browser)."""
+    return _read_page("rule_11ua_calculator.html")
+
+
 @app.get("/favicon.ico", include_in_schema=False)
 async def serve_favicon():
     svg = (
@@ -252,6 +258,7 @@ async def serve_sitemap_xml(request: Request):
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
         f"  <url><loc>{base}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>\n"
         f"  <url><loc>{base}/app</loc><changefreq>daily</changefreq><priority>0.8</priority></url>\n"
+        f"  <url><loc>{base}/tools/rule-11ua-calculator</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>\n"
         f"  <url><loc>{base}/terms</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>\n"
         f"  <url><loc>{base}/privacy</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>\n"
         "</urlset>\n"
