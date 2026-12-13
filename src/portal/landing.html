@@ -3,13 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>ValuCore — Valuation models that balance, audit and ship themselves</title>
-    <meta name="description" content="ValuCore turns a trial balance or a ticker into a balanced three-statement model, DCF, comps, LBO and Monte Carlo valuation, exported to Excel, PDF and PowerPoint with a SHA-256 audit ledger.">
+    <title>ValuCore — Valuation reports for valuers and CA firms, in minutes</title>
+    <meta name="description" content="ValuCore turns a Tally or Excel trial balance into a balanced three-statement model and a DCF valuation, with Excel, PDF and PowerPoint reports where every number is traced to its source. Built for registered valuers, CA firms and finance advisors.">
     <link rel="icon" href="/favicon.ico">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
-    <link rel="stylesheet" href="/static/landing.css">
+    <link rel="stylesheet" href="/static/landing.css?v=2">
 </head>
 <body>
     <div class="scroll-progress" aria-hidden="true"><span></span></div>
@@ -20,12 +20,13 @@
             ValuCore
         </a>
         <nav aria-label="Primary">
+            <a href="#who">Who it's for</a>
             <a href="#how">How it works</a>
-            <a href="#features">Features</a>
-            <a href="#trust">Audit trail</a>
-            <a href="/app#pricing">Pricing</a>
+            <a href="#trust">Why trust it</a>
+            <a href="#pricing">Pricing</a>
+            <a href="#faq">FAQ</a>
         </nav>
-        <a class="btn btn-small" href="/app">Open the app</a>
+        <a class="btn btn-small" href="/app">Start free</a>
     </header>
 
     <main>
@@ -33,43 +34,96 @@
         <section class="hero">
             <svg class="doodle doodle-star" viewBox="0 0 60 60" aria-hidden="true"><path class="draw" d="M30 4 L35 24 L56 30 L35 36 L30 56 L25 36 L4 30 L25 24 Z"/></svg>
             <svg class="doodle doodle-loop" viewBox="0 0 160 80" aria-hidden="true"><path class="draw" d="M4 60 C30 4, 60 4, 70 40 S 110 78, 120 30 S 150 10, 156 24"/></svg>
+            <svg class="doodle doodle-squiggle" viewBox="0 0 120 40" aria-hidden="true"><path class="draw" d="M4 20 Q 16 4, 28 20 T 52 20 T 76 20 T 100 20 T 116 20"/></svg>
 
-            <p class="eyebrow reveal">Financial modelling &amp; valuation engine</p>
+            <p class="eyebrow reveal">For registered valuers, CA firms &amp; finance advisors</p>
             <h1 class="reveal">
-                Make the numbers <em>easier</em>
-                <span class="underlined">to act on.
+                Valuation reports in
+                <span class="underlined">minutes,
                     <svg viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true"><path class="draw" d="M3 16 C60 4, 120 22, 180 10 S 270 6, 297 14"/></svg>
                 </span>
+                <em>not afternoons.</em>
             </h1>
-            <p class="lede reveal">Drop in a trial balance, an ERP export or a ticker. ValuCore builds a balanced three-statement model, runs DCF, comps, LBO and Monte Carlo, and hands you board-ready Excel, PDF and PowerPoint — every number traced to its source.</p>
+            <p class="lede reveal">Upload your client's trial balance from Tally or Excel. ValuCore builds a balanced three-statement model, values the business with a DCF and peer comparison, and gives you Excel, PDF and PowerPoint files you can review, edit and sign.</p>
             <div class="hero-cta reveal">
-                <a class="btn" href="/app">Run a free valuation</a>
+                <a class="btn" href="/app">Run your first valuation free</a>
                 <a class="btn btn-ghost" href="#how">See how it works</a>
             </div>
-            <p class="scribble reveal" aria-hidden="true">no spreadsheet gymnastics ↓</p>
+            <p class="scribble reveal" aria-hidden="true">no card · no install · 1 free report a month ↓</p>
 
-            <div class="model-card reveal" aria-label="Example model output">
+            <div class="model-card reveal" aria-label="Example valuation summary">
                 <div class="model-card-head">
                     <span class="dot"></span><span class="dot"></span><span class="dot"></span>
-                    <span class="mono">dcf_output.xlsx</span>
+                    <span class="mono">client_valuation.xlsx</span>
                 </div>
                 <dl class="kpis">
-                    <div><dt>Enterprise value</dt><dd class="mono" data-count="4820" data-prefix="$" data-suffix="M">$0M</dd></div>
-                    <div><dt>WACC</dt><dd class="mono" data-count="9.4" data-decimals="1" data-suffix="%">0%</dd></div>
-                    <div><dt>Balance-sheet plug</dt><dd class="mono ok">0.00</dd></div>
+                    <div><dt>Equity value</dt><dd class="mono" data-count="48.2" data-decimals="1" data-prefix="₹" data-suffix=" Cr">₹0 Cr</dd></div>
+                    <div><dt>Discount rate</dt><dd class="mono" data-count="13.4" data-decimals="1" data-suffix="%">0%</dd></div>
+                    <div><dt>Balance check</dt><dd class="mono ok">0.00</dd></div>
                 </dl>
                 <svg class="sparkline" viewBox="0 0 300 80" aria-hidden="true">
                     <path class="draw area-line" d="M0 70 L30 62 L60 64 L90 50 L120 52 L150 38 L180 40 L210 26 L240 28 L270 14 L300 10"/>
                 </svg>
-                <span class="annotation" aria-hidden="true">balances to the cent ✓</span>
+                <span class="annotation" aria-hidden="true">balances to the rupee ✓</span>
+                <span class="sticky-note" aria-hidden="true">example output</span>
             </div>
         </section>
 
         <!-- TICKER -->
-        <section class="ticker" aria-label="Supported currencies and standards">
+        <section class="ticker" aria-label="Supported sources and standards">
             <div class="ticker-track">
-                <span>USD · US GAAP</span><span>INR · Ind AS</span><span>EUR · IFRS</span><span>GBP · UK GAAP</span><span>JPY</span><span>SGD</span><span>AUD</span><span>CHF</span><span>Tally</span><span>Zoho Books</span><span>QuickBooks</span><span>Xero</span><span>NetSuite</span>
-                <span aria-hidden="true">USD · US GAAP</span><span aria-hidden="true">INR · Ind AS</span><span aria-hidden="true">EUR · IFRS</span><span aria-hidden="true">GBP · UK GAAP</span><span aria-hidden="true">JPY</span><span aria-hidden="true">SGD</span><span aria-hidden="true">AUD</span><span aria-hidden="true">CHF</span><span aria-hidden="true">Tally</span><span aria-hidden="true">Zoho Books</span><span aria-hidden="true">QuickBooks</span><span aria-hidden="true">Xero</span><span aria-hidden="true">NetSuite</span>
+                <span>Tally</span><span>Excel trial balance</span><span>Zoho Books</span><span>QuickBooks</span><span>Xero</span><span>INR · Ind AS</span><span>USD · US GAAP</span><span>GBP · UK GAAP</span><span>EUR · IFRS</span><span>Listed companies</span>
+                <span aria-hidden="true">Tally</span><span aria-hidden="true">Excel trial balance</span><span aria-hidden="true">Zoho Books</span><span aria-hidden="true">QuickBooks</span><span aria-hidden="true">Xero</span><span aria-hidden="true">INR · Ind AS</span><span aria-hidden="true">USD · US GAAP</span><span aria-hidden="true">GBP · UK GAAP</span><span aria-hidden="true">EUR · IFRS</span><span aria-hidden="true">Listed companies</span>
+            </div>
+        </section>
+
+        <!-- WHO -->
+        <section class="who" id="who">
+            <p class="eyebrow reveal">Who it's for</p>
+            <h2 class="reveal">Made for people who <span class="circled">sign<svg viewBox="0 0 200 80" preserveAspectRatio="none" aria-hidden="true"><path class="draw" d="M100 6 C 30 4, 4 30, 12 52 C 22 78, 170 80, 190 46 C 204 20, 150 2, 84 10"/></svg></span> the report.</h2>
+            <div class="who-grid">
+                <article class="who-card reveal">
+                    <span class="who-emoji" aria-hidden="true">§</span>
+                    <h3>Registered valuers</h3>
+                    <p>Share valuations for fundraises, ESOPs, transfers and restructurings, with a model you can defend line by line.</p>
+                </article>
+                <article class="who-card reveal">
+                    <span class="who-emoji" aria-hidden="true">₹</span>
+                    <h3>CA &amp; advisory firms</h3>
+                    <p>Turn the client's books into a valuation without rebuilding the same Excel template for every engagement.</p>
+                </article>
+                <article class="who-card reveal">
+                    <span class="who-emoji" aria-hidden="true">%</span>
+                    <h3>CFOs &amp; finance advisors</h3>
+                    <p>Board packs and investor updates with a valuation range, not a single number you can't explain.</p>
+                </article>
+            </div>
+        </section>
+
+        <!-- BEFORE / AFTER -->
+        <section class="compare">
+            <div class="compare-col before reveal">
+                <p class="eyebrow">Today</p>
+                <h3>The spreadsheet way</h3>
+                <ul>
+                    <li>Re-key the trial balance into a template</li>
+                    <li>Chase a balance sheet that won't balance</li>
+                    <li>Hunt for #REF! errors before sending</li>
+                    <li>Rebuild the report and slides by hand</li>
+                </ul>
+                <svg class="strike" viewBox="0 0 300 200" preserveAspectRatio="none" aria-hidden="true"><path class="draw" d="M10 20 L290 180 M290 20 L10 180"/></svg>
+            </div>
+            <svg class="doodle-arrow-wide" viewBox="0 0 140 60" aria-hidden="true"><path class="draw" d="M6 40 C 40 4, 90 4, 126 30 M 110 18 L 128 30 L 112 44"/></svg>
+            <div class="compare-col after reveal">
+                <p class="eyebrow">With ValuCore</p>
+                <h3>Upload, review, sign</h3>
+                <ul>
+                    <li>Upload the Tally or Excel export once</li>
+                    <li>The model balances to 0.00, or it stops and tells you why</li>
+                    <li>Exports are checked for formula errors</li>
+                    <li>Excel, PDF and slides come out together</li>
+                </ul>
+                <span class="annotation" aria-hidden="true">you keep the judgement calls</span>
             </div>
         </section>
 
@@ -77,62 +131,30 @@
         <section class="how" id="how">
             <div class="how-sticky">
                 <p class="eyebrow">How it works</p>
-                <h2>From raw ledger to <em>defensible</em> value in four moves.</h2>
+                <h2>From the client's books to a <em>defensible</em> value in four steps.</h2>
                 <ol class="how-dots" aria-hidden="true"><li></li><li></li><li></li><li></li></ol>
                 <svg class="doodle doodle-arrow" viewBox="0 0 120 120" aria-hidden="true"><path class="draw" d="M10 20 C 60 10, 100 40, 90 100 M 74 88 L 90 102 L 104 84"/></svg>
             </div>
             <div class="how-steps">
                 <article class="step" data-step="0">
                     <span class="step-num">01</span>
-                    <h3>Ingest anything</h3>
-                    <p>Trial balances, multi-tab chart-of-accounts workbooks, Tally XML, or a live ticker. A pre-flight check maps accounts and flags gaps before anything is modelled.</p>
+                    <h3>Upload the books</h3>
+                    <p>A Tally or Excel trial balance, or connect Zoho Books, QuickBooks or Xero read-only. For a listed company, just type the ticker. Accounts are mapped and gaps flagged before anything is modelled.</p>
                 </article>
                 <article class="step" data-step="1">
                     <span class="step-num">02</span>
-                    <h3>Build a model that balances</h3>
-                    <p>Income statement, balance sheet and cash flow are linked and self-balancing. The plug is 0.00 or the run stops — no silent fudges.</p>
+                    <h3>Get a model that balances</h3>
+                    <p>Income statement, balance sheet and cash flow are linked. The balance check must read 0.00, or the run stops and shows you what's missing.</p>
                 </article>
                 <article class="step" data-step="2">
                     <span class="step-num">03</span>
-                    <h3>Value it from every angle</h3>
-                    <p>DCF with global-currency CAPM, trading comps, LBO, bank excess-return models, Monte Carlo and sensitivity grids — side by side.</p>
+                    <h3>See the value and the range</h3>
+                    <p>DCF with a currency-correct discount rate, a peer comparison, and a sensitivity table showing how the value moves with your assumptions.</p>
                 </article>
                 <article class="step" data-step="3">
                     <span class="step-num">04</span>
-                    <h3>Ship the deliverable</h3>
-                    <p>Formula-clean Excel, PDF report, PowerPoint deck and a zipped pack, signed with a SHA-256 provenance ledger your reviewer can verify.</p>
-                </article>
-            </div>
-        </section>
-
-        <!-- FEATURES -->
-        <section class="features" id="features">
-            <p class="eyebrow reveal">What's inside</p>
-            <h2 class="reveal">Built for people who sign their name under a number.</h2>
-            <div class="feature-grid">
-                <article class="feature reveal">
-                    <svg class="icon" viewBox="0 0 48 48" aria-hidden="true"><path class="draw" d="M6 40 L18 26 L28 32 L42 10 M34 10 L42 10 L42 18"/></svg>
-                    <h3>Valuation suite</h3><p>DCF, CAPM, comps, LBO and bank-specific excess-return models in one run.</p>
-                </article>
-                <article class="feature reveal">
-                    <svg class="icon" viewBox="0 0 48 48" aria-hidden="true"><path class="draw" d="M24 4 C35 4 44 13 44 24 S35 44 24 44 4 35 4 24 13 4 24 4 M4 24 L44 24 M24 4 C16 14 16 34 24 44 M24 4 C32 14 32 34 24 44"/></svg>
-                    <h3>Global by default</h3><p>Currency-aware cost of capital and country risk, with IFRS, US GAAP and Ind AS inputs.</p>
-                </article>
-                <article class="feature reveal">
-                    <svg class="icon" viewBox="0 0 48 48" aria-hidden="true"><path class="draw" d="M8 8 h22 l10 10 v22 h-32 z M30 8 v10 h10 M14 26 h20 M14 33 h14"/></svg>
-                    <h3>Board-ready exports</h3><p>Excel without formula errors, PDF and PowerPoint packs your committee can read in five minutes.</p>
-                </article>
-                <article class="feature reveal">
-                    <svg class="icon" viewBox="0 0 48 48" aria-hidden="true"><path class="draw" d="M14 22 v-6 a10 10 0 0 1 20 0 v6 M10 22 h28 v20 h-28 z M24 30 v6"/></svg>
-                    <h3>Audit trail</h3><p>Every figure carries its source; every export carries a tamper-evident SHA-256 hash.</p>
-                </article>
-                <article class="feature reveal">
-                    <svg class="icon" viewBox="0 0 48 48" aria-hidden="true"><path class="draw" d="M6 14 h14 M6 24 h14 M6 34 h14 M28 14 h14 M28 24 h14 M28 34 h14 M20 14 L28 24 L20 34"/></svg>
-                    <h3>ERP connectors</h3><p>Read-only OAuth links to Zoho Books, QuickBooks, Xero and NetSuite. No write access, ever.</p>
-                </article>
-                <article class="feature reveal">
-                    <svg class="icon" viewBox="0 0 48 48" aria-hidden="true"><path class="draw" d="M10 38 C14 20, 20 12, 24 26 S 34 34, 38 10"/></svg>
-                    <h3>Scenario engine</h3><p>Monte Carlo distributions and sensitivity tables to show the range, not just the point.</p>
+                    <h3>Review, edit and sign</h3>
+                    <p>Download the Excel model with live formulas, a PDF report and a slide deck, plus an audit certificate showing where every number came from.</p>
                 </article>
             </div>
         </section>
@@ -140,38 +162,86 @@
         <!-- TRUST -->
         <section class="trust" id="trust">
             <div class="trust-copy">
-                <p class="eyebrow reveal">Audit trail</p>
+                <p class="eyebrow reveal">Why trust it</p>
                 <h2 class="reveal">Three rules we never break.</h2>
                 <ul class="rules">
-                    <li class="reveal"><strong>The balance sheet balances.</strong> Plug must equal 0.00, or the model doesn't ship.</li>
+                    <li class="reveal"><strong>The balance sheet balances.</strong> The check must equal 0.00, or the model doesn't ship.</li>
                     <li class="reveal"><strong>No formula errors.</strong> Exports are scanned for #REF!, #DIV/0! and friends before you see them.</li>
-                    <li class="reveal"><strong>Every number has a source.</strong> Filings, uploads and market data are cited cell by cell.</li>
+                    <li class="reveal"><strong>Every number has a source.</strong> Uploads, filings and market data are cited, so your reviewer can check them.</li>
                 </ul>
             </div>
-            <div class="ledger reveal" aria-label="Example provenance ledger">
-                <p class="mono ledger-title">provenance_ledger.json</p>
-                <p class="mono"><span class="k">"revenue_fy25"</span>: <span class="v">"10-K p.42"</span></p>
-                <p class="mono"><span class="k">"beta"</span>: <span class="v">"5y monthly vs MSCI ACWI"</span></p>
-                <p class="mono"><span class="k">"risk_free"</span>: <span class="v">"10y sovereign, local ccy"</span></p>
+            <div class="ledger reveal" aria-label="Example audit certificate">
+                <p class="mono ledger-title">audit_certificate.json</p>
+                <p class="mono"><span class="k">"revenue_fy25"</span>: <span class="v">"Tally TB, ledger 4001"</span></p>
+                <p class="mono"><span class="k">"risk_free"</span>: <span class="v">"10y G-Sec, INR"</span></p>
+                <p class="mono"><span class="k">"balance_check"</span>: <span class="v">"0.00"</span></p>
                 <p class="mono"><span class="k">"sha256"</span>: <span class="v hash">"9f2c…e41a"</span></p>
                 <span class="annotation" aria-hidden="true">your reviewer will love this</span>
+            </div>
+        </section>
+
+        <!-- PRICING -->
+        <section class="pricing" id="pricing">
+            <p class="eyebrow reveal">Pricing</p>
+            <h2 class="reveal">One saved afternoon pays for the month.</h2>
+            <p class="pricing-note reveal">Prices in INR, excluding GST. Cancel any time.</p>
+            <div class="price-grid">
+                <article class="price-card reveal">
+                    <h3>Free</h3>
+                    <p class="price"><span class="mono">₹0</span></p>
+                    <ul><li>1 valuation a month</li><li>Tally / Excel upload or listed company</li><li>Excel, PDF &amp; slides</li></ul>
+                    <a class="btn btn-ghost" href="/app">Start free</a>
+                </article>
+                <article class="price-card featured reveal">
+                    <span class="tag" aria-hidden="true">most firms start here</span>
+                    <h3>Pro</h3>
+                    <p class="price"><span class="mono">₹4,999</span>/month</p>
+                    <ul><li>15 valuations a month</li><li>DCF, peers, LBO &amp; scenarios</li><li>Full report pack as one download</li><li>Audit certificate</li></ul>
+                    <a class="btn" href="/app#pricing">Choose Pro</a>
+                </article>
+                <article class="price-card reveal">
+                    <h3>Firm</h3>
+                    <p class="price"><span class="mono">₹14,999</span>/month</p>
+                    <ul><li>60 valuations a month</li><li>Everything in Pro</li><li>Zoho Books, QuickBooks &amp; Xero sync</li><li>API access</li></ul>
+                    <a class="btn btn-ghost" href="/app#pricing">Choose Firm</a>
+                </article>
+                <article class="price-card reveal">
+                    <h3>Enterprise</h3>
+                    <p class="price"><span class="mono">₹39,999</span>/month</p>
+                    <ul><li>300 valuations a month</li><li>Single sign-on</li><li>Reports under your brand</li></ul>
+                    <a class="btn btn-ghost" href="/app#pricing">Talk to us</a>
+                </article>
+            </div>
+        </section>
+
+        <!-- FAQ -->
+        <section class="faq" id="faq">
+            <p class="eyebrow reveal">Questions</p>
+            <h2 class="reveal">Fair questions.</h2>
+            <div class="faq-list">
+                <details class="reveal"><summary>Does ValuCore replace my judgement as a valuer?</summary><p>No. It does the mechanical work: mapping accounts, balancing the model, running the maths and formatting the files. Assumptions stay visible and editable, and you review and sign the report.</p></details>
+                <details class="reveal"><summary>What do I need to upload?</summary><p>A trial balance exported from Tally or as an Excel sheet. You can also connect Zoho Books, QuickBooks or Xero read-only, or value a listed company by ticker.</p></details>
+                <details class="reveal"><summary>Can I edit the Excel model?</summary><p>Yes. The Excel file keeps live formulas, so you can change an assumption and see the value update.</p></details>
+                <details class="reveal"><summary>What happens to my client's data?</summary><p>Files are private to your account and deleted after 24 hours. Accounting connections are read-only.</p></details>
+                <details class="reveal"><summary>Can my whole firm use it?</summary><p>Yes. The Firm and Enterprise plans are sized for teams; Enterprise adds single sign-on and your own branding on reports.</p></details>
             </div>
         </section>
 
         <!-- CTA -->
         <section class="cta">
             <svg class="doodle doodle-burst" viewBox="0 0 100 100" aria-hidden="true"><path class="draw" d="M50 8 V24 M50 76 V92 M8 50 H24 M76 50 H92 M20 20 L31 31 M69 69 L80 80 M80 20 L69 31 M31 69 L20 80"/></svg>
+            <svg class="doodle doodle-heart" viewBox="0 0 60 60" aria-hidden="true"><path class="draw" d="M30 52 C 4 34, 6 10, 22 10 C 28 10, 30 16, 30 18 C 30 16, 32 10, 38 10 C 54 10, 56 34, 30 52 Z"/></svg>
             <h2 class="reveal">Your next valuation, <em>before lunch.</em></h2>
-            <p class="reveal">Run your first model free. No card, no install.</p>
+            <p class="reveal">Run your first one free. No card, no install.</p>
             <a class="btn btn-light reveal" href="/app">Start valuing</a>
         </section>
     </main>
 
     <footer class="site-footer">
-        <span>© ValuCore</span>
-        <nav aria-label="Legal"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/app">App</a></nav>
+        <span>© ValuCore · Valuation software for professionals. Not investment advice.</span>
+        <nav aria-label="Legal"><a href="/tools/rule-11ua-calculator">Rule 11UA calculator</a><a href="/tools/dcf-calculator">DCF calculator</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/app">App</a></nav>
     </footer>
 
-    <script type="module" src="/static/landing.js"></script>
+    <script type="module" src="/static/landing.js?v=2"></script>
 </body>
 </html>

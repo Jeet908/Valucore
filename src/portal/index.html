@@ -5,19 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#059669">
     <title>ValuCore | Automated 3-Statement &amp; DCF Modeling</title>
-    <meta name="description" content="Institutional 3-statement financial modeling, DCF valuation, 6-gate balance sheet verification, 10,000-path Monte Carlo, and live-formula Excel, PDF &amp; PPTX packs.">
+    <meta name="description" content="3-statement financial modeling, DCF valuation, 6-gate balance sheet verification, 10,000-path Monte Carlo, and live-formula Excel, PDF &amp; PPTX packs.">
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
     <link rel="canonical" href="https://valucore.onrender.com/">
     <link rel="icon" type="image/svg+xml" href="/favicon.ico?v=3">
     <meta property="og:site_name" content="ValuCore">
     <meta property="og:locale" content="en_US">
     <meta property="og:title" content="ValuCore | Automated 3-Statement &amp; DCF Modeling">
-    <meta property="og:description" content="Build institutional 3-statement models, DCF valuations, and Monte Carlo simulations with 6-gate balance sheet verification—exportable to live-formula Excel, PDF &amp; PPTX.">
+    <meta property="og:description" content="Build 3-statement models, DCF valuations, and Monte Carlo simulations with 6-gate balance sheet verification—exportable to live-formula Excel, PDF &amp; PPTX.">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://valucore.onrender.com/">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="ValuCore — Automated 3-Statement &amp; DCF Modeling">
-    <meta name="twitter:description" content="Institutional 3-statement modeling, DCF sensitivity heatmaps, 10,000-path Monte Carlo, and 6-gate balance sheet verification in Excel, PDF &amp; PPTX.">
+    <meta name="twitter:description" content="3-statement modeling, DCF sensitivity heatmaps, 10,000-path Monte Carlo, and 6-gate balance sheet verification in Excel, PDF &amp; PPTX.">
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -42,7 +42,7 @@
           "applicationCategory": "FinanceApplication",
           "operatingSystem": "Web",
           "url": "https://valucore.onrender.com/",
-          "description": "Autonomous institutional 3-statement financial modeling, DCF valuation, 10,000-path Monte Carlo simulation, and 6-gate accounting invariant verification across US GAAP, Ind AS, and IFRS.",
+          "description": "Automated 3-statement financial modeling, DCF valuation, 10,000-path Monte Carlo simulation, and 6-gate accounting invariant verification across US GAAP, Ind AS, and IFRS.",
           "provider": { "@id": "https://valucore.onrender.com/#organization" },
           "offers": {
             "@type": "AggregateOffer",
@@ -3485,7 +3485,13 @@
                 display: none !important;
             }
         }
-    </style>
+        .nav-sections{display:flex;gap:22px;align-items:center;margin-left:auto;margin-right:22px}
+    .nav-section-link{font-size:13px;font-weight:600;color:var(--text-secondary);text-decoration:none}
+    .nav-section-link:hover,.nav-section-link:focus-visible{color:var(--accent-primary)}
+    html{scroll-behavior:smooth} main [id]{scroll-margin-top:88px}
+    @media (max-width:860px){.nav-sections{display:none}}
+</style>
+<link rel="stylesheet" href="/static/app-motion.css?v=1">
 </head>
 <body>
     <!-- KINETIC MULTI-LAYER BACKGROUND (SCROLLTIDE + LENIS + GSAP) -->
@@ -3524,6 +3530,13 @@
                     <span class="logo-text">ValuCore</span>
                 </div>
             </a>
+            <div class="nav-sections" aria-label="Product sections">
+                <a href="#platform" class="nav-section-link">Value a company</a>
+                <a href="#results-dashboard" class="nav-section-link" id="nav-results-link">Results</a>
+                <a href="#enterprise" class="nav-section-link">Integrations</a>
+                <a href="#developer-api" class="nav-section-link">API</a>
+                <a href="#pricing" class="nav-section-link">Plans</a>
+            </div>
             <div class="nav-right-cluster">
                 <button class="nav-link btn-text nav-auth-signin" id="nav-auth-button" type="button">Sign in</button>
                 <span id="nav-account-label" class="nav-link" hidden></span>
@@ -3556,58 +3569,51 @@
                 <button type="button" class="nav-drawer-close" id="nav-drawer-close" aria-label="Close menu">&times;</button>
             </div>
             <div class="nav-drawer-body">
-                <div class="drawer-section-label">COMMERCIAL &amp; PILOT</div>
+                <div class="drawer-section-label">PLANS &amp; PILOT</div>
                 <a href="#pricing" class="drawer-nav-item" id="drawer-pricing-link">
                     <span class="drawer-item-icon">🏷️</span>
                     <div class="drawer-item-text">
                         <span class="drawer-item-title">Pricing &amp; Plans</span>
-                        <span class="drawer-item-sub">Advisory, Private Equity &amp; Sovereign Tiers</span>
-                    </div>
-                </a>
-                <a href="#founding-cohort" class="drawer-nav-item" id="drawer-cohort-link">
-                    <span class="drawer-item-icon">⚡</span>
-                    <div class="drawer-item-text">
-                        <span class="drawer-item-title">Q1 Founding Cohort</span>
-                        <span class="drawer-item-sub">Limited to 5 Desks &middot; 14-Day Pilot</span>
+                        <span class="drawer-item-sub">Free, Pro, Firm and Enterprise</span>
                     </div>
                 </a>
                 <a href="javascript:void(0)" class="drawer-nav-item" id="drawer-audit-link">
                     <span class="drawer-item-icon">🛡️</span>
                     <div class="drawer-item-text">
-                        <span class="drawer-item-title">Cryptographic Audit Ledger</span>
-                        <span class="drawer-item-sub">SHA-256 Merkle Provenance &amp; Invariants</span>
+                        <span class="drawer-item-title">Audit trail</span>
+                        <span class="drawer-item-sub">Proof of where every number came from</span>
                     </div>
                 </a>
 
-                <div class="drawer-section-label" style="margin-top:16px;">PLATFORM INFRASTRUCTURE</div>
+                <div class="drawer-section-label" style="margin-top:16px;">PRODUCT</div>
                 <a href="#platform" class="drawer-nav-item" id="drawer-platform-link">
                     <span class="drawer-item-icon">🏛️</span>
                     <div class="drawer-item-text">
-                        <span class="drawer-item-title">Deterministic Engine</span>
-                        <span class="drawer-item-sub">6-Gate Mathematical Invariant Verification</span>
+                        <span class="drawer-item-title">Valuation engine</span>
+                        <span class="drawer-item-sub">Balanced models, checked automatically</span>
                     </div>
                 </a>
                 <a href="#enterprise" class="drawer-nav-item" id="drawer-erp-link">
                     <span class="drawer-item-icon">📑</span>
                     <div class="drawer-item-text">
-                        <span class="drawer-item-title">Connected General Ledgers</span>
+                        <span class="drawer-item-title">Integrations</span>
                         <span class="drawer-item-sub">NetSuite, SAP, Tally, Zoho ERP Sync</span>
                     </div>
                 </a>
                 <a href="#developer-api" class="drawer-nav-item" id="drawer-api-link">
                     <span class="drawer-item-icon">📊</span>
                     <div class="drawer-item-text">
-                        <span class="drawer-item-title">Developer &amp; Underwriting API</span>
-                        <span class="drawer-item-sub">Scoped VaaS Metered Keys</span>
+                        <span class="drawer-item-title">API access</span>
+                        <span class="drawer-item-sub">Usage-based API keys</span>
                     </div>
                 </a>
             </div>
             <div class="nav-drawer-footer">
                 <button type="button" class="primary-button" id="drawer-trial-btn" style="width:100%; justify-content:center; padding:10px 16px; font-size:12px; font-weight:700;">
-                    Request Executive Pilot Access
+                    Book a pilot
                 </button>
                 <div style="font-size:10.5px; color:var(--text-dim); text-align:center; margin-top:10px;">
-                    Day-31 Architecture Prepared &middot; Auto-Purged Tenant-Isolated Storage (24h TTL)
+                    Your files are private to your account and deleted after 24 hours.
                 </div>
             </div>
         </div>
@@ -3620,28 +3626,28 @@
             <div class="bento-hero-left bento-cell">
                 <div>
                     <div class="hero-badge" style="background:transparent; border:none; padding:0; color:var(--accent-primary); font-weight:600; letter-spacing:0; margin-bottom:10px;">
-                        6-Gate Mathematical Verification &middot; Top 100 &middot; Global Banks &middot; Fortune 500 &middot; Big-4
+                        Step 1 &middot; Value a company
                     </div>
-                    <h1 class="hero-title" style="max-width:16ch;">Zero-plug 3-statement models &amp; DCF.</h1>
-                    <p class="hero-desc" style="max-width:52ch;">Make the numbers easier to act on. Institutional Data Lake &amp; valuation engine across Fortune 500, Global Banks, Big-4, and Tally/Zoho/QBO/Xero uploads.</p>
+                    <h1 class="hero-title" style="max-width:16ch;">Value any company in under a minute.</h1>
+                    <p class="hero-desc" style="max-width:52ch;">Pick a listed company or upload your client&rsquo;s accounts (Tally, Zoho, QuickBooks, Xero). You get a balanced 3-statement model, a DCF valuation and board-ready Excel, PDF and PowerPoint files.</p>
 
                     <!-- Minimalist Editorial Proof Strip (no nested cards or emojis) -->
                     <div style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px; margin:20px 0 24px 0; padding-top:16px; border-top:1px solid var(--border-hairline);">
                         <div>
                             <div style="font-size:15px; font-weight:700; color:var(--text-primary); letter-spacing:-0.01em;" id="hero-lake-count">250+ Entities</div>
-                            <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">F500, Banks &amp; Big-4</div>
+                            <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Companies ready to value</div>
                         </div>
                         <div>
-                            <div style="font-size:15px; font-weight:700; color:var(--text-primary); letter-spacing:-0.01em;">Zero Drift</div>
-                            <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">6-gate balance closure</div>
+                            <div style="font-size:15px; font-weight:700; color:var(--text-primary); letter-spacing:-0.01em;">Balanced books</div>
+                            <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Every model is checked</div>
                         </div>
                         <div>
                             <div style="font-size:15px; font-weight:700; color:var(--text-primary); letter-spacing:-0.01em;">&lt;30 Seconds</div>
-                            <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">.xlsx, PDF &amp; PPTX pack</div>
+                            <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Excel, PDF &amp; slides</div>
                         </div>
                         <div>
-                            <div style="font-size:15px; font-weight:700; color:var(--text-primary); letter-spacing:-0.01em;">10,000 Paths</div>
-                            <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Monte Carlo &amp; quant audit</div>
+                            <div style="font-size:15px; font-weight:700; color:var(--text-primary); letter-spacing:-0.01em;">10,000 scenarios</div>
+                            <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Risk range on every value</div>
                         </div>
                     </div>
 
@@ -3650,9 +3656,9 @@
                         <div class="scrolltide-deck-header">
                             <span class="scrolltide-deck-label" id="scrolltide-deck-title">
                                 <span class="pulse-dot" style="background:#10b981;"></span>
-                                3-Tier Stochastic Valuation Preview
+                                Bear, base and bull case (example)
                             </span>
-                            <span class="scrolltide-deck-hint">Hover / Tap to expand scenarios</span>
+                            <span class="scrolltide-deck-hint">Updates after you run a valuation</span>
                         </div>
 
                         <div class="scrolltide-fanned-container" id="scrolltide-deck">
@@ -3699,19 +3705,19 @@
                     <div id="guest-view">
                         <div class="hero-actions">
                             <button class="primary-button" id="btn-hero-run" type="button" style="padding:13px 26px; font-weight:750;">
-                                ⚡ Run Valuation
+                                Run valuation
                             </button>
                             <button class="secondary-button" id="btn-inspect-sample" type="button" title="Generate and inspect live-formula benchmark model in Excel format">
-                                📊 Inspect Sample Model (.xlsx)
+                                Download sample model
                             </button>
                             <button class="secondary-button" id="btn-guest-trial" type="button">
-                                Request Executive Pilot
+                                Book a pilot
                             </button>
                             <button class="secondary-button" id="btn-guest-signin" type="button">
                                 Sign in
                             </button>
                         </div>
-                        <p class="hero-subtext">Deterministic double-entry verification &middot; Immutable cryptographic audit provenance.</p>
+                        <p class="hero-subtext">Free to try &middot; No card needed &middot; Every number is traceable to its source.</p>
                     </div>
 
                     <div id="account-view" hidden>
@@ -3727,7 +3733,26 @@
                         </div>
                         <div class="job-history">
                             <h3>Recent Valuations</h3>
+                            <div class="folder-bar" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:8px;">
+                                <label>Client folder
+                                    <select id="history-folder-filter" aria-label="Show valuations for a client folder"><option value="">All valuations</option></select>
+                                </label>
+                                <input id="new-folder-name" type="text" maxlength="120" placeholder="New client name" aria-label="New client folder name">
+                                <button class="secondary-button" id="btn-create-folder" type="button">Add folder</button>
+                                <button class="secondary-button" id="btn-delete-folder" type="button" hidden>Delete folder</button>
+                            </div>
                             <div id="job-history-list" aria-live="polite"></div>
+                        </div>
+                        <div id="firm-panel" class="job-history" hidden>
+                            <h3>Your firm</h3>
+                            <p id="firm-seats" class="account-sub-note"></p>
+                            <div id="firm-members" aria-live="polite"></div>
+                            <div id="firm-invite-row" style="display:none; flex-wrap:wrap; gap:8px; margin-top:8px;">
+                                <input id="invite-email" type="email" maxlength="320" placeholder="colleague@yourfirm.in" aria-label="Colleague's email">
+                                <button class="secondary-button" id="btn-send-invite" type="button">Invite</button>
+                            </div>
+                            <p id="invite-link" hidden style="font-size:12px; word-break:break-all;"></p>
+                            <button class="secondary-button" id="btn-leave-firm" type="button" hidden>Leave firm</button>
                         </div>
                     </div>
 
@@ -3792,7 +3817,7 @@
                 <div class="bento-cell live-control-card">
                     <div class="bento-cell-header">
                         <div class="bento-cell-title">
-                            <span class="accent-dot"></span> Institutional Valuation Engine
+                            <span class="accent-dot"></span> Value a company
                         </div>
                         <span class="badge-tag status-dot-badge" style="background:rgba(16,185,129,0.08); border-color:rgba(16,185,129,0.3); font-size:11px;">
                             <span class="pulse-dot"></span> Live Global Feed · 100+ Exchanges
@@ -3902,11 +3927,12 @@
                             </svg>
                         </div>
                         <span class="status-dot-badge" style="background:rgba(5,150,105,0.10); border-color:rgba(5,150,105,0.28); color:#065F46; font-size:10.5px;">
-                            <span class="pulse-dot" style="background:#059669;"></span> DAY-30 PILOT &middot; IN-MEMORY ENCRYPTED
+                            <span class="pulse-dot" style="background:#059669;"></span> PRIVATE &middot; DELETED AFTER 24 HOURS
                         </span>
                     </div>
-                    <div class="drop-title">Analyze Private Company or Financial Model</div>
-                    <p class="bento-cell-desc" style="margin:0 auto 4px; max-width:420px; font-size:13px;">Drop confidential trial balances, internal operating models, or CIM files to synthesize a complete model with 6-gate invariant reconciliation.</p>
+                    <div class="drop-title">Upload your client&rsquo;s Tally export</div>
+                    <p class="bento-cell-desc" style="margin:0 auto 4px; max-width:440px; font-size:13px;">Drop the Balance Sheet and Profit &amp; Loss from Tally (or Zoho, QuickBooks, Xero, or any Excel). Tally group names such as Sales Accounts, Sundry Debtors and Loans (Liability) are recognised automatically.</p>
+                    <p style="margin:2px auto 6px; max-width:440px; font-size:11.5px; color:var(--text-dim);">In TallyPrime: open <strong>Balance Sheet</strong> or <strong>Profit &amp; Loss A/c</strong>, press <strong>Alt+E</strong> (Export), choose <strong>Excel</strong>. Put both statements, with one column per year, in one sheet.</p>
                     <div class="file-tags-row">
                         <span class="file-tag">.xlsx</span>
                         <span class="file-tag">.xls</span>
@@ -3917,6 +3943,8 @@
                     </div>
                     <div style="margin-top:8px; font-size:11.5px; color:var(--text-dim); display:flex; flex-wrap:wrap; justify-content:center; gap:8px; align-items:center;">
                         <span>Templates:</span>
+                        <a href="/static/templates/sample_tally_export.csv" download="sample_tally_export.csv" class="dropzone-template-link" style="color:#059669; font-weight:600; text-decoration:underline;">Tally export (.csv)</a>
+                        <span>&middot;</span>
                         <a href="/static/templates/sample_trial_balance.csv" download="sample_trial_balance.csv" class="dropzone-template-link" style="color:#059669; font-weight:600; text-decoration:underline;">Trial Balance (.csv)</a>
                         <span>&middot;</span>
                         <a href="/static/templates/sample_company_input.json" download="sample_company_input.json" class="dropzone-template-link" style="color:#059669; font-weight:600; text-decoration:underline;">3-Statement (.json)</a>
@@ -3924,6 +3952,19 @@
                     <div id="dropzone-inline-error" role="alert" hidden style="margin-top:10px; padding:8px 12px; border-radius:8px; background:rgba(220,38,38,0.08); border:1px solid rgba(220,38,38,0.28); color:#991B1B; font-size:12px; font-weight:500; text-align:left;"></div>
                     <input type="file" id="file-input" style="display: none;" accept=".xlsx,.xls,.csv,.json,.pdf" aria-label="Select financial model file">
                 </div>
+                <label id="upload-folder-row" style="display:none; margin-top:12px; text-align:left;">File the result under
+                    <select id="upload-folder" aria-label="Client folder for this upload"><option value="">No client folder</option></select>
+                </label>
+                <details id="assumption-controls" class="bento-cell" style="margin-top:12px; padding:12px 16px; border:1px solid var(--border, #E5E7EB); border-radius:12px; text-align:left;">
+                    <summary style="cursor:pointer; font-weight:600;">Set your own assumptions (optional)</summary>
+                    <p style="font-size:13px; margin:8px 0 12px; opacity:0.8;">Leave blank to use the values calibrated from the company's history. Any value you set needs a written reason, which goes into the report and the audit certificate.</p>
+                    <div id="assumption-rows" style="display:grid; gap:12px;">
+                        <div class="assumption-row" data-field="revenue_growth"><label>Revenue growth per year (%) <input type="number" step="0.1" min="-30" max="60" class="assumption-value" style="width:90px;"></label><textarea class="assumption-reason" rows="2" maxlength="600" placeholder="Why this growth rate?" aria-label="Reason for revenue growth" style="width:100%;"></textarea></div>
+                        <div class="assumption-row" data-field="ebitda_margin"><label>EBITDA margin (%) <input type="number" step="0.1" min="-20" max="80" class="assumption-value" style="width:90px;"></label><textarea class="assumption-reason" rows="2" maxlength="600" placeholder="Why this margin?" aria-label="Reason for EBITDA margin" style="width:100%;"></textarea></div>
+                        <div class="assumption-row" data-field="discount_rate"><label>Discount rate / WACC (%) <input type="number" step="0.1" min="4" max="35" class="assumption-value" style="width:90px;"></label><textarea class="assumption-reason" rows="2" maxlength="600" placeholder="Why this discount rate?" aria-label="Reason for discount rate" style="width:100%;"></textarea></div>
+                        <div class="assumption-row" data-field="terminal_growth"><label>Terminal growth (%) <input type="number" step="0.1" min="-2" max="8" class="assumption-value" style="width:90px;"></label><textarea class="assumption-reason" rows="2" maxlength="600" placeholder="Why this long-term growth?" aria-label="Reason for terminal growth" style="width:100%;"></textarea></div>
+                    </div>
+                </details>
             </div>
         </div>
 
@@ -3931,8 +3972,8 @@
         <div class="process-flow bento-panel bento-cell" id="process-flow" role="status" aria-live="polite" style="display:none; margin-bottom:var(--space-6);">
             <div class="bento-panel-header" style="margin-bottom:var(--space-3);">
                 <div style="display:flex; align-items:center; gap:var(--space-2);">
-                    <span class="viz-pill" style="background:var(--accent-odd);">LIVE COMPUTATION</span>
-                    <h3 style="margin:0; font-size:var(--font-lg); font-weight:700; color:var(--text-primary);">Deterministic Engine Execution Terminal</h3>
+                    <span class="viz-pill" style="background:var(--accent-odd);">STEP 2</span>
+                    <h3 style="margin:0; font-size:var(--font-lg); font-weight:700; color:var(--text-primary);">Building your valuation</h3>
                 </div>
                 <div style="display:flex; align-items:center; gap:var(--space-2);">
                     <span class="status-dot-badge" id="telemetry-connection-badge">
@@ -3953,7 +3994,7 @@
             </div>
 
             <p id="progress-message" aria-live="polite" style="font-size:var(--font-xs); color:var(--text-dim); margin-top:var(--space-3); text-align:right;">
-                Server-Sent Events connected via HTTP text/event-stream · Zero-buffering pipeline.
+                This usually takes 15&ndash;30 seconds.
             </p>
         </div>
         <div id="error-message" role="alert" hidden></div>
@@ -4221,6 +4262,22 @@
                     </button>
                 </div>
                 <div class="deliverable-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:var(--space-2); margin-bottom:var(--space-2);">
+                    <div class="deliverable-pill-card deliverable-featured">
+                        <span class="deliv-card-icon">📄</span>
+                        <div class="deliv-card-info">
+                            <span class="deliv-name">Valuation Report (draft to sign)</span>
+                            <span class="deliv-format">Word (.docx) &middot; editable</span>
+                            <select id="docx-purpose" aria-label="Report purpose" style="margin-top:6px; font-size:12px; padding:4px 6px; border-radius:6px; border:1px solid var(--border-hairline); max-width:100%;">
+                                <option value="general">General valuation</option>
+                                <option value="rule_11ua">Income-tax: Rule 11UA</option>
+                                <option value="fema">FEMA pricing</option>
+                                <option value="companies_act">Companies Act, s.247</option>
+                            </select>
+                        </div>
+                        <div class="deliv-actions">
+                            <a href="#" class="deliv-btn-dl" id="btn-dl-docx" download title="Download editable Word report" hidden>⤓</a>
+                        </div>
+                    </div>
                     <div class="deliverable-pill-card">
                         <span class="deliv-card-icon">📊</span>
                         <div class="deliv-card-info">
@@ -4328,63 +4385,8 @@
         </div>
 
         <!-- Q1 FOUNDING INSTITUTIONAL COHORT (TARGET: 5 DESKS) -->
-        <section class="bento-panel bento-cell founding-cohort-panel" id="founding-cohort" style="margin-top: var(--space-6); margin-bottom: var(--space-6); background: linear-gradient(180deg, #FFFFFF 0%, #F0FDF4 100%); border: 1px solid rgba(5, 150, 105, 0.28); border-top: 2px solid #059669; box-shadow: 0 16px 40px -12px rgba(15, 23, 42, 0.08);">
-            <div class="bento-panel-header" style="border-bottom: 1px solid rgba(15, 23, 42, 0.08);">
-                <div>
-                    <div style="display:flex; align-items:center; gap:var(--space-2); margin-bottom:4px;">
-                        <span class="status-dot-badge" style="background:rgba(5,150,105,0.10); border-color:rgba(5,150,105,0.30); color:#065F46; font-weight:700;">
-                            <span class="pulse-dot" style="background:#059669;"></span> Q1 2026 FOUNDING COHORT
-                        </span>
-                        <span style="font-size:var(--font-xs); color:var(--text-dim); font-weight:600;">STRICTLY LIMITED TO 5 DESKS (3 SLOTS REMAINING)</span>
-                    </div>
-                    <h2 style="font-size:var(--font-xl); font-weight:750; color:var(--text-primary); margin:0; letter-spacing:-0.02em;">
-                        30-Day Executive Onboarding Program
-                    </h2>
-                    <p style="font-size:var(--font-sm); color:var(--text-secondary); margin:4px 0 0 0;">
-                        White-glove onboarding for our first 5 institutional partners. We calibrate our deterministic engine directly to your fund's proprietary models.
-                    </p>
-                </div>
-                <button type="button" class="primary-button" id="btn-join-cohort" style="padding:10px 22px; font-size:var(--font-xs); font-weight:750;">
-                    Claim 1 of 5 Cohort Slots →
-                </button>
-            </div>
-            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:var(--space-3); margin-top:var(--space-4);">
-                <div class="cohort-step-card" style="background:#FFFFFF; border:1px solid rgba(15,23,42,0.08); border-radius:10px; padding:16px;">
-                    <div style="font-size:11px; font-weight:750; color:var(--accent-odd); letter-spacing:0.04em; margin-bottom:6px;">DAY 1 · INTAKE</div>
-                    <div style="font-size:13.5px; font-weight:700; color:var(--text-primary); margin-bottom:4px;">Bilateral NDA &amp; Tenant Setup</div>
-                    <p style="font-size:11.5px; color:var(--text-secondary); margin:0; line-height:1.5;">Mutual confidentiality agreement signed; dedicated isolated workspace provisioned with SAML SSO and AES-256 vault.</p>
-                </div>
-                <div class="cohort-step-card" style="background:#FFFFFF; border:1px solid rgba(15,23,42,0.08); border-radius:10px; padding:16px;">
-                    <div style="font-size:11px; font-weight:750; color:var(--accent-odd); letter-spacing:0.04em; margin-bottom:6px;">DAY 3 · CALIBRATION</div>
-                    <div style="font-size:13.5px; font-weight:700; color:var(--text-primary); margin-bottom:4px;">House Template Mapping</div>
-                    <p style="font-size:11.5px; color:var(--text-secondary); margin:0; line-height:1.5;">Our founding quant team maps your fund's existing Excel formatting and formulas into our 6-gate invariant parser within 48h.</p>
-                </div>
-                <div class="cohort-step-card" style="background:#FFFFFF; border:1px solid rgba(15,23,42,0.08); border-radius:10px; padding:16px;">
-                    <div style="font-size:11px; font-weight:750; color:var(--accent-odd); letter-spacing:0.04em; margin-bottom:6px;">DAY 7 · LIVE PILOT</div>
-                    <div style="font-size:13.5px; font-weight:700; color:var(--text-primary); margin-bottom:4px;">Parallel Deal Valuation</div>
-                    <p style="font-size:11.5px; color:var(--text-secondary); margin:0; line-height:1.5;">Run an active live deal side-by-side. Benchmark automated Excel outputs against your manual analyst model.</p>
-                </div>
-                <div class="cohort-step-card" style="background:#FFFFFF; border:1px solid rgba(15,23,42,0.08); border-radius:10px; padding:16px;">
-                    <div style="font-size:11px; font-weight:750; color:var(--accent-odd); letter-spacing:0.04em; margin-bottom:6px;">DAY 14 · SIGNOFF</div>
-                    <div style="font-size:13.5px; font-weight:700; color:var(--text-primary); margin-bottom:4px;">IC Pack Verification</div>
-                    <p style="font-size:11.5px; color:var(--text-secondary); margin:0; line-height:1.5;">Generate an Investment Committee board pack. When the partners approve, convert smoothly to annual subscription.</p>
-                </div>
-            </div>
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:var(--space-2); margin-top:var(--space-4); padding-top:var(--space-3); border-top:1px solid rgba(255,255,255,0.06); font-size:11px; color:var(--text-dim);">
-                <span>🛡️ <strong>Data Sovereignty Guarantee:</strong> Zero client data retention &middot; Never used for public AI training &middot; Isolated tenant compute</span>
-                <span style="color:#10b981; font-weight:600;">✓ Dedicated Quant Slack / Teams Bridge Included</span>
-            </div>
-        </section>
-
-        <!-- ENTERPRISE EXPANSION TOGGLE (SECONDARY INFRASTRUCTURE) -->
-        <div style="text-align:center; margin: var(--space-6) 0 var(--space-4);">
-            <button type="button" class="secondary-button" id="toggle-enterprise-suite" style="font-size:12.5px; padding:11px 24px;">
-                🏛️ Explore Enterprise Expansion Infrastructure (ERPs, API &amp; Plans) ↓
-            </button>
-        </div>
-
         <!-- COLLAPSIBLE ENTERPRISE EXPANSION INFRASTRUCTURE (DAY 31+ MODULES) -->
-        <div id="enterprise-infrastructure-wrapper" class="enterprise-drawer-wrapper hidden-enterprise-suite">
+        <div id="enterprise-infrastructure-wrapper" class="enterprise-drawer-wrapper">
             <!-- CONNECTED ERPS (ZERO-TOUCH MONTHLY BOARD PACKS) BENTO SECTION -->
             <section class="bento-panel bento-cell erp-mesh-section" id="enterprise" aria-labelledby="erp-heading" style="margin-bottom: var(--space-6);">
                 <div class="bento-panel-header">
@@ -4394,7 +4396,7 @@
                                 ENTERPRISE EXPANSION &middot; CONCIERGE ONBOARDING
                             </span>
                         </div>
-                        <h2 id="erp-heading">Connected ERPs (Zero-Touch Monthly Board Packs)</h2>
+                        <h2 id="erp-heading">Integrations &middot; Monthly board packs from your accounting system</h2>
                         <p style="font-size:var(--font-sm); color:var(--text-secondary); margin:0;">
                             Concierge integration with your general ledger. Ingests read-only trial balances, verifies 6 accounting invariants, and compiles monthly Executive Board Packs (.xlsx, .pdf, .pptx).
                         </p>
@@ -4424,10 +4426,10 @@
                     <div>
                         <div style="display:flex; align-items:center; gap:var(--space-2); margin-bottom:var(--space-1);">
                             <span class="alert-pill" style="background:#10b981;">VaaS API</span>
-                            <h2 id="dev-api-heading" style="margin:0;">Developer &amp; Underwriting API Platform</h2>
+                            <h2 id="dev-api-heading" style="margin:0;">API &middot; Run valuations from your own systems</h2>
                         </div>
                         <p style="font-size:var(--font-sm); color:var(--text-secondary); margin:0;">
-                            Embed autonomous 3-statement modeling, DCF valuations, and C-Suite diagnostics directly into institutional pipelines via scoped, metered API keys.
+                            Embed autonomous 3-statement modeling, DCF valuations, and C-Suite diagnostics directly into your own systems via scoped, metered API keys.
                         </p>
                     </div>
                     <button type="button" class="primary-button" id="btn-create-api-key" style="font-size:var(--font-sm); padding:var(--space-2) var(--space-4);">
@@ -4461,14 +4463,14 @@
                         <button class="secondary-button" id="btn-refresh-api-keys" style="font-size:var(--font-xs); padding:var(--space-1) var(--space-2);">↻ Refresh</button>
                     </div>
                     <div id="api-keys-table-body" style="padding:var(--space-3) var(--space-4); font-size:var(--font-sm); color:var(--text-secondary);">
-                        Sign in to manage institutional API keys and view real-time metered usage.
+                        Sign in to manage API keys and see your usage.
                     </div>
                 </div>
 
                 <!-- Ready-to-Run Snippets -->
                 <div style="background:var(--bg-elevated); border:1px solid var(--border-hairline); border-radius:8px; padding:var(--space-4);">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:var(--space-3);">
-                        <span style="font-size:var(--font-sm); font-weight:700; color:var(--text-primary);">Institutional Pipeline Snippets</span>
+                        <span style="font-size:var(--font-sm); font-weight:700; color:var(--text-primary);">Code examples</span>
                         <div style="display:flex; gap:var(--space-2);">
                             <button class="secondary-button" id="btn-copy-curl" style="font-size:var(--font-xs); padding:var(--space-1) var(--space-3);">Copy cURL</button>
                             <button class="secondary-button" id="btn-copy-python" style="font-size:var(--font-xs); padding:var(--space-1) var(--space-3);">Copy Python</button>
@@ -4490,8 +4492,8 @@ curl -X GET https://valucore.onrender.com/api/v1/diagnostics/JOB_ID \
         <section class="plans-card bento-cell" id="pricing" aria-labelledby="plans-heading" style="margin-top: var(--space-6);">
             <div class="plans-header-row">
                 <div>
-                    <h2 id="plans-heading">Institutional Subscription &amp; Sovereign Tiers</h2>
-                    <p>Institutional financial intelligence, automated monthly board packs, and deterministic valuation infrastructure.</p>
+                    <h2 id="plans-heading">Plans &amp; pricing</h2>
+                    <p>Start free. Upgrade when valuations become part of your monthly work. Cancel any time.</p>
                 </div>
                 <div style="display:flex; align-items:center; gap:var(--space-2); flex-wrap:wrap;">
                     <div id="currency-switcher" class="currency-switcher" role="group" aria-label="Select billing currency" style="display:inline-flex; gap:4px; background:rgba(255,255,255,0.04); padding:3px; border-radius:8px; border:1px solid rgba(255,255,255,0.10);">
@@ -4501,21 +4503,21 @@ curl -X GET https://valucore.onrender.com/api/v1/diagnostics/JOB_ID \
                         <button type="button" class="currency-btn" data-currency="GBP" style="font-size:11px; padding:3px 8px; border-radius:6px; border:none; background:transparent; color:#cbd5e1; cursor:pointer;">GBP</button>
                     </div>
                     <span id="detected-currency-badge" class="status-dot-badge" style="background:rgba(255,255,255,0.04); border-color:rgba(255,255,255,0.12); color:#cbd5e1; font-size:var(--font-xs); padding:4px 12px;">
-                        <span class="pulse-dot" style="background:#60a5fa;"></span> <span id="detected-currency-label">Localized Currency &middot; Auto-Resolved</span>
+                        <span class="pulse-dot" style="background:#60a5fa;"></span> <span id="detected-currency-label">Prices in your currency</span>
                     </span>
                 </div>
             </div>
             <div id="plan-grid" class="plan-grid" aria-live="polite"></div>
             <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; margin-top:var(--space-4); padding-top:var(--space-3); border-top:1px solid rgba(255,255,255,0.08);">
                 <p class="locked-note" id="billing-note" style="margin:0; font-size:var(--font-xs); color:var(--text-dim);">
-                    Multi-currency dual-rail settlement (Stripe &amp; Razorpay) &middot; Single-tenant VPC isolation &middot; Cryptographically verified double-entry accounting.
+                    Pay by card or UPI through Stripe or Razorpay &middot; Prices exclude GST &middot; Files are deleted after 24 hours.
                 </p>
                 <div style="display:flex; gap:var(--space-2); align-items:center; font-size:var(--font-xs); color:var(--text-secondary);">
                     <span class="status-dot-badge" style="background:rgba(255,255,255,0.04); border-color:rgba(255,255,255,0.10); padding:3px 9px; font-size:11px; color:#cbd5e1;">
-                        <span class="pulse-dot" style="background:#10b981;"></span> SOC 2 Type II Attestation Ready
+                        <span class="pulse-dot" style="background:#10b981;"></span> Every model balances to 0.00
                     </span>
                     <span class="status-dot-badge" style="background:rgba(255,255,255,0.04); border-color:rgba(255,255,255,0.10); padding:3px 9px; font-size:11px; color:#cbd5e1;">
-                        <span class="pulse-dot" style="background:#3b82f6;"></span> 99.9% Telemetry SLA
+                        <span class="pulse-dot" style="background:#3b82f6;"></span> No formula errors in exports
                     </span>
                 </div>
             </div>
@@ -4531,10 +4533,10 @@ curl -X GET https://valucore.onrender.com/api/v1/diagnostics/JOB_ID \
                 <span style="font-size:var(--font-xs); font-weight:700; color:var(--accent-odd); text-transform:uppercase; letter-spacing:0.05em;">Executive Access Guarantee</span>
             </div>
             <h2 style="font-size:var(--font-xl); font-weight:750; color:var(--text-primary); margin:0 0 var(--space-2) 0; letter-spacing:-0.02em;">
-                Unlock Full Institutional Valuation Suite
+                Get more from ValuCore
             </h2>
             <p style="font-size:var(--font-sm); color:var(--text-secondary); line-height:1.5; margin:0 0 var(--space-4) 0;">
-                Gain direct institutional access to generate full 3-statement models, live-formula Excel workbooks, vector PDFs, and PowerPoint pitchbooks verified against 6 invariant gates.
+                Start a free trial to generate full 3-statement models, live-formula Excel workbooks, vector PDFs, and PowerPoint pitchbooks verified against 6 invariant gates.
             </p>
             <form id="trial-modal-form" style="display:flex; flex-direction:column; gap:var(--space-3);">
                 <label style="font-size:var(--font-xs); font-weight:600; color:var(--text-secondary); text-align:left;">
@@ -4542,7 +4544,7 @@ curl -X GET https://valucore.onrender.com/api/v1/diagnostics/JOB_ID \
                     <input type="email" id="trial-modal-email" class="ticker-search-input" required placeholder="cfo@enterprise.com" style="margin-top:6px; padding-left:14px;" autocomplete="email">
                 </label>
                 <button type="submit" class="primary-button" id="btn-trial-modal-submit" style="width:100%; justify-content:center; padding:var(--space-3) var(--space-4); margin-top:4px;">
-                    Request Institutional Access
+                    Start a free trial
                 </button>
             </form>
             <p id="trial-modal-feedback" style="font-size:var(--font-xs); color:var(--text-dim); margin-top:var(--space-3); text-align:center;">
@@ -4715,7 +4717,7 @@ curl -X GET https://valucore.onrender.com/api/v1/diagnostics/JOB_ID \
                         <div class="hub-card" style="background:var(--bg-elevated); border:1px solid var(--border-hairline); border-radius:10px; padding:var(--space-4);">
                             <div style="font-size:1.5rem; margin-bottom:var(--space-2);">📦</div>
                             <div style="font-weight:700; color:var(--text-primary); margin-bottom:4px;">Complete Board Pack (.zip)</div>
-                            <p style="font-size:var(--font-xs); color:var(--text-secondary); margin-bottom:var(--space-3);">All 8 institutional deliverables bundled into one signed archive.</p>
+                            <p style="font-size:var(--font-xs); color:var(--text-secondary); margin-bottom:var(--space-3);">All deliverables bundled into one signed archive.</p>
                             <a href="#" class="primary-button" id="hub-dl-zip" style="width:100%; justify-content:center; font-size:var(--font-xs);">Download ZIP Pack</a>
                         </div>
                         <div class="hub-card" style="background:var(--bg-elevated); border:1px solid var(--border-hairline); border-radius:10px; padding:var(--space-4);">
@@ -4727,7 +4729,7 @@ curl -X GET https://valucore.onrender.com/api/v1/diagnostics/JOB_ID \
                         <div class="hub-card" style="background:var(--bg-elevated); border:1px solid var(--border-hairline); border-radius:10px; padding:var(--space-4);">
                             <div style="font-size:1.5rem; margin-bottom:var(--space-2);">📑</div>
                             <div style="font-weight:700; color:var(--text-primary); margin-bottom:4px;">Executive PDF Tear Sheet (.pdf)</div>
-                            <p style="font-size:var(--font-xs); color:var(--text-secondary); margin-bottom:var(--space-3);">Institutional 2-page tearsheet formatted for Investment Committees.</p>
+                            <p style="font-size:var(--font-xs); color:var(--text-secondary); margin-bottom:var(--space-3);">2-page summary formatted for Investment Committees.</p>
                             <a href="#" class="secondary-button" id="hub-dl-pdf" target="_blank" style="width:100%; justify-content:center; font-size:var(--font-xs);">Open Vector PDF</a>
                         </div>
                         <div class="hub-card" style="background:var(--bg-elevated); border:1px solid var(--border-hairline); border-radius:10px; padding:var(--space-4);">
@@ -4748,15 +4750,15 @@ curl -X GET https://valucore.onrender.com/api/v1/diagnostics/JOB_ID \
             <button type="button" class="modal-close-btn" id="ent-concierge-close" aria-label="Close modal">&times;</button>
             <div style="display:flex; align-items:center; gap:var(--space-2); margin-bottom:var(--space-3);">
                 <span class="status-dot-badge" id="concierge-badge-slot" style="background:rgba(255,90,31,0.1); border-color:var(--accent-odd-border); color:var(--accent-odd);">
-                    <span class="pulse-dot" style="background:var(--accent-odd);"></span> <span id="concierge-badge-text">Q1 FOUNDING COHORT · 5 SEATS</span>
+                    <span class="pulse-dot" style="background:var(--accent-odd);"></span> <span id="concierge-badge-text">14-DAY PILOT</span>
                 </span>
-                <span id="concierge-price-pill" style="font-size:var(--font-xs); font-weight:700; color:var(--text-primary);">14-Day Executive Pilot · Zero Commitment</span>
+                <span id="concierge-price-pill" style="font-size:var(--font-xs); font-weight:700; color:var(--text-primary);">14-day pilot · No commitment</span>
             </div>
             <h2 id="concierge-title" style="font-size:var(--font-xl); font-weight:750; color:var(--text-primary); margin:0 0 var(--space-2) 0; letter-spacing:-0.02em;">
-                Private Equity &amp; Fund Desk · Executive Pilot
+                Book a pilot for your firm
             </h2>
             <p id="concierge-desc" style="font-size:var(--font-sm); color:var(--text-secondary); line-height:1.5; margin:0 0 var(--space-4) 0;">
-                Fast-track institutional onboarding for investment committees and private equity deal teams. Includes 14 days of full platform access, custom sector peer comps, and a dedicated Quant Slack/Teams bridge.
+                Try ValuCore on your real engagements, for investment committees and private equity deal teams. Includes 14 days of full platform access, custom sector peer comps, and a dedicated Quant Slack/Teams bridge.
             </p>
             <form id="ent-quote-form" style="display:flex; flex-direction:column; gap:var(--space-3);">
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:var(--space-3);">
@@ -4774,9 +4776,9 @@ curl -X GET https://valucore.onrender.com/api/v1/diagnostics/JOB_ID \
                         <label style="font-size:var(--font-xs); font-weight:600; color:var(--text-secondary); display:block; margin-bottom:4px;">Team Seats (SAML SSO)</label>
                         <select id="ent-seats-count" class="elevated-select" style="width:100%;">
                             <option value="5">5 Seats (PE Deal Team)</option>
-                            <option value="10">10 Seats (Standard Sovereign)</option>
+                            <option value="10">10 seats</option>
                             <option value="25">25 Seats (Fund Enterprise)</option>
-                            <option value="50">50 Seats (Institutional Portfolio)</option>
+                            <option value="50">50 seats</option>
                             <option value="100">100+ Seats (Global Advisory)</option>
                         </select>
                     </div>
@@ -4797,8 +4799,8 @@ curl -X GET https://valucore.onrender.com/api/v1/diagnostics/JOB_ID \
             <div id="ent-quote-result" style="display:none;"></div>
             <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-radius:8px; padding:10px 14px; margin-top:var(--space-3); font-size:11px; color:var(--text-dim); display:flex; flex-direction:column; gap:4px;">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <span style="color:#10b981; font-weight:600;">🛡️ Institutional Data Protection Protocol</span>
-                    <span>SOC 2 Type II Aligned</span>
+                    <span style="color:#10b981; font-weight:600;">🛡️ How we protect client data</span>
+                    <span>Read-only accounting connections</span>
                 </div>
                 <span>Auto-Purged Tenant-Isolated Storage (24h TTL) on confidential uploads &middot; Client financial models are <strong>never</strong> used for AI model training or shared across tenants.</span>
             </div>
@@ -4816,7 +4818,7 @@ curl -X GET https://valucore.onrender.com/api/v1/diagnostics/JOB_ID \
                 <span class="mobile-dock-sub">Zero-Drift Engine</span>
             </div>
             <button type="button" class="primary-button mobile-dock-btn" id="btn-mobile-run-valuation">
-                ⚡ Run Valuation
+                Run valuation
             </button>
         </div>
     </div>
@@ -4841,18 +4843,19 @@ curl -X GET https://valucore.onrender.com/api/v1/diagnostics/JOB_ID \
         <div class="footer-sub-links">
             <div>
                 <a href="#platform">Deterministic Verification</a> &middot;
-                <a href="#pricing">Institutional Tiers</a> &middot;
-                <a href="javascript:void(0)" id="footer-audit-link">Cryptographic Audit Ledger</a>
+                <a href="#pricing">Pricing</a> &middot;
+                <a href="javascript:void(0)" id="footer-audit-link">Audit trail</a>
             </div>
             <div>
                 <span>SHA-256 Merkle Provenance</span> &middot;
-                <span>SOC 2 Type II Aligned</span> &middot;
+                <span>Files deleted after 24 hours</span> &middot;
                 <span>Strict Tenant Isolation</span>
             </div>
         </div>
     </footer>
 
     <script type="module" src="/static/main.js?v=2.8.5"></script>
+    <script src="/static/app-motion.js?v=1" defer></script>
 
 </body>
 </html>

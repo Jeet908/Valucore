@@ -11,7 +11,7 @@ def test_production_portal_is_served():
 
     assert response.status_code == 200
     assert "text/html" in response.headers["content-type"]
-    assert "Make the numbers easier to act on." in response.text
+    assert "Value any company in under a minute." in response.text
     assert 'id="btn-live-scrape"' in response.text
 
 

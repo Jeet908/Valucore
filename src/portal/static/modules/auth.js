@@ -87,9 +87,9 @@ export function setAccess(account) {
         const subNote = document.getElementById('account-subscription');
         const cancelBtn = document.getElementById('cancel-subscription');
 
-        if (welcome) welcome.textContent = isGuest ? 'Welcome, Institutional Guest Desk' : `Welcome, ${user.email}`;
+        if (welcome) welcome.textContent = isGuest ? 'Welcome' : `Welcome, ${user.email}`;
         if (usage) {
-            const planTitle = isGuest ? 'Executive Pilot' : (plan.name || 'Free');
+            const planTitle = isGuest ? 'Free' : (plan.name || 'Free');
             usage.textContent = `${planTitle} plan · ${plan.used_this_month || 0} of ${plan.monthly_valuations || (isGuest ? 5 : 1)} valuations used this month`;
         }
         const subscription = account.subscription;
@@ -188,9 +188,9 @@ export function setAccess(account) {
         if (isBusy) {
             // Handled during execution
         } else if (user && limitReached) {
-            progMsg.textContent = 'Monthly quota reached. Upgrade to Professional Advisory or Institutional Fund for expanded access.';
+            progMsg.textContent = 'Monthly quota reached. Upgrade to Pro or Firm for more valuations this month.';
         } else if (!user && guestUsed) {
-            progMsg.textContent = 'Guest preview completed. Request executive access to unlock full institutional models and downloads.';
+            progMsg.textContent = 'Guest preview completed. Start a free trial to run more valuations and download every file.';
         }
     }
 

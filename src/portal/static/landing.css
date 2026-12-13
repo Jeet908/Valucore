@@ -166,6 +166,59 @@ p { line-height: 1.6; }
 .cta p { color: rgba(251, 250, 246, 0.75); margin: 1rem 0 2rem; }
 .doodle-burst { width: 90px; top: 1.5rem; right: 8%; color: var(--marker); }
 
+/* extra hero doodles */
+.doodle-squiggle { width: 120px; bottom: 9rem; left: 38%; color: var(--green); opacity: 0.5; }
+.sticky-note { position: absolute; top: -1.4rem; right: 1.2rem; font-family: var(--hand); font-size: 1.15rem; background: #fde68a; padding: 0.15rem 0.7rem; transform: rotate(4deg); box-shadow: 2px 3px 0 rgba(11,31,23,.12); }
+
+/* who */
+.who { max-width: 1240px; margin: 0 auto; padding: 7rem clamp(1rem, 6vw, 6rem) 3rem; }
+.circled { position: relative; display: inline-block; padding: 0 0.15em; }
+.circled svg { position: absolute; inset: -18% -14%; width: 128%; height: 136%; color: var(--marker); overflow: visible; }
+.who-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.4rem; margin-top: 3rem; }
+.who-card { background: #fff; border: 1.5px solid var(--ink); border-radius: var(--radius); padding: 1.8rem; box-shadow: 5px 5px 0 var(--mint); transition: transform .3s, box-shadow .3s; }
+.who-card:nth-child(2) { transform: rotate(0.8deg); transition-delay: .08s; }
+.who-card:nth-child(3) { transition-delay: .16s; }
+.who-card:hover { transform: translateY(-6px) rotate(-0.6deg); box-shadow: 7px 7px 0 var(--green); }
+.who-emoji { font-family: var(--hand); font-size: 2.4rem; color: var(--green); line-height: 1; }
+.who-card h3 { margin: 0.6rem 0 0.4rem; }
+.who-card p { color: var(--ink-soft); margin: 0; }
+
+/* before / after */
+.compare { display: grid; grid-template-columns: 1fr auto 1fr; gap: 2rem; align-items: center; max-width: 1240px; margin: 0 auto; padding: 4rem clamp(1rem, 6vw, 6rem); }
+.compare-col { position: relative; border-radius: var(--radius); padding: 2rem; }
+.compare-col h3 { font-size: 1.5rem; margin-bottom: 1rem; }
+.compare-col ul { margin: 0; padding-left: 1.2rem; display: grid; gap: .6rem; color: var(--ink-soft); }
+.before { background: var(--paper-2); border: 1.5px dashed var(--line); }
+.before .strike { position: absolute; inset: 8%; width: 84%; height: 84%; color: #ef4444; opacity: .55; pointer-events: none; }
+.before .draw { stroke-width: 4; transition-delay: .5s; }
+.after { background: #fff; border: 1.5px solid var(--ink); box-shadow: 8px 8px 0 var(--green); transform: rotate(-0.8deg); }
+.after .annotation { right: 1rem; bottom: -2.4rem; }
+.doodle-arrow-wide { width: 120px; color: var(--marker); }
+
+/* pricing */
+.pricing { max-width: 1240px; margin: 0 auto; padding: 6rem clamp(1rem, 6vw, 6rem); }
+.pricing-note { color: var(--ink-soft); }
+.price-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.2rem; margin-top: 2.5rem; align-items: stretch; }
+.price-card { position: relative; display: flex; flex-direction: column; gap: .8rem; background: #fff; border: 1.5px solid var(--line); border-radius: var(--radius); padding: 1.8rem 1.5rem; transition: transform .3s, box-shadow .3s, border-color .3s; }
+.price-card:hover { transform: translateY(-5px); border-color: var(--ink); box-shadow: 5px 5px 0 var(--mint); }
+.price-card.featured { border-color: var(--ink); box-shadow: 8px 8px 0 var(--marker); transform: rotate(-1deg) scale(1.02); }
+.price-card ul { margin: 0; padding-left: 1.1rem; color: var(--ink-soft); display: grid; gap: .4rem; flex: 1; }
+.price { margin: 0; color: var(--ink-soft); }
+.price .mono { font-size: 1.9rem; font-weight: 600; color: var(--ink); }
+.price-card .btn { margin-top: .6rem; }
+.tag { position: absolute; top: -1.1rem; left: 1rem; font-family: var(--hand); font-size: 1.2rem; background: var(--marker); color: var(--ink); padding: .1rem .7rem; border-radius: 6px; transform: rotate(-3deg); }
+
+/* faq */
+.faq { max-width: 900px; margin: 0 auto; padding: 4rem clamp(1rem, 6vw, 6rem); }
+.faq-list { margin-top: 2rem; display: grid; gap: .8rem; }
+.faq details { background: #fff; border: 1.5px solid var(--line); border-radius: 14px; padding: 1.1rem 1.4rem; transition: border-color .3s, box-shadow .3s; }
+.faq details[open] { border-color: var(--ink); box-shadow: 4px 4px 0 var(--mint); }
+.faq summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 1rem; }
+.faq summary::after { content: "+"; font-family: var(--hand); font-size: 1.6rem; line-height: 1; color: var(--green); transition: transform .3s; }
+.faq details[open] summary::after { transform: rotate(45deg); }
+.faq details p { color: var(--ink-soft); margin: .8rem 0 0; }
+.doodle-heart { width: 54px; bottom: 2rem; left: 8%; color: var(--mint); }
+
 .site-footer { display: flex; justify-content: space-between; padding: 2rem clamp(1rem, 4vw, 3rem) 3rem; color: var(--ink-soft); font-size: 0.9rem; }
 .site-footer nav { display: flex; gap: 1.4rem; }
 
@@ -175,7 +228,10 @@ p { line-height: 1.6; }
     .how-sticky { position: static; }
     .how-steps { gap: 2rem; padding: 0; }
     .step { opacity: 1; transform: none; }
-    .feature-grid { grid-template-columns: 1fr; }
+    .feature-grid, .who-grid, .price-grid, .compare { grid-template-columns: 1fr; }
+    .doodle-arrow-wide { transform: rotate(90deg); margin: 0 auto; }
+    .doodle-squiggle { display: none; }
+    .price-card.featured { transform: none; }
     .kpis { grid-template-columns: 1fr 1fr; }
     .doodle-loop { display: none; }
     .doodle-star { width: 34px; top: 1.2rem; right: 1.2rem; }

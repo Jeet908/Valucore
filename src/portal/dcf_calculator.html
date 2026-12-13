@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>DCF Calculator for Private Companies in India — Free FCFF Valuation | ValuCore</title>
+    <meta name="description" content="Free discounted cash flow calculator for unlisted Indian companies: five-year free cash flow to the firm, CAPM cost of equity with a company-specific premium, WACC, terminal value and value per share, all shown step by step.">
+    <link rel="canonical" href="/tools/dcf-calculator">
+    <link rel="icon" href="/favicon.ico">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+    <link rel="stylesheet" href="/static/landing.css?v=2">
+    <link rel="stylesheet" href="/static/tools.css?v=1">
+</head>
+<body>
+    <header class="topbar">
+        <a class="brand" href="/" aria-label="ValuCore home">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><path d="M9 10.5L16 22.5L23 10.5"/></svg>
+            ValuCore
+        </a>
+        <a class="btn btn-small" href="/app">Start free</a>
+    </header>
+
+    <main class="tool">
+        <p class="eyebrow">Free tool · Discounted cash flow</p>
+        <h1>DCF calculator for private companies in India</h1>
+        <p class="lede">A five-year free-cash-flow-to-the-firm valuation for an unlisted company. Build the discount rate from its parts, project the cash flows, and see how much of the value sits in the terminal year.</p>
+        <div class="formula" aria-label="Formula">Value = Σ FCFF ÷ (1 + WACC)<sup>t</sup> + Terminal value ÷ (1 + WACC)<sup>5</sup></div>
+
+        <div class="grid">
+            <form id="calc" novalidate>
+                <p class="hint">Amounts in one unit (₹ lakh or ₹ crore). Rates in percent. Defaults are illustrative; replace them with your own.</p>
+                <fieldset>
+                    <legend>Operations</legend>
+                    <div class="field"><label for="baseRevenue">Latest year revenue</label><input id="baseRevenue" inputmode="decimal" value="100"></div>
+                    <div class="field"><label for="growthPct">Revenue growth per year (%)</label><input id="growthPct" inputmode="decimal" value="12"></div>
+                    <div class="field"><label for="ebitdaMarginPct">EBITDA margin (%)</label><input id="ebitdaMarginPct" inputmode="decimal" value="18"></div>
+                    <div class="field"><label for="daPct">Depreciation (% of revenue)</label><input id="daPct" inputmode="decimal" value="3"></div>
+                    <div class="field"><label for="capexPct">Capex (% of revenue)</label><input id="capexPct" inputmode="decimal" value="4"></div>
+                    <div class="field"><label for="nwcPct">Working capital needed per ₹ of extra revenue (%)</label><input id="nwcPct" inputmode="decimal" value="15"></div>
+                    <div class="field"><label for="taxPct">Tax rate (%)</label><input id="taxPct" inputmode="decimal" value="25.17"></div>
+                </fieldset>
+                <fieldset>
+                    <legend>Discount rate</legend>
+                    <div class="field"><label for="riskFreePct">Risk-free rate: 10-year government bond yield (%)</label><input id="riskFreePct" inputmode="decimal" value="7"></div>
+                    <div class="field"><label for="beta">Beta (relevered, from listed peers)</label><input id="beta" inputmode="decimal" value="1"></div>
+                    <div class="field"><label for="erpPct">Equity risk premium (%)</label><input id="erpPct" inputmode="decimal" value="7"></div>
+                    <div class="field"><label for="premiumPct">Company-specific premium for size and illiquidity (%)</label><input id="premiumPct" inputmode="decimal" value="3"></div>
+                    <div class="field"><label for="costOfDebtPct">Pre-tax cost of debt (%)</label><input id="costOfDebtPct" inputmode="decimal" value="10"></div>
+                    <div class="field"><label for="debtWeightPct">Debt as % of capital</label><input id="debtWeightPct" inputmode="decimal" value="20"></div>
+                    <div class="field"><label for="terminalGrowthPct">Growth after year 5 (%)</label><input id="terminalGrowthPct" inputmode="decimal" value="5"></div>
+                </fieldset>
+                <fieldset>
+                    <legend>Equity</legend>
+                    <div class="field"><label for="netDebt">Net debt: borrowings less cash (negative if net cash)</label><input id="netDebt" inputmode="decimal" value="20"></div>
+                    <div class="field"><label for="shares">Number of equity shares (same scale as amounts, e.g. lakh shares)</label><input id="shares" inputmode="decimal" value="10"></div>
+                </fieldset>
+            </form>
+
+            <aside class="result" aria-live="polite">
+                <h2 style="margin:0;">Value per share</h2>
+                <p class="big" id="per-share">—</p>
+                <p id="calc-error" class="error" hidden></p>
+                <p id="terminal-warning" class="warning" hidden></p>
+                <table>
+                    <tbody>
+                        <tr><td>Cost of equity</td><td id="out-ke">—</td></tr>
+                        <tr><td>Discount rate (WACC)</td><td id="out-wacc">—</td></tr>
+                        <tr><td>PV of years 1–5</td><td id="out-explicit">—</td></tr>
+                        <tr><td>PV of terminal value</td><td id="out-terminal">—</td></tr>
+                        <tr><td><strong>Enterprise value</strong></td><td id="out-ev">—</td></tr>
+                        <tr><td>Less net debt</td><td id="out-debt">—</td></tr>
+                        <tr><td><strong>Equity value</strong></td><td id="out-equity">—</td></tr>
+                    </tbody>
+                </table>
+                <p style="margin:1.2rem 0 0.6rem; font-size:0.92rem;">ValuCore builds these projections from the client's Tally accounts, balances the three statements, and writes an editable report.</p>
+                <a class="btn" href="/app">Try it free</a>
+            </aside>
+        </div>
+
+        <section style="margin-top:2.5rem; overflow-x:auto;">
+            <h2>Year by year</h2>
+            <table class="years">
+                <thead><tr><th>Year</th><th>Revenue</th><th>EBITDA</th><th>EBIT</th><th>Tax-adjusted EBIT</th><th>+ Depreciation</th><th>− Capex</th><th>− Working capital</th><th>FCFF</th><th>Discount factor</th><th>Present value</th></tr></thead>
+                <tbody id="year-rows"></tbody>
+            </table>
+        </section>
+
+        <section class="notes" style="margin-top:3rem;">
+            <h2>Notes before you rely on this</h2>
+            <ul>
+                <li>Cash flows are discounted at the end of each year, and terminal value uses the Gordon growth formula on year-5 cash flow. This matches the full ValuCore model.</li>
+                <li>Growth after year 5 should not exceed long-run nominal GDP growth, and must be below the discount rate.</li>
+                <li>If most of the value comes from the terminal year, small changes to the discount rate or long-run growth move the answer a lot. The calculator warns when it is over 75%.</li>
+                <li>This is a working aid, not investment, tax or legal advice. A valuation for a regulatory purpose needs a registered valuer or merchant banker and supporting evidence for every assumption.</li>
+                <li>Nothing you type here leaves your browser.</li>
+            </ul>
+            <p>Also free: <a href="/tools/rule-11ua-calculator">Rule 11UA net asset value calculator</a>.</p>
+        </section>
+    </main>
+
+    <script type="module" src="/static/modules/dcf_page.js"></script>
+</body>
+</html>

@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from src.ingestion.live_web_scraper import DOMAIN_CATALOG
-from src.portal import api_keys, auth, billing, datalake_routes, diagnostics_routes, erp_routes, index_routes, jobs, saml_sso
+from src.portal import api_keys, auth, billing, datalake_routes, diagnostics_routes, erp_routes, firm, index_routes, jobs, saml_sso
 from src.portal.database import database_ready, get_storage_backend, init_database, utc_now
 from src.portal.mailer import email_delivery_configured
 from src.runtime_config import (
@@ -102,6 +102,7 @@ app.include_router(billing.router)
 app.include_router(jobs.router)
 app.include_router(erp_routes.router)
 app.include_router(api_keys.router)
+app.include_router(firm.router)
 app.include_router(diagnostics_routes.router)
 app.include_router(datalake_routes.router)
 app.include_router(index_routes.router)
@@ -224,6 +225,18 @@ async def serve_portal():
     return _read_page("index.html")
 
 
+@app.get("/tools/rule-11ua-calculator", response_class=HTMLResponse)
+async def serve_rule_11ua_calculator():
+    """Free Rule 11UA net-asset calculator (runs entirely in the browser)."""
+    return _read_page("rule_11ua_calculator.html")
+
+
+@app.get("/tools/dcf-calculator", response_class=HTMLResponse)
+async def serve_dcf_calculator():
+    """Free private-company DCF calculator (runs entirely in the browser)."""
+    return _read_page("dcf_calculator.html")
+
+
 @app.get("/favicon.ico", include_in_schema=False)
 async def serve_favicon():
     svg = (
@@ -236,24 +249,36 @@ async def serve_favicon():
     return Response(content=svg, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
 
 
+SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
+    ("/", "daily", "1.0"),
+    ("/app", "daily", "0.8"),
+    ("/tools/rule-11ua-calculator", "monthly", "0.7"),
+    ("/tools/dcf-calculator", "monthly", "0.7"),
+    ("/terms", "monthly", "0.3"),
+    ("/privacy", "monthly", "0.3"),
+)
+
+
 @app.get("/robots.txt", include_in_schema=False)
-async def serve_robots_txt(request: Request):
-    base = (os.environ.get("PUBLIC_APP_URL") or str(request.base_url)).rstrip("/")
-    body = f"User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: {base}/sitemap.xml\n"
+async def serve_robots_txt():
+    # The configured public URL, never the request Host header (which a client controls).
+    body = f"User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: {public_app_url()}/sitemap.xml\n"
     return Response(content=body, media_type="text/plain; charset=utf-8")
 
 
 @app.get("/sitemap.xml", include_in_schema=False)
-async def serve_sitemap_xml(request: Request):
-    base = (os.environ.get("PUBLIC_APP_URL") or str(request.base_url)).rstrip("/")
+async def serve_sitemap_xml():
+    from xml.sax.saxutils import escape  # nosec B406 - escaping only, no XML parsing
+
+    base = public_app_url()
+    entries = "".join(
+        f"  <url><loc>{escape(base + path)}</loc><changefreq>{freq}</changefreq><priority>{priority}</priority></url>\n"
+        for path, freq, priority in SITEMAP_PAGES
+    )
     xml = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-        f"  <url><loc>{base}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>\n"
-        f"  <url><loc>{base}/app</loc><changefreq>daily</changefreq><priority>0.8</priority></url>\n"
-        f"  <url><loc>{base}/terms</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>\n"
-        f"  <url><loc>{base}/privacy</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>\n"
-        "</urlset>\n"
+        f"{entries}</urlset>\n"
     )
     return Response(content=xml, media_type="application/xml; charset=utf-8")
 

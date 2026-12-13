@@ -1,0 +1,45 @@
+/* ValuCore app: scroll motion and hand-drawn doodles, matching the landing page.
+   Decorative only: nothing is hidden without JavaScript, and reduced motion turns it all off. */
+
+.app-progress {
+    position: fixed; top: 0; left: 0; height: 3px; width: 100%;
+    transform-origin: 0 50%; transform: scaleX(var(--app-progress, 0));
+    background: linear-gradient(90deg, #059669, #f59e0b);
+    z-index: 1000; pointer-events: none;
+}
+
+/* Panels rise in as they scroll into view */
+.motion-ready .app-reveal { opacity: 0; transform: translateY(26px) scale(.985);
+    transition: opacity .7s ease, transform .8s cubic-bezier(.2,.7,.2,1); }
+.motion-ready .app-reveal.is-visible { opacity: 1; transform: none; }
+
+/* Section headings get a marker underline that draws itself */
+.doodle-heading { position: relative; display: inline-block; }
+.doodle-underline { position: absolute; left: -2%; bottom: -10px; width: 104%; height: 12px;
+    color: #f59e0b; pointer-events: none; overflow: visible; }
+.doodle-underline path, .doodle-free path { stroke-dasharray: var(--len, 400); stroke-dashoffset: var(--len, 400);
+    transition: stroke-dashoffset 1.1s cubic-bezier(.6,.1,.2,1) .2s; }
+.is-visible .doodle-underline path, .doodle-free.is-visible path { stroke-dashoffset: 0; }
+
+/* Free-floating doodles */
+.doodle-host { position: relative; }
+.doodle-free { position: absolute; pointer-events: none; color: #059669; opacity: .55; z-index: 0; }
+.doodle-free.star { width: 46px; top: 14px; right: 18px; color: #f59e0b; animation: app-spin 22s linear infinite; }
+.doodle-free.arrow { width: 92px; bottom: 74px; right: 26px; color: #f59e0b; opacity: .8; }
+.doodle-free.loop { width: 120px; top: -18px; right: 8%; }
+.doodle-free.spark { width: 34px; top: 16px; right: 22px; color: #f59e0b; animation: app-bob 4s ease-in-out infinite; }
+@keyframes app-spin { to { transform: rotate(360deg); } }
+@keyframes app-bob { 50% { transform: translateY(-6px) rotate(8deg); } }
+
+/* Gentle lift on interactive panels */
+.bento-cell { transition: box-shadow .3s ease, transform .3s ease; }
+.bento-cell:hover { box-shadow: 0 22px 48px -24px rgba(15,23,42,.22); }
+
+@media (max-width: 860px) { .doodle-free.loop, .doodle-free.arrow { display: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+    .motion-ready .app-reveal { opacity: 1; transform: none; transition: none; }
+    .doodle-underline path, .doodle-free path { stroke-dashoffset: 0; transition: none; }
+    .doodle-free.star, .doodle-free.spark { animation: none; }
+    .app-progress { display: none; }
+}

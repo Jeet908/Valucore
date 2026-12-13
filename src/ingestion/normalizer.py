@@ -12,6 +12,7 @@ import pandas as pd
 from pydantic import BaseModel, Field
 
 from src.ingestion.coa_agent import CoAMappingAgent
+from src.ingestion.tally_groups import looks_like_tally, map_tally_groups
 
 
 # ---------------------------------------------------------------------------
@@ -409,6 +410,10 @@ class DataNormalizer:
             field_name: _extract_series(raw_df, field_name, period_cols)
             for field_name in _ROW_PATTERNS
         }
+        tally_log: List[Dict[str, Any]] = []
+        if looks_like_tally(raw_df):
+            tally_series, tally_log = map_tally_groups(raw_df, period_cols)
+            raw_series.update(tally_series)
         already_mapped = {
             f for f, vals in raw_series.items() if any(v is not None for v in vals)
         }
@@ -417,6 +422,16 @@ class DataNormalizer:
         )
         for field_name, vals in agent_series.items():
             raw_series[field_name] = vals
+        if tally_log:
+            tally_labels = {item["raw_label"] for item in tally_log}
+            coa_report = {
+                **coa_report,
+                "source_system": "tally",
+                "mappings": tally_log + list(coa_report.get("mappings", [])),
+                "unmapped_labels": [
+                    lbl for lbl in coa_report.get("unmapped_labels", []) if lbl not in tally_labels
+                ],
+            }
 
         def get(field: str) -> List[Optional[float]]:
             return raw_series.get(field, [None] * len(period_cols))

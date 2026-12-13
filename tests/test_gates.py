@@ -130,7 +130,7 @@ class TestGate5_LiveAPI:
             # 2. Web Dropzone UI check
             r_ui = client.get("/app")
             assert r_ui.status_code == 200
-            assert "Make the numbers easier to act on." in r_ui.text
+            assert "Value any company in under a minute." in r_ui.text
 
             # 3. Upload all 3 fixtures via POST /api/v1/model/generate
             fixtures = ["ind_as_fixture.json", "startup_fixture.json", "gaap_fixture.json"]

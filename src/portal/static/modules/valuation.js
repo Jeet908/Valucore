@@ -6,6 +6,9 @@
 import { apiRequest, appState, csrfHeaders, escapeHtml, showToast } from './api.js';
 import { refreshAccount, setAccess, showAuthPanel } from './auth.js';
 import { initSensitivityHeatmap, initMonteCarloCanvas, initDuPontWaterfall } from './charts.js';
+import { folderPicker, refreshFirm, selectedHistoryFolder, selectedUploadFolder } from './firm.js';
+
+let firmLoaded = false;
 
 export function clearError() {
     const errorMsg = document.getElementById('error-message');
@@ -237,7 +240,7 @@ export async function triggerLiveScrape() {
             : `Discovering a benchmark company in ${domain}`;
     }
     const progMsg = document.getElementById('progress-message');
-    if (progMsg) progMsg.textContent = 'Submitting an institutional valuation job.';
+    if (progMsg) progMsg.textContent = 'Starting your valuation.';
     setStep(1);
 
     try {
@@ -313,6 +316,34 @@ function showDropzoneError(message) {
     showError(message);
 }
 
+const MIN_REASON_CHARS = 15;
+
+/**
+ * Read the optional assumption controls. A value without a reason, or a
+ * reason without a value, is rejected so every change is explained.
+ * @returns {{field: string, value_pct: number, reason: string}[]}
+ */
+export function collectAssumptions() {
+    const rows = document.querySelectorAll('#assumption-rows .assumption-row');
+    const collected = [];
+    rows.forEach((row) => {
+        const valueInput = row.querySelector('.assumption-value');
+        const reasonInput = row.querySelector('.assumption-reason');
+        const rawValue = valueInput ? valueInput.value.trim() : '';
+        const reason = reasonInput ? reasonInput.value.trim() : '';
+        const label = row.querySelector('label')?.firstChild?.textContent.trim() || row.dataset.field;
+        if (!rawValue && !reason) return;
+        if (!rawValue) throw new Error(`${label}: enter a value or clear the reason.`);
+        const value = Number(rawValue);
+        if (!Number.isFinite(value)) throw new Error(`${label}: enter a number.`);
+        if (reason.length < MIN_REASON_CHARS) {
+            throw new Error(`${label}: give a reason of at least ${MIN_REASON_CHARS} characters.`);
+        }
+        collected.push({ field: row.dataset.field, value_pct: value, reason });
+    });
+    return collected;
+}
+
 export async function handleUpload(file) {
     const state = appState.getState();
     const fileInput = document.getElementById('file-input');
@@ -362,6 +393,17 @@ export async function handleUpload(file) {
         return;
     }
 
+    let assumptions;
+    try {
+        assumptions = collectAssumptions();
+    } catch (validationError) {
+        showToast(validationError.message, 'error');
+        const controls = document.getElementById('assumption-controls');
+        if (controls) controls.open = true;
+        if (fileInput) fileInput.value = '';
+        return;
+    }
+
     clearError();
     appState.setState({ analysisBusy: true, pendingUploadFile: null, pendingAction: null });
     setAccess(account);
@@ -379,6 +421,9 @@ export async function handleUpload(file) {
 
     const formData = new FormData();
     formData.append('file', file);
+    if (assumptions.length) formData.append('assumptions', JSON.stringify(assumptions));
+    const uploadFolder = selectedUploadFolder();
+    if (uploadFolder) formData.append('client_folder_id', uploadFolder);
 
     try {
         const uploadAccount = appState.getState().currentAccount;
@@ -446,6 +491,52 @@ function getCurrencyUnit(currencyCode, defaultNonInr = 'B', explicitUnit = null)
     return defaultNonInr;
 }
 
+/**
+ * Shows what the share price implies (reverse DCF) and the exit-multiple value
+ * beside the model value, so a large gap to the market is explained, not hidden.
+ * @param {object|null} check  result.market_check from the API
+ * @param {string} symbol      currency symbol
+ * @param {HTMLElement|null} anchor  element the panel is placed after
+ */
+function renderMarketCheck(check, symbol, anchor) {
+    const existing = document.getElementById('val-market-check');
+    if (existing) existing.remove();
+    if (!check || !anchor || !anchor.parentElement) return;
+
+    const panel = document.createElement('div');
+    panel.id = 'val-market-check';
+    panel.setAttribute('role', 'note');
+    const inLine = Math.abs(Number(check.gap_pct || 0)) <= 15;
+    panel.style.cssText = `margin-top:10px; padding:10px 12px; border-radius:10px; font-size:12.5px; line-height:1.5; text-align:left; border:1px solid ${inLine ? 'rgba(5,150,105,0.3)' : 'rgba(217,119,6,0.35)'}; background:${inLine ? 'rgba(5,150,105,0.06)' : 'rgba(217,119,6,0.07)'};`;
+
+    const title = document.createElement('strong');
+    title.textContent = 'Market check';
+    panel.appendChild(title);
+
+    const rows = [
+        ['Price implies a discount rate of', check.implied_wacc_pct, `% (model ${Number(check.model_wacc_pct).toFixed(2)}%)`],
+        ['Price implies growth forever of', check.implied_terminal_growth_pct, `% a year (model ${Number(check.model_terminal_growth_pct).toFixed(2)}%)`],
+    ];
+    rows.forEach(([label, val, suffix]) => {
+        if (val == null) return;
+        const line = document.createElement('div');
+        line.textContent = `${label} ${Number(val).toFixed(2)}${suffix}`;
+        panel.appendChild(line);
+    });
+    if (check.exit_multiple_value != null) {
+        const line = document.createElement('div');
+        const mult = check.exit_multiple != null ? ` at ${Number(check.exit_multiple).toFixed(0)}x EBITDA` : '';
+        line.textContent = `Exit-multiple value${mult}: ${symbol}${Number(check.exit_multiple_value).toFixed(2)}`;
+        panel.appendChild(line);
+    }
+    const verdict = document.createElement('div');
+    verdict.style.cssText = 'margin-top:6px; color:var(--text-dim);';
+    verdict.textContent = check.verdict || '';
+    panel.appendChild(verdict);
+
+    anchor.insertAdjacentElement('afterend', panel);
+}
+
 export function renderLiveDashboard(data) {
     const resultsDashboard = document.getElementById('results-dashboard');
     if (resultsDashboard) resultsDashboard.style.display = 'block';
@@ -486,7 +577,8 @@ export function renderLiveDashboard(data) {
     if (valFairPrice) valFairPrice.textContent = isPrivateBenchmark ? 'EV Only' : `${symbol}${value.toFixed(2)}`;
     if (valMarketComp) valMarketComp.textContent = isPrivateBenchmark
         ? 'Private Partnership Benchmark (No Public Share Price)'
-        : `Market Price: ${symbol}${market.toFixed(2)} (${upside >= 0 ? '+' : ''}${upside.toFixed(2)}% modeled upside)`;
+        : `Market Price: ${symbol}${market.toFixed(2)} (${upside >= 0 ? '+' : ''}${upside.toFixed(2)}% modeled ${upside >= 0 ? 'upside' : 'downside'})`;
+    renderMarketCheck(isPrivateBenchmark ? null : data.market_check, symbol, valMarketComp);
 
     if (isBankFi) {
         const roePct = bankVal && (bankVal.roe_pct ?? (bankVal.roe != null ? (Number(bankVal.roe) <= 1 ? Number(bankVal.roe) * 100 : Number(bankVal.roe)) : null));
@@ -539,6 +631,22 @@ export function renderLiveDashboard(data) {
     setFileLink('btn-dl-pdf', files.pdf_tearsheet);
     setFileLink('btn-preview-pdf', files.pdf_tearsheet ? `${files.pdf_tearsheet}?inline=true` : null);
     setFileLink('btn-dl-pptx', files.pptx_pitchbook);
+    const jobFileUrl = files.xlsx_model || files.pdf_tearsheet || '';
+    const docxBase = jobFileUrl ? jobFileUrl.replace(/\/files\/[^/?]+$/, '/report.docx') : null;
+    const purposeSelect = document.getElementById('docx-purpose');
+    const updateDocxLink = () => {
+        const base = purposeSelect ? purposeSelect.dataset.base : docxBase;
+        const purpose = purposeSelect ? purposeSelect.value : 'general';
+        setFileLink('btn-dl-docx', base ? `${base}?purpose=${encodeURIComponent(purpose)}` : null);
+    };
+    if (purposeSelect) {
+        purposeSelect.dataset.base = docxBase || '';
+        if (!purposeSelect.dataset.bound) {
+            purposeSelect.dataset.bound = 'true';
+            purposeSelect.addEventListener('change', updateDocxLink);
+        }
+    }
+    updateDocxLink();
     setFileLink('btn-dl-memo', files.investment_memo_md);
     setFileLink('btn-dl-audit', files.audit_certificate_json);
     setFileLink('hub-dl-zip', files.zip_pack);
@@ -1109,8 +1217,8 @@ export function renderQuantReview(data) {
     if (!anomalies.length) {
         container.innerHTML = `
             <div class="bento-cell" style="padding:var(--space-4); border-radius:10px; border-left:3px solid var(--status-pass);">
-                <div style="font-weight:700; color:var(--text-primary); font-size:var(--font-base); margin-bottom:var(--space-1);">✓ Institutional Guardrails Passed</div>
-                <div style="font-size:var(--font-sm); color:var(--text-secondary); line-height:1.45;">WACC, Terminal Value concentration, Perpetuity spread, and Working Capital days are within institutional thresholds.</div>
+                <div style="font-weight:700; color:var(--text-primary); font-size:var(--font-base); margin-bottom:var(--space-1);">✓ Sanity checks passed</div>
+                <div style="font-size:var(--font-sm); color:var(--text-secondary); line-height:1.45;">WACC, Terminal Value concentration, Perpetuity spread, and Working Capital days are within normal ranges.</div>
             </div>
         `;
     } else {
@@ -1197,8 +1305,14 @@ export async function simulateAlphaFix() {
 export async function refreshJobHistory() {
     const { currentAccount } = appState.getState();
     if (!currentAccount) return;
+    if (!firmLoaded) {
+        firmLoaded = true;
+        await refreshFirm();
+    }
     try {
-        const response = await apiRequest('/api/v1/jobs?limit=20');
+        const folderId = selectedHistoryFolder();
+        const query = folderId ? `&folder_id=${encodeURIComponent(folderId)}` : '';
+        const response = await apiRequest(`/api/v1/jobs?limit=20${query}`);
         const list = document.getElementById('job-history-list');
         if (!list) return;
         list.replaceChildren();
@@ -1221,6 +1335,7 @@ export async function refreshJobHistory() {
                 row.appendChild(link);
             }
             const histJobId = job.job_id || job.id;
+            if (histJobId) row.appendChild(folderPicker(histJobId, job.folder_id));
             if (histJobId && job.status === 'succeeded') {
                 const auditLink = document.createElement('a');
                 auditLink.href = `/api/v1/audit/verify/${histJobId}`;
@@ -1311,7 +1426,7 @@ export function initValuation() {
             statusLabel.textContent = targetLabel ? `Target: ${targetLabel}` : 'Random Global Benchmark';
         }
         if (triggerNow) {
-            showToast(badgeLabel ? `Running institutional valuation for ${badgeLabel}...` : 'Discovering benchmark company...', 'info');
+            showToast(badgeLabel ? `Running valuation for ${badgeLabel}...` : 'Discovering benchmark company...', 'info');
             triggerLiveScrape();
         }
     }
@@ -1649,7 +1764,7 @@ export function initValuation() {
                 submitBtn.disabled = true;
                 submitBtn.textContent = 'Activating Free Trial...';
             }
-            if (feedback) feedback.textContent = 'Setting up your institutional access...';
+            if (feedback) feedback.textContent = 'Setting up your account...';
 
             try {
                 const res = await apiRequest('/api/v1/auth/trial/guest-activate', {

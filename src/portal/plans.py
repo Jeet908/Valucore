@@ -10,7 +10,7 @@ from fastapi import Depends, HTTPException, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .database import Job, Subscription, User, get_db, utc_now
+from .database import FirmMember, Job, Subscription, User, get_db, utc_now
 
 _reservation_lock = threading.Lock()
 
@@ -20,6 +20,7 @@ FEATURE_TIERS: dict[str, str] = {
     "c_suite_pain_points": "pro",
     "erp_sync": "business",
     "api_keys": "business",
+    "team_accounts": "business",
     "zip_packs": "pro",
     "top_quartile_diagnostics": "pro",
     "white_label_export": "enterprise",
@@ -82,88 +83,81 @@ def require_plan_feature(feature_name: str, db: Session | None = None, user: Use
 
 def plan_catalog() -> dict[str, dict[str, object]]:
     """
-    Returns the institutional multi-currency SaaS plan catalog calibrated for ₹2 Crore ARR.
-    Prices are stored in INR paise for Razorpay; USD/EUR/GBP shown for global capital allocators.
+    Plan catalogue for registered valuers, CA firms and finance advisors.
+    Prices are stored in INR paise for Razorpay; USD/EUR/GBP are display prices.
+    Feature lists describe only what the product does today.
     """
     return {
         "free": {
-            "name": "Executive Pilot",
+            "name": "Free",
             "price_paise": 0,
             "monthly_valuations": int(os.environ.get("FREE_MONTHLY_VALUATIONS", "1")),
             "trial_days": 0,
             "razorpay_plan_env": None,
             "prices": {"USD": 0, "INR": 0, "EUR": 0, "GBP": 0},
             "features": [
-                "1 full institutional benchmark model",
-                "Real-time listed global ticker scraper (US/India/UK)",
-                "6-gate mathematical invariant verification (0.00 err)",
-                "Interactive 5×5 sensitivity heatmap solver",
-                "10,000-path Monte Carlo distribution & DuPont diagnostic",
-                "In-browser interactive report preview",
+                "1 valuation a month",
+                "Listed company or Tally / Excel trial-balance upload",
+                "Balanced 3-statement model and DCF",
+                "Excel, PDF and PowerPoint downloads",
             ],
         },
         "free_trial": {
-            "name": "Executive Pilot (14-Day Trial)",
+            "name": "14-day trial",
             "price_paise": 0,
             "monthly_valuations": int(os.environ.get("TRIAL_MONTHLY_VALUATIONS", "5")),
             "trial_days": 14,
             "razorpay_plan_env": None,
             "prices": {"USD": 0, "INR": 0, "EUR": 0, "GBP": 0},
             "features": [
-                "5 full institutional valuation models during 14-day trial",
-                "Real-time listed global ticker scraper (US/India/UK)",
-                "6-gate mathematical invariant verification (0.00 err)",
-                "Interactive 5×5 sensitivity heatmap solver",
-                "10,000-path Monte Carlo distribution & DuPont diagnostic",
-                "In-browser interactive report preview",
+                "5 valuations over 14 days",
+                "Everything in Pro while the trial lasts",
+                "No card needed",
             ],
         },
         "pro": {
-            "name": "Advisory & Corporate Desk",
-            "price_paise": int(os.environ.get("PRO_PRICE_PAISE", "3999900")),
-            "monthly_valuations": int(os.environ.get("PRO_MONTHLY_VALUATIONS", "25")),
+            "name": "Pro",
+            "price_paise": int(os.environ.get("PRO_PRICE_PAISE", "499900")),
+            "monthly_valuations": int(os.environ.get("PRO_MONTHLY_VALUATIONS", "15")),
             "trial_days": 0,
             "razorpay_plan_env": "RAZORPAY_PLAN_ID_PRO",
-            "prices": {"USD": 499, "INR": 39999, "EUR": 449, "GBP": 399},
+            "prices": {"USD": 59, "INR": 4999, "EUR": 55, "GBP": 49},
             "features": [
-                "25 full institutional valuation models / month",
-                "Complete editable Excel (.xlsx) live formulas + Vector PDF + PPTX",
-                "C-Suite Operational Diagnostics & Variance Sensitivity Analysis",
-                "Tamper-evident SHA-256 Merkle Audit Certificate export",
-                "Multi-region accounting (US GAAP / Ind AS / IFRS)",
-                "Priority quant & model engineering support",
+                "15 valuations a month",
+                "DCF, comparable companies, LBO and scenario analysis",
+                "Sensitivity table and 10,000-run Monte Carlo range",
+                "Full report pack as one download (.zip)",
+                "Audit certificate tracing every number to its source",
             ],
         },
         "business": {
-            "name": "Private Equity & Fund Desk",
-            "price_paise": int(os.environ.get("BUSINESS_PRICE_PAISE", "11999900")),
-            "monthly_valuations": int(os.environ.get("BUSINESS_MONTHLY_VALUATIONS", "100")),
+            "name": "Firm",
+            "price_paise": int(os.environ.get("BUSINESS_PRICE_PAISE", "1499900")),
+            "monthly_valuations": int(os.environ.get("BUSINESS_MONTHLY_VALUATIONS", "60")),
             "trial_days": 0,
             "razorpay_plan_env": "RAZORPAY_PLAN_ID_BUSINESS",
-            "prices": {"USD": 1499, "INR": 119999, "EUR": 1399, "GBP": 1199},
+            "prices": {"USD": 179, "INR": 14999, "EUR": 165, "GBP": 145},
             "features": [
-                "100 institutional valuations & M&A roll-ups / month",
-                "Dedicated ERP Ingestion Pipeline (NetSuite, Tally, Zoho, QBO)",
-                "Zero-Touch Monthly Executive Board Packs (.xlsx, .pdf, .pptx)",
-                "10,000-Path Monte Carlo Simulation & 95% Parametric VaR Distribution",
-                "Automated SEC EDGAR, MCA-21 & Companies House sync",
-                "Dynamic Sector Peer Comps (Semiconductors, Cloud SaaS, Defence)",
+                "60 valuations a month, shared by the firm",
+                "Everything in Pro",
+                "Up to 5 team members and shared client folders",
+                "Read-only sync from Zoho Books, QuickBooks and Xero",
+                "API keys to run valuations from your own tools",
             ],
         },
         "enterprise": {
-            "name": "Institutional Sovereign",
-            "price_paise": int(os.environ.get("ENTERPRISE_PRICE_PAISE", "39999900")),
-            "monthly_valuations": int(os.environ.get("ENTERPRISE_MONTHLY_VALUATIONS", "999")),
+            "name": "Enterprise",
+            "price_paise": int(os.environ.get("ENTERPRISE_PRICE_PAISE", "3999900")),
+            "monthly_valuations": int(os.environ.get("ENTERPRISE_MONTHLY_VALUATIONS", "300")),
             "trial_days": 0,
             "razorpay_plan_env": "RAZORPAY_PLAN_ID_ENTERPRISE",
-            "prices": {"USD": 4999, "INR": 399999, "EUR": 4599, "GBP": 3999},
+            "prices": {"USD": 479, "INR": 39999, "EUR": 445, "GBP": 389},
             "features": [
-                "Unlimited institutional valuations & continuous model roll-forwards",
-                "Zero-Touch Monthly Executive Board Packs across all subsidiaries",
-                "Dedicated Private Cloud VPC / On-Premise Deployment",
-                "Scoped VaaS Underwriting API access (metered 50,000 calls/mo)",
-                "Big-4 Accounting Invariant Audit Defense & Attestation",
-                "24/7 Dedicated Quant & Principal Valuation Concierge",
+                "300 valuations a month",
+                "Everything in Firm",
+                "Up to 25 team members",
+                "Single sign-on (SAML)",
+                "Reports under your firm's own brand",
             ],
         },
     }
@@ -184,20 +178,44 @@ def _subscription_is_current(subscription: Subscription | None) -> bool:
     return end > datetime.now(timezone.utc)
 
 
+FIRM_SEATS: dict[str, int] = {
+    "business": int(os.environ.get("BUSINESS_SEATS", "5")),
+    "enterprise": int(os.environ.get("ENTERPRISE_SEATS", "25")),
+}
+
+
+def seat_limit(plan_key: str) -> int:
+    """Seats including the owner. Plans without a team feature have one seat."""
+    return FIRM_SEATS.get(plan_key, 1)
+
+
+def firm_membership(db: Session, user_id: str) -> FirmMember | None:
+    return db.get(FirmMember, user_id)
+
+
+def billing_owner_id(db: Session, user_id: str) -> str:
+    """Firm members are billed on the owner's subscription (the firm tenant id)."""
+    membership = firm_membership(db, user_id)
+    return membership.tenant_id if membership is not None else user_id
+
+
 def effective_plan(db: Session, user_id: str) -> tuple[str, Subscription | None]:
-    subscription = db.get(Subscription, user_id)
+    subscription = db.get(Subscription, billing_owner_id(db, user_id))
     if _subscription_is_current(subscription):
         return subscription.plan_key, subscription
     return "free", subscription
 
 
 def monthly_usage(db: Session, user_id: str) -> int:
+    """Valuations this month; a firm's seats share one pooled allowance."""
     now = utc_now()
     period_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    membership = firm_membership(db, user_id)
+    scope = Job.tenant_id == membership.tenant_id if membership is not None else Job.user_id == user_id
     return int(
         db.scalar(
             select(func.count(Job.id)).where(
-                Job.user_id == user_id,
+                scope,
                 Job.created_at >= period_start,
                 Job.status.in_(("pending", "running", "succeeded")),
             )

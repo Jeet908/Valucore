@@ -103,9 +103,9 @@ def test_currency_routed_checkout_stripe_and_razorpay(monkeypatch):
     plans_data = plans_resp.json()
     assert "plans" in plans_data
     pro_plan = next(p for p in plans_data["plans"] if p["key"] == "pro")
-    assert pro_plan["prices"]["USD"] == 499
-    assert pro_plan["prices"]["EUR"] == 449
-    assert pro_plan["prices"]["GBP"] == 399
+    assert pro_plan["prices"]["USD"] == 59
+    assert pro_plan["prices"]["EUR"] == 55
+    assert pro_plan["prices"]["GBP"] == 49
     assert pro_plan["checkout_available"] is True
 
     # Test Stripe checkout with session simulation

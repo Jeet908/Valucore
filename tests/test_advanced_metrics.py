@@ -134,8 +134,9 @@ def test_saas_plan_catalog():
     assert "business" in catalog
     assert "enterprise" in catalog
     assert catalog["free"]["monthly_valuations"] >= 1
-    assert catalog["pro"]["prices"]["USD"] == 499
-    assert catalog["business"]["prices"]["USD"] == 1499
+    assert catalog["pro"]["prices"]["INR"] == 4999
+    assert catalog["business"]["prices"]["INR"] == 14999
+    assert catalog["pro"]["price_paise"] == catalog["pro"]["prices"]["INR"] * 100
 
 
 def test_dupont_decomposition_model_property():

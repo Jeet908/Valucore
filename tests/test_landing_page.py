@@ -1,4 +1,4 @@
-﻿"""The public landing page at / and the product at /app."""
+"""The public landing page at / and the product at /app."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -14,7 +14,7 @@ LANDING = Path("src/portal/landing.html")
 def test_landing_served_at_root_with_cta_to_app():
     response = client.get("/")
     assert response.status_code == 200
-    assert "Make the numbers" in response.text
+    assert "Valuation reports in" in response.text
     assert 'href="/app"' in response.text
     assert "/static/landing.js" in response.text
 

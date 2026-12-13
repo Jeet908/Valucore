@@ -4,6 +4,7 @@
  */
 
 import { appState } from './modules/api.js';
+import { initFirm } from './modules/firm.js';
 import {
     initAuth,
     refreshAccount,
@@ -538,6 +539,7 @@ async function bootstrap() {
     // 1. Initialize component controllers and listeners with independent fail-safes
     try { initAuth(); } catch (err) { console.error('[ValuCore Portal] initAuth error:', err); }
     try { initValuation(); } catch (err) { console.error('[ValuCore Portal] initValuation error:', err); }
+    try { initFirm(); } catch (err) { console.error('[ValuCore Portal] initFirm error:', err); }
     try { initBilling(); } catch (err) { console.error('[ValuCore Portal] initBilling error:', err); }
     try { initCharts(null); } catch (err) { console.error('[ValuCore Portal] initCharts error:', err); }
     try { wireInteractiveElements(); } catch (err) { console.error('[ValuCore Portal] wireInteractiveElements error:', err); }

@@ -10,13 +10,14 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Request, Response, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
 from starlette.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from src.cli import SUPPORTED_EXTS
+from src.engine.assumption_overrides import AssumptionError, parse_overrides, to_payload
 from src.storage import object_store
 from src.workers.celery_app import celery_app
 from src.workers.tasks import generate_pack_task, live_scrape_task
@@ -40,6 +41,9 @@ from .database import (
 from .dependencies import AuthContext, get_verified_user, optional_audit_auth, require_model_write, require_scope
 from .plans import account_summary, require_plan_feature, reserve_job
 from .security import _secure_cookies, check_csrf
+from .firm import validate_folder_for_upload
+from .report_purposes import get_purpose
+from .word_report import DOCX_MEDIA_TYPE, build_word_report, report_filename
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1", tags=["valuation"])
@@ -156,13 +160,18 @@ def _run_live_job_fallback(
         _update_job(job_id, status="failed", error_code="execution_failed")
 
 
-def _run_upload_job_fallback(job_id: str, user_id: str, input_path: str) -> None:
+def _run_upload_job_fallback(
+    job_id: str,
+    user_id: str,
+    input_path: str,
+    assumption_overrides: list | None = None,
+) -> None:
     """Fallback in-process execution for file uploads when Celery is not active."""
     try:
         if hasattr(generate_pack_task, "apply"):
-            generate_pack_task.apply(args=[job_id, user_id, input_path])
+            generate_pack_task.apply(args=[job_id, user_id, input_path, assumption_overrides])
         else:
-            generate_pack_task(None, job_id, user_id, input_path)
+            generate_pack_task(None, job_id, user_id, input_path, assumption_overrides)
     except Exception as exc:
         logger.exception("Fallback upload valuation job failed for %s: %s", job_id, exc)
         _update_job(job_id, status="failed", error_code="execution_failed")
@@ -335,12 +344,18 @@ async def generate_pack(
     response: Response,
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
+    assumptions: str | None = Form(None, max_length=8000),
+    client_folder_id: str | None = Form(None, max_length=36),
     auth: AuthContext = Depends(require_model_write),
     db: Session = Depends(get_db),
 ) -> dict[str, str]:
     try:
         check_csrf(request)
         user = auth.user
+        try:
+            overrides_payload = to_payload(parse_overrides(assumptions)) or None
+        except AssumptionError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
         filename = Path(file.filename or "upload").name
         extension = Path(filename).suffix.lower()
         if extension not in SUPPORTED_EXTS:
@@ -348,8 +363,10 @@ async def generate_pack(
 
         job_id = str(uuid4())
         workspace = _job_workspace(user.id, job_id)
+        folder_id = validate_folder_for_upload(db, client_folder_id, auth.tenant_id) if auth.auth_type != "guest" else None
         job = reserve_job(db, user, "file_upload", workspace, job_id=job_id)
         job.input_name = filename
+        job.client_folder_id = folder_id
         db.commit()
         if auth.auth_type == "guest":
             try:
@@ -425,14 +442,14 @@ async def generate_pack(
         if use_celery:
             try:
                 generate_pack_task.apply_async(
-                    args=[job.id, user.id, str(input_path)],
+                    args=[job.id, user.id, str(input_path), overrides_payload],
                     queue="valuation_heavy",
                 )
             except Exception as exc:
                 logger.warning("Failed to enqueue generate_pack_task via Celery (%s); falling back to background thread.", exc)
-                background_tasks.add_task(_run_upload_job_fallback, job.id, user.id, str(input_path))
+                background_tasks.add_task(_run_upload_job_fallback, job.id, user.id, str(input_path), overrides_payload)
         else:
-            background_tasks.add_task(_run_upload_job_fallback, job.id, user.id, str(input_path))
+            background_tasks.add_task(_run_upload_job_fallback, job.id, user.id, str(input_path), overrides_payload)
 
         return {"job_id": job.id, "status": job.status}
     except HTTPException:
@@ -514,12 +531,12 @@ async def stream_job_progress(
 @router.get("/jobs")
 def list_jobs(
     limit: int = Query(default=20, ge=1, le=50),
+    folder_id: str | None = Query(default=None, max_length=36),
     auth: AuthContext = Depends(require_scope("model:read", allow_guest=True)),
     db: Session = Depends(get_db),
 ) -> dict[str, list[dict[str, object]]]:
-    user = auth.user
     tenant_id = auth.tenant_id
-    recent_jobs = list_tenant_jobs(db, tenant_id, limit=limit)
+    recent_jobs = list_tenant_jobs(db, tenant_id, limit=limit, folder_id=folder_id)
     items: list[dict[str, object]] = []
     for job in recent_jobs:
         result = json.loads(job.result_json) if job.result_json else {}
@@ -532,6 +549,7 @@ def list_jobs(
                 "status": job.status,
                 "created_at": job.created_at.isoformat(),
                 "company": (result.get("company") or {}).get("name"),
+                "folder_id": job.client_folder_id,
                 "files": result.get("files", {}),
             }
         )
@@ -612,6 +630,35 @@ def download_job_file(
         media_type=media_type,
         filename=path.name if attachment else None,
         headers=headers,
+    )
+
+
+@router.get("/jobs/{job_id}/report.docx")
+def download_word_report(
+    job_id: str,
+    purpose: str = Query(default="general", pattern="^(general|rule_11ua|fema|companies_act)$"),
+    auth: AuthContext = Depends(require_scope("model:read", allow_guest=True)),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Editable Word valuation report, built on demand from the finished job's result."""
+    report_purpose = get_purpose(purpose)
+    job = get_tenant_job(db, job_id, auth.tenant_id)
+    if job is None or job.status != "succeeded":
+        raise HTTPException(status_code=404, detail="Report not found.")
+    result = json.loads(job.result_json or "{}")
+    if not result.get("company"):
+        raise HTTPException(status_code=404, detail="Report not found.")
+
+    content = build_word_report(result, generated_at=job.updated_at or job.created_at, purpose=report_purpose)
+    return Response(
+        content=content,
+        media_type=DOCX_MEDIA_TYPE,
+        headers={
+            "Content-Disposition": f'attachment; filename="{report_filename(result, report_purpose)}"',
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+            "X-Robots-Tag": "noindex, nofollow",
+        },
     )
 
 

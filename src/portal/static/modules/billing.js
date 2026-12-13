@@ -161,11 +161,11 @@ export function renderPlans() {
         const badgeRow = document.createElement('div');
         badgeRow.className = 'plan-badge-slot';
         if (plan.key === 'business') {
-            badgeRow.innerHTML = '<span class="plan-badge-pill popular"><span class="pulse-dot"></span> MOST POPULAR</span>';
+            badgeRow.innerHTML = '<span class="plan-badge-pill popular">FOR TEAMS</span>';
         } else if (plan.key === 'enterprise') {
-            badgeRow.innerHTML = '<span class="plan-badge-pill enterprise">ENTERPRISE SLA</span>';
+            badgeRow.innerHTML = '<span class="plan-badge-pill enterprise">LARGE FIRMS</span>';
         } else {
-            badgeRow.innerHTML = '<span class="plan-badge-pill standard">ADVISORY</span>';
+            badgeRow.innerHTML = '<span class="plan-badge-pill standard">MOST FIRMS START HERE</span>';
         }
         cardHeader.appendChild(badgeRow);
 
@@ -176,13 +176,13 @@ export function renderPlans() {
         const tagline = document.createElement('p');
         tagline.className = 'plan-tagline';
         if (plan.key === 'pro') {
-            tagline.textContent = 'For boutique advisory teams & corporate finance desks.';
+            tagline.textContent = 'For individual valuers and small CA practices.';
         } else if (plan.key === 'business') {
-            tagline.textContent = 'For PE funds, investment offices & active M&A dealmakers.';
+            tagline.textContent = 'For CA and advisory firms with a team.';
         } else if (plan.key === 'enterprise') {
-            tagline.textContent = 'For multi-subsidiary conglomerates & sovereign institutions.';
+            tagline.textContent = 'For large firms that need single sign-on and their own branding.';
         } else {
-            tagline.textContent = 'Deterministic institutional valuation modeling.';
+            tagline.textContent = 'Try ValuCore on a real engagement.';
         }
         cardHeader.appendChild(tagline);
         card.appendChild(cardHeader);
@@ -200,7 +200,7 @@ export function renderPlans() {
 
         const formattedPrice = typeof priceVal === 'number' ? priceVal.toLocaleString() : priceVal;
         if (plan.key === 'free') {
-            priceRow.innerHTML = `<span class="price-val">${sym}0</span> <span class="price-period">/ evaluation</span>`;
+            priceRow.innerHTML = `<span class="price-val">${sym}0</span> <span class="price-period">/ month</span>`;
         } else {
             priceRow.innerHTML = `<span class="price-val">${sym}${formattedPrice}</span> <span class="price-period">/ month</span>`;
         }
@@ -209,23 +209,22 @@ export function renderPlans() {
         const quotaNote = document.createElement('div');
         quotaNote.className = 'plan-quota-note';
         if (plan.key === 'free') {
-            quotaNote.textContent = '1 full evaluation · SHA-256 Merkle root verification';
+            quotaNote.textContent = '1 valuation a month';
         } else if (plan.key === 'enterprise') {
-            quotaNote.textContent = 'Unlimited institutional valuations · Dedicated single-tenant VPC';
+            quotaNote.textContent = `${plan.monthly_valuations} valuations a month`;
         } else if (plan.key === 'business') {
-            quotaNote.textContent = '100 institutional valuations & M&A roll-ups per month';
+            quotaNote.textContent = `${plan.monthly_valuations} valuations a month`;
         } else if (plan.key === 'pro') {
-            quotaNote.textContent = '25 institutional valuations per month';
+            quotaNote.textContent = `${plan.monthly_valuations} valuations a month`;
         } else {
-            quotaNote.textContent = `${plan.monthly_valuations} institutional valuations per month`;
+            quotaNote.textContent = `${plan.monthly_valuations} valuations a month`;
         }
         pricingBox.appendChild(quotaNote);
 
         if (plan.key === 'enterprise') {
-            const annualPriceText = activeCurrency === 'INR' ? '₹36,00,000 / yr' : (activeCurrency === 'EUR' ? '€42,000 / yr' : (activeCurrency === 'GBP' ? '£36,000 / yr' : '$45,000 / yr'));
             const annualNote = document.createElement('div');
             annualNote.className = 'enterprise-annual-subtext';
-            annualNote.textContent = `or ${annualPriceText} via Corporate Invoicing / PO`;
+            annualNote.textContent = 'Annual billing by invoice available';
             pricingBox.appendChild(annualNote);
         }
         card.appendChild(pricingBox);
@@ -295,8 +294,8 @@ export function renderPlans() {
             }
         } else if (plan.key === 'enterprise') {
             button.className = 'secondary-button plan-cta-secondary';
-            button.textContent = activePlan ? 'Current Active Tier' : 'Request Sovereign Contract';
-            button.title = 'Generate Formal Pro-Forma Invoice, Pilot Contract & Dedicated VPC Deployment';
+            button.textContent = activePlan ? 'Current Active Tier' : 'Talk to us';
+            button.title = 'Request an Enterprise quote';
             button.addEventListener('click', (e) => {
                 e.preventDefault();
                 openEnterpriseConciergeModal('enterprise');
@@ -822,7 +821,7 @@ export async function refreshApiKeys() {
 
         table.appendChild(listDiv);
     } catch {
-        table.innerHTML = '<div style="padding:0.5rem 0; color:var(--text-dim);">Sign in to manage scoped institutional API keys.</div>';
+        table.innerHTML = '<div style="padding:0.5rem 0; color:var(--text-dim);">Sign in to manage your API keys.</div>';
     }
 }
 
@@ -921,17 +920,17 @@ export function openEnterpriseConciergeModal(tier = 'fund') {
     const submitBtn = document.getElementById('btn-ent-quote-submit');
 
     if (tier === 'enterprise') {
-        if (badgeText) badgeText.textContent = 'ANNUAL MASTER CONTRACT';
-        if (pricePill) pricePill.textContent = activeCurrency === 'INR' ? '₹36,00,000 / yr' : '$45,000 / yr';
-        if (title) title.textContent = 'Enterprise Sovereign Pilot & Corporate Invoicing';
-        if (desc) desc.textContent = 'Tailored for conglomerates, multi-subsidiary holdings, and sovereign allocators requiring single-tenant VPC, Net-30 purchase orders, and Big-4 Merkle provenance attestation.';
-        if (submitBtn) submitBtn.textContent = 'Generate Formal Pro-Forma Invoice & Pilot Contract';
+        if (badgeText) badgeText.textContent = 'ENTERPRISE';
+        if (pricePill) pricePill.textContent = activeCurrency === 'INR' ? '₹39,999 / month' : '$479 / month';
+        if (title) title.textContent = 'Enterprise plan & invoicing';
+        if (desc) desc.textContent = 'For larger firms that need single sign-on, reports under their own brand and payment by invoice.';
+        if (submitBtn) submitBtn.textContent = 'Request a quote';
     } else {
-        if (badgeText) badgeText.textContent = 'Q1 FOUNDING COHORT · 5 SEATS';
-        if (pricePill) pricePill.textContent = '14-Day Full Executive Pilot · Zero Commitment';
-        if (title) title.textContent = 'Private Equity & Fund Desk · Executive Pilot';
-        if (desc) desc.textContent = 'Fast-track institutional onboarding for investment committees and private equity deal teams. Includes 14 days of full platform access, custom sector peer comps, and a dedicated Quant Slack/Teams bridge.';
-        if (submitBtn) submitBtn.textContent = 'Confirm 14-Day Fund Pilot & Access Pass';
+        if (badgeText) badgeText.textContent = '14-DAY PILOT';
+        if (pricePill) pricePill.textContent = '14-day pilot · No commitment';
+        if (title) title.textContent = 'Book a pilot for your firm';
+        if (desc) desc.textContent = 'Try ValuCore on your real engagements for 14 days with Pro features. We help you set up your first upload.';
+        if (submitBtn) submitBtn.textContent = 'Start the 14-day pilot';
     }
 
     modal.hidden = false;
@@ -973,7 +972,7 @@ export async function submitEnterpriseQuote(e) {
 
     if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.textContent = isEnterprise ? 'Generating Institutional Contract...' : 'Provisioning Fund Pilot Pass...';
+        submitBtn.textContent = isEnterprise ? 'Sending your request...' : 'Starting your pilot...';
     }
 
     try {
@@ -1005,12 +1004,12 @@ export async function submitEnterpriseQuote(e) {
                 resultBox.innerHTML = `
                     <div style="background:rgba(16,185,129,0.06); border:1px solid rgba(16,185,129,0.3); border-radius:8px; padding:var(--space-3); margin-top:var(--space-3);">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                            <span style="font-weight:700; color:var(--status-pass); font-size:var(--font-xs);">${safeQuoteId} · OFFICIAL PRO-FORMA INVOICE</span>
-                            <span style="font-family:'JetBrains Mono', monospace; font-size:var(--font-xs); color:var(--text-primary); font-weight:700;">$45,000 / yr</span>
+                            <span style="font-weight:700; color:var(--status-pass); font-size:var(--font-xs);">${safeQuoteId} · QUOTE REQUEST</span>
+                            <span style="font-family:'JetBrains Mono', monospace; font-size:var(--font-xs); color:var(--text-primary); font-weight:700;">Enterprise</span>
                         </div>
                         <div style="font-size:var(--font-xs); color:var(--text-secondary); line-height:1.5; margin-bottom:8px;">
                             Prepared for: <strong style="color:var(--text-primary);">${safeCompany}</strong> (${safeEmail})<br>
-                            Scope: ${safeSeats} Seats · ${safeErp} Sync · Net-30 Corporate Invoicing &amp; Dedicated VPC
+                            Scope: ${safeSeats} Seats · ${safeErp} Sync · Payment by invoice
                         </div>
                         <button type="button" class="secondary-button" id="btn-copy-quote-cert" style="width:100%; justify-content:center; font-size:var(--font-xs);">
                             Copy Formal Pro-Forma Invoice &amp; Wiring Instructions
@@ -1042,13 +1041,13 @@ export async function submitEnterpriseQuote(e) {
                 };
             }
         }
-        showToast(isEnterprise ? 'Enterprise Sovereign Pro-Forma Invoice generated!' : 'Executive Fund Pilot activated! Check inbox for direct Slack invite.', 'success');
+        showToast(isEnterprise ? 'Quote request received. We will email you within one business day.' : 'Your 14-day pilot is active.', 'success');
     } catch (err) {
         showToast(err.message || 'Could not generate quote.', 'error');
     } finally {
         if (submitBtn) {
             submitBtn.disabled = false;
-            submitBtn.textContent = isEnterprise ? 'Generate Formal Pro-Forma Invoice & Pilot Contract' : 'Confirm 14-Day Fund Pilot & Access Pass';
+            submitBtn.textContent = isEnterprise ? 'Request a quote' : 'Start the 14-day pilot';
         }
     }
 }

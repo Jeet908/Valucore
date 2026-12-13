@@ -37,7 +37,7 @@ function runCounter(el) {
 }
 
 function observeReveals() {
-    const targets = document.querySelectorAll(".reveal, .doodle, .feature, .sparkline, .model-card");
+    const targets = document.querySelectorAll(".reveal, .doodle, .doodle-arrow-wide, .feature, .sparkline, .model-card");
     const observer = new IntersectionObserver((entries) => {
         entries.forEach((entry) => {
             if (!entry.isIntersecting) return;
