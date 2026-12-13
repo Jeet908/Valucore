@@ -13,6 +13,17 @@ from typing import Any, Dict, List, Optional, Union
 from src.engine.assumption_overrides import apply_driver_overrides, parse_overrides, resolve_rates
 
 
+def valuation_date_net_debt(hist: dict) -> float:
+    """Debt minus cash on the last actual balance sheet (the valuation date).
+
+    Negative means net cash, which adds to equity value. Projected balances are
+    not used: they include cash the forecast has not generated yet.
+    """
+    debt = (hist.get("debt") or [0.0])[-1] or 0.0
+    cash = (hist.get("cash") or [0.0])[-1] or 0.0
+    return float(debt) - float(cash)
+
+
 def _to_hist_dict(data: Any) -> dict:
     """Convert various input types to a plain hist dict."""
     # Already a dict
@@ -188,12 +199,11 @@ class ModelOrchestrator:
                 ebitda_terminal=ebitda_terminal,
                 method="gordon",
             )
-            net_debt = (model_output.bs_debt[0] if model_output.bs_debt else 0.0) - (model_output.bs_cash[0] if model_output.bs_cash else 0.0)
             dcf_results = self.dcf_engine.compute_dcf(
                 ufcf, tv, wacc,
                 periods=model_output.periods,
                 shares=vi["shares_outstanding"],
-                net_debt=max(net_debt, 0.0),
+                net_debt=valuation_date_net_debt(hist),
             )
 
             # Sensitivity matrices

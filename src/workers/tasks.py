@@ -14,6 +14,7 @@ from financial_engine.reporting.quant_agents import review_quant_anomalies
 from src.cli import process_file
 from src.portal import database
 from src.portal.database import AuditArtifact, AuditLedgerEntry, Job, init_database, utc_now
+from src.workers.upload_memo import build_upload_memo
 from src.portal.progress_bus import emit_job_progress
 from src.storage import object_store
 from .celery_app import celery_app
@@ -607,10 +608,11 @@ def generate_pack_task(
         val_json_path = output_dir / "valuation_output.json"
         try:
             memo_md_path.write_text(
-                f"# Investment & Valuation Memo — {meta.get('name', 'Uploaded Company')}\n\n"
-                f"- **Enterprise Value:** {meta.get('currency', 'INR')} {float(pack.get('preview', {}).get('ev_base', 0.0)):,.2f}\n"
-                f"- **Equity Value:** {meta.get('currency', 'INR')} {float(pack.get('preview', {}).get('equity_base', 0.0)):,.2f}\n"
-                f"- **Fair Value / Share:** {meta.get('currency', 'INR')} {float(pack.get('preview', {}).get('price_per_share', 0.0)):,.2f}\n",
+                build_upload_memo(
+                    str(meta.get("name", "Uploaded Company")),
+                    str(meta.get("currency", "INR")),
+                    pack.get("preview") or {},
+                ),
                 encoding="utf-8",
             )
             val_json_path.write_text(
