@@ -119,6 +119,9 @@ class Job(Base):
     client_folder_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+    # Set when the user deletes the valuation. The row stays so the month's usage count and the
+    # SHA-256 audit ledger survive; its results and report files are erased.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class FirmMember(Base):
@@ -455,12 +458,16 @@ def tenant_query(session, model_cls, tenant_id: str):
 
 def get_tenant_job(session, job_id: str, tenant_id: str) -> Job | None:
     """Fetch a job ensuring it strictly belongs to the requesting tenant."""
-    return session.query(Job).filter(Job.id == job_id, Job.tenant_id == tenant_id).first()
+    return (
+        session.query(Job)
+        .filter(Job.id == job_id, Job.tenant_id == tenant_id, Job.deleted_at.is_(None))
+        .first()
+    )
 
 
 def list_tenant_jobs(session, tenant_id: str, limit: int = 20, folder_id: str | None = None) -> list[Job]:
     """List jobs strictly scoped to the requesting tenant, optionally one client folder."""
-    query = session.query(Job).filter(Job.tenant_id == tenant_id)
+    query = session.query(Job).filter(Job.tenant_id == tenant_id, Job.deleted_at.is_(None))
     if folder_id:
         query = query.filter(Job.client_folder_id == folder_id)
     return query.order_by(Job.created_at.desc()).limit(limit).all()

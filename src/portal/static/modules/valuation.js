@@ -1302,6 +1302,30 @@ export async function simulateAlphaFix() {
     }
 }
 
+function deleteJobButton(jobId, title) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn-link';
+    button.textContent = 'Delete';
+    button.setAttribute('aria-label', `Delete ${title}`);
+    button.style.marginLeft = '0.5rem';
+    button.style.fontSize = '0.75rem';
+    button.addEventListener('click', async () => {
+        const confirmed = window.confirm(`Delete "${title}"? Its reports are erased and cannot be recovered. It still counts towards this month's usage.`);
+        if (!confirmed) return;
+        button.disabled = true;
+        try {
+            await apiRequest(`/api/v1/jobs/${encodeURIComponent(jobId)}`, { method: 'DELETE', headers: csrfHeaders() });
+            showToast('Valuation deleted.');
+            await refreshJobHistory();
+        } catch (error) {
+            button.disabled = false;
+            showToast(error && error.message ? error.message : 'Could not delete the valuation.', 'error');
+        }
+    });
+    return button;
+}
+
 export async function refreshJobHistory() {
     const { currentAccount } = appState.getState();
     if (!currentAccount) return;
@@ -1346,6 +1370,9 @@ export async function refreshJobHistory() {
                 auditLink.style.fontSize = '0.75rem';
                 auditLink.style.color = 'var(--status-pass)';
                 row.appendChild(auditLink);
+            }
+            if (histJobId && job.status !== 'pending' && job.status !== 'running') {
+                row.appendChild(deleteJobButton(histJobId, title));
             }
             list.appendChild(row);
         });

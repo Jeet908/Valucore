@@ -556,6 +556,56 @@ def list_jobs(
     return {"jobs": items}
 
 
+def _erase_job_files(job: Job, result: dict[str, Any]) -> None:
+    """Remove a job's report files: its workspace under DATA_DIR and any stored objects."""
+    workspace = Path(job.workspace_path or "")
+    data_root = DATA_DIR.resolve()
+    try:
+        resolved = workspace.resolve()
+        if resolved != data_root and resolved.is_relative_to(data_root) and resolved.is_dir():
+            shutil.rmtree(resolved)
+    except OSError as exc:
+        logger.warning("Could not remove workspace for deleted job %s: %s", job.id, exc)
+
+    prefix = f"tenants/{job.tenant_id}/jobs/{job.id}/"
+    for s3_key in (result.get("_s3_keys") or {}).values():
+        if isinstance(s3_key, str) and s3_key.startswith(prefix) and object_store.is_s3_configured():
+            object_store.delete_file(s3_key)
+
+
+@router.delete("/jobs/{job_id}")
+def delete_job(
+    job_id: str,
+    request: Request,
+    auth: AuthContext = Depends(require_model_write),
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    """Delete a valuation from history and erase its results and report files.
+
+    The row is kept, marked deleted, so the month's usage still counts it and its
+    SHA-256 audit ledger entry still verifies certificates already handed out.
+    """
+    check_csrf(request)
+    if auth.auth_type == "guest":
+        raise HTTPException(status_code=403, detail="Sign in to delete valuations.")
+    job = get_tenant_job(db, job_id, auth.tenant_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Valuation job not found.")
+    if job.user_id != auth.user.id and job.tenant_id != auth.user.id:
+        raise HTTPException(status_code=403, detail="Only the person who ran it or the firm owner can delete it.")
+    if job.status in ("pending", "running"):
+        raise HTTPException(status_code=409, detail="This valuation is still running. Delete it once it finishes.")
+
+    result = json.loads(job.result_json) if job.result_json else {}
+    _erase_job_files(job, result)
+    job.result_json = None
+    job.input_name = None
+    job.client_folder_id = None
+    job.deleted_at = utc_now()
+    db.commit()
+    return {"job_id": job.id, "deleted": True}
+
+
 @router.get("/jobs/{job_id}/files/{file_key}")
 def download_job_file(
     job_id: str,

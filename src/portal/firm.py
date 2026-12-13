@@ -246,7 +246,7 @@ def list_folders(auth: AuthContext = Depends(_reading), db: Session = Depends(ge
     counts = dict(
         db.execute(
             select(Job.client_folder_id, func.count(Job.id))
-            .where(Job.tenant_id == auth.tenant_id, Job.client_folder_id.is_not(None))
+            .where(Job.tenant_id == auth.tenant_id, Job.client_folder_id.is_not(None), Job.deleted_at.is_(None))
             .group_by(Job.client_folder_id)
         ).all()
     )
@@ -292,7 +292,7 @@ def delete_folder(folder_id: str, auth: AuthContext = Depends(_mutating), db: Se
 @router.put("/jobs/{job_id}/folder")
 def file_job(job_id: str, payload: FileJobRequest, auth: AuthContext = Depends(_mutating), db: Session = Depends(get_db)) -> dict[str, Any]:
     job = db.get(Job, job_id)
-    if job is None or job.tenant_id != auth.tenant_id:
+    if job is None or job.tenant_id != auth.tenant_id or job.deleted_at is not None:
         raise HTTPException(status_code=404, detail="Valuation not found.")
     if payload.folder_id is not None:
         _folder_for_tenant(db, payload.folder_id, auth.tenant_id)
