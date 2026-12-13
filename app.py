@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import functools
 import hashlib
 import hmac
 import html
@@ -111,11 +113,17 @@ app.include_router(index_routes.router)
 @app.exception_handler(Exception)
 async def unhandled_global_exception_handler(request: Request, exc: Exception):
     logger.exception("Unhandled server exception on %s %s: %s", request.method, request.url.path, exc)
-    watchdog.capture_runtime_incident(
-        category="unhandled_500",
-        route=request.url.path,
-        exc_type=type(exc).__name__,
-        summary=str(exc) if not is_production else "Masked in production",
+    # Alerting may call a webhook and the mail provider; run it off the event loop and
+    # don't wait for it, so a slow provider never delays this or any other request.
+    asyncio.get_running_loop().run_in_executor(
+        None,
+        functools.partial(
+            watchdog.capture_runtime_incident,
+            category="unhandled_500",
+            route=request.url.path,
+            exc_type=type(exc).__name__,
+            summary=str(exc) if not is_production else "Masked in production",
+        ),
     )
     detail = "Internal server error." if is_production else f"{type(exc).__name__}: {str(exc)}"
     return JSONResponse(

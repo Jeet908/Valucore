@@ -4,7 +4,10 @@ import pytest
 
 from src.portal import mailer
 
-EMAIL_VARS = ("BREVO_API_KEY", "EMAIL_FROM", "SMTP_HOST", "SMTP_FROM")
+EMAIL_VARS = (
+    "BREVO_API_KEY", "EMAIL_FROM", "SMTP_HOST", "SMTP_FROM",
+    "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_PORT", "SMTP_USE_SSL",
+)
 
 
 @pytest.fixture(autouse=True)
