@@ -5,15 +5,57 @@ import os
 import smtplib
 import ssl
 from email.message import EmailMessage
+from email.utils import parseaddr
+from typing import Any
+
+import httpx
 
 logger = logging.getLogger(__name__)
 
+BREVO_SEND_URL = "https://api.brevo.com/v3/smtp/email"
+BREVO_TIMEOUT_SECONDS = 20
+
+
+def _sender_address() -> str:
+    """The From address: EMAIL_FROM, or SMTP_FROM for existing SMTP setups."""
+    return os.environ.get("EMAIL_FROM") or os.environ.get("SMTP_FROM") or ""
+
+
+def _brevo_configured() -> bool:
+    return bool(os.environ.get("BREVO_API_KEY") and _sender_address())
+
 
 def email_delivery_configured() -> bool:
-    return all(os.environ.get(name) for name in ("SMTP_HOST", "SMTP_FROM"))
+    smtp_ready = all(os.environ.get(name) for name in ("SMTP_HOST", "SMTP_FROM"))
+    return _brevo_configured() or smtp_ready
+
+
+def _send_via_brevo(recipient: str, subject: str, body: str) -> None:
+    """Send over Brevo's HTTPS API. Hosts that block SMTP ports (Render's free plan) still allow 443."""
+    name, address = parseaddr(_sender_address())
+    payload = {
+        "sender": {"email": address, **({"name": name} if name else {})},
+        "to": [{"email": recipient}],
+        "subject": subject,
+        "textContent": body,
+    }
+    headers = {"api-key": os.environ["BREVO_API_KEY"], "accept": "application/json"}
+    try:
+        response = httpx.post(BREVO_SEND_URL, json=payload, headers=headers, timeout=BREVO_TIMEOUT_SECONDS)
+    except httpx.HTTPError as exc:
+        logger.exception("Could not reach Brevo to deliver transactional email.")
+        raise RuntimeError("Transactional email delivery failed.") from exc
+    if response.status_code >= 300:
+        # Brevo's error body names the problem (e.g. unverified sender) and never echoes the key.
+        logger.error("Brevo rejected transactional email: HTTP %s %s", response.status_code, response.text[:300])
+        raise RuntimeError("Transactional email delivery failed.")
 
 
 def send_email(recipient: str, subject: str, body: str) -> None:
+    if _brevo_configured():
+        _send_via_brevo(recipient, subject, body)
+        return
+
     host = os.environ.get("SMTP_HOST")
     sender = os.environ.get("SMTP_FROM")
     if not host or not sender:

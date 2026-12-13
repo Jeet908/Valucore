@@ -36,3 +36,8 @@ services:
         sync: false
       - key: ADMIN_API_TOKEN
         sync: false
+      # Email over Brevo's HTTPS API (the free plan blocks SMTP ports).
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
