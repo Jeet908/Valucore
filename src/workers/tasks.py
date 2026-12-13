@@ -612,6 +612,7 @@ def generate_pack_task(
                     str(meta.get("name", "Uploaded Company")),
                     str(meta.get("currency", "INR")),
                     pack.get("preview") or {},
+                    unit=str(meta.get("unit") or ""),
                 ),
                 encoding="utf-8",
             )

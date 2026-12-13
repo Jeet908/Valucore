@@ -17,11 +17,13 @@ def valuation_date_net_debt(hist: dict) -> float:
     """Debt minus cash on the last actual balance sheet (the valuation date).
 
     Negative means net cash, which adds to equity value. Projected balances are
-    not used: they include cash the forecast has not generated yet.
+    not used: they include cash the forecast has not generated yet. A blank
+    latest balance is not read as zero: like the forecast's seed, it uses the
+    last year that has a value. A series with no values at all counts as zero.
     """
-    debt = (hist.get("debt") or [0.0])[-1] or 0.0
-    cash = (hist.get("cash") or [0.0])[-1] or 0.0
-    return float(debt) - float(cash)
+    from src.engine.model3s import _last
+
+    return _last(hist.get("debt"), 0.0) - _last(hist.get("cash"), 0.0)
 
 
 def _to_hist_dict(data: Any) -> dict:

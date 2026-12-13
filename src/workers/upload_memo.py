@@ -15,6 +15,11 @@ def _money(currency: str, value: float) -> str:
     return f"{currency} {value:,.2f}"
 
 
+def _unit_note(currency: str, unit: str) -> str:
+    scale = f"{currency} {unit}".strip() if unit.strip() else currency
+    return f"*Amounts in {scale}, except per-share values.*"
+
+
 def _bridge_lines(currency: str, ev: float, equity: float) -> list[str]:
     net_debt = ev - equity
     label = "Less: net debt" if net_debt >= 0 else "Add: net cash"
@@ -36,7 +41,7 @@ def _review_lines(preview: Mapping[str, Any]) -> list[str]:
     review = preview.get("quant_review") or {}
     anomalies = review.get("anomalies") or []
     lines = ["## Checks", ""]
-    lines.append(f"- Model audit (balance sheet balances, cash ties out): {'passed' if preview.get('audit_passed') else 'FAILED'}")
+    lines.append(f"- Model audit (balance sheet balances in every year, Excel has no formula errors): {'passed' if preview.get('audit_passed') else 'FAILED'}")
     if not anomalies:
         lines.append("- Quantitative review: nothing flagged")
     for item in anomalies:
@@ -45,11 +50,13 @@ def _review_lines(preview: Mapping[str, Any]) -> list[str]:
     return lines
 
 
-def build_upload_memo(name: str, currency: str, preview: Mapping[str, Any]) -> str:
+def build_upload_memo(name: str, currency: str, preview: Mapping[str, Any], unit: str = "") -> str:
     """Return the memo as Markdown. Every figure comes from the preview; nothing is invented."""
     ev, equity = _num(preview, "ev_base"), _num(preview, "equity_base")
     lines = [
         f"# Investment & Valuation Memo — {name}",
+        "",
+        _unit_note(currency, unit),
         "",
         "## Conclusion",
         "",
