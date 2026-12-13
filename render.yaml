@@ -6,6 +6,8 @@ services:
     name: valucore
     runtime: docker
     plan: free
+    # Same region as the Neon database (AWS Singapore), closest to Indian users.
+    region: singapore
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/v1/health
     autoDeploy: true
