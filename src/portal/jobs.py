@@ -26,6 +26,7 @@ from . import database
 from .progress_bus import subscribe_job_progress
 from .database import (
     DATA_DIR,
+    AuditArtifact,
     AuditLedgerEntry,
     Job,
     User,
@@ -556,21 +557,48 @@ def list_jobs(
     return {"jobs": items}
 
 
-def _erase_job_files(job: Job, result: dict[str, Any]) -> None:
-    """Remove a job's report files: its workspace under DATA_DIR and any stored objects."""
-    workspace = Path(job.workspace_path or "")
+def _remove_local_path(path_text: str | None) -> bool:
+    """Remove a file or folder inside DATA_DIR. Paths outside it are left alone. True if gone."""
+    if not path_text:
+        return True
     data_root = DATA_DIR.resolve()
     try:
-        resolved = workspace.resolve()
-        if resolved != data_root and resolved.is_relative_to(data_root) and resolved.is_dir():
+        resolved = Path(path_text).resolve()
+        if resolved == data_root or not resolved.is_relative_to(data_root):
+            return True
+        if resolved.is_dir():
             shutil.rmtree(resolved)
+        elif resolved.exists():
+            resolved.unlink()
+        return True
     except OSError as exc:
-        logger.warning("Could not remove workspace for deleted job %s: %s", job.id, exc)
+        logger.warning("Could not remove %s: %s", resolved, exc)
+        return False
 
+
+def _job_object_keys(db: Session, job: Job, result: dict[str, Any]) -> set[str]:
+    """Stored-object keys of a job: from its result and from its audit artifacts (ERP syncs)."""
     prefix = f"tenants/{job.tenant_id}/jobs/{job.id}/"
-    for s3_key in (result.get("_s3_keys") or {}).values():
-        if isinstance(s3_key, str) and s3_key.startswith(prefix) and object_store.is_s3_configured():
-            object_store.delete_file(s3_key)
+    keys = {key for key in (result.get("_s3_keys") or {}).values() if isinstance(key, str)}
+    artifacts = db.query(AuditArtifact).filter(AuditArtifact.job_id == job.id).all()
+    keys.update(a.s3_key for a in artifacts if a.s3_key)
+    return {key for key in keys if key.startswith(prefix)}
+
+
+def _erase_job_files(db: Session, job: Job, result: dict[str, Any]) -> bool:
+    """Remove a job's report files: local copies and stored objects. True only if all are gone.
+
+    Safe to repeat: files already removed by an earlier attempt count as gone.
+    """
+    local_paths = [job.workspace_path]
+    local_paths += [a.local_path for a in db.query(AuditArtifact).filter(AuditArtifact.job_id == job.id).all()]
+    erased = all([_remove_local_path(path) for path in local_paths])
+
+    object_keys = _job_object_keys(db, job, result)
+    if object_keys and not object_store.is_s3_configured():
+        logger.warning("Job %s has stored objects but object storage is not configured.", job.id)
+        return False
+    return all([object_store.delete_file(key) for key in object_keys]) and erased
 
 
 @router.delete("/jobs/{job_id}")
@@ -597,7 +625,9 @@ def delete_job(
         raise HTTPException(status_code=409, detail="This valuation is still running. Delete it once it finishes.")
 
     result = json.loads(job.result_json) if job.result_json else {}
-    _erase_job_files(job, result)
+    if not _erase_job_files(db, job, result):
+        # Nothing is marked deleted, so the user can simply try again.
+        raise HTTPException(status_code=503, detail="Could not erase all report files. Please try again.")
     job.result_json = None
     job.input_name = None
     job.client_folder_id = None
