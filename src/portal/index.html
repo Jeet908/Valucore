@@ -3733,7 +3733,26 @@
                         </div>
                         <div class="job-history">
                             <h3>Recent Valuations</h3>
+                            <div class="folder-bar" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:8px;">
+                                <label>Client folder
+                                    <select id="history-folder-filter" aria-label="Show valuations for a client folder"><option value="">All valuations</option></select>
+                                </label>
+                                <input id="new-folder-name" type="text" maxlength="120" placeholder="New client name" aria-label="New client folder name">
+                                <button class="secondary-button" id="btn-create-folder" type="button">Add folder</button>
+                                <button class="secondary-button" id="btn-delete-folder" type="button" hidden>Delete folder</button>
+                            </div>
                             <div id="job-history-list" aria-live="polite"></div>
+                        </div>
+                        <div id="firm-panel" class="job-history" hidden>
+                            <h3>Your firm</h3>
+                            <p id="firm-seats" class="account-sub-note"></p>
+                            <div id="firm-members" aria-live="polite"></div>
+                            <div id="firm-invite-row" style="display:none; flex-wrap:wrap; gap:8px; margin-top:8px;">
+                                <input id="invite-email" type="email" maxlength="320" placeholder="colleague@yourfirm.in" aria-label="Colleague's email">
+                                <button class="secondary-button" id="btn-send-invite" type="button">Invite</button>
+                            </div>
+                            <p id="invite-link" hidden style="font-size:12px; word-break:break-all;"></p>
+                            <button class="secondary-button" id="btn-leave-firm" type="button" hidden>Leave firm</button>
                         </div>
                     </div>
 
@@ -3933,6 +3952,9 @@
                     <div id="dropzone-inline-error" role="alert" hidden style="margin-top:10px; padding:8px 12px; border-radius:8px; background:rgba(220,38,38,0.08); border:1px solid rgba(220,38,38,0.28); color:#991B1B; font-size:12px; font-weight:500; text-align:left;"></div>
                     <input type="file" id="file-input" style="display: none;" accept=".xlsx,.xls,.csv,.json,.pdf" aria-label="Select financial model file">
                 </div>
+                <label id="upload-folder-row" style="display:none; margin-top:12px; text-align:left;">File the result under
+                    <select id="upload-folder" aria-label="Client folder for this upload"><option value="">No client folder</option></select>
+                </label>
                 <details id="assumption-controls" class="bento-cell" style="margin-top:12px; padding:12px 16px; border:1px solid var(--border, #E5E7EB); border-radius:12px; text-align:left;">
                     <summary style="cursor:pointer; font-weight:600;">Set your own assumptions (optional)</summary>
                     <p style="font-size:13px; margin:8px 0 12px; opacity:0.8;">Leave blank to use the values calibrated from the company's history. Any value you set needs a written reason, which goes into the report and the audit certificate.</p>

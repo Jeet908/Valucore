@@ -6,6 +6,9 @@
 import { apiRequest, appState, csrfHeaders, escapeHtml, showToast } from './api.js';
 import { refreshAccount, setAccess, showAuthPanel } from './auth.js';
 import { initSensitivityHeatmap, initMonteCarloCanvas, initDuPontWaterfall } from './charts.js';
+import { folderPicker, refreshFirm, selectedHistoryFolder, selectedUploadFolder } from './firm.js';
+
+let firmLoaded = false;
 
 export function clearError() {
     const errorMsg = document.getElementById('error-message');
@@ -419,6 +422,8 @@ export async function handleUpload(file) {
     const formData = new FormData();
     formData.append('file', file);
     if (assumptions.length) formData.append('assumptions', JSON.stringify(assumptions));
+    const uploadFolder = selectedUploadFolder();
+    if (uploadFolder) formData.append('client_folder_id', uploadFolder);
 
     try {
         const uploadAccount = appState.getState().currentAccount;
@@ -1300,8 +1305,14 @@ export async function simulateAlphaFix() {
 export async function refreshJobHistory() {
     const { currentAccount } = appState.getState();
     if (!currentAccount) return;
+    if (!firmLoaded) {
+        firmLoaded = true;
+        await refreshFirm();
+    }
     try {
-        const response = await apiRequest('/api/v1/jobs?limit=20');
+        const folderId = selectedHistoryFolder();
+        const query = folderId ? `&folder_id=${encodeURIComponent(folderId)}` : '';
+        const response = await apiRequest(`/api/v1/jobs?limit=20${query}`);
         const list = document.getElementById('job-history-list');
         if (!list) return;
         list.replaceChildren();
@@ -1324,6 +1335,7 @@ export async function refreshJobHistory() {
                 row.appendChild(link);
             }
             const histJobId = job.job_id || job.id;
+            if (histJobId) row.appendChild(folderPicker(histJobId, job.folder_id));
             if (histJobId && job.status === 'succeeded') {
                 const auditLink = document.createElement('a');
                 auditLink.href = `/api/v1/audit/verify/${histJobId}`;

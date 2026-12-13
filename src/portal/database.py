@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, create_engine, event, text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, event, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -116,8 +116,44 @@ class Job(Base):
     workspace_path: Mapped[str] = mapped_column(Text)
     result_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    client_folder_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+
+
+class FirmMember(Base):
+    """A user's seat in a firm. The firm's tenant id is the owner's user id."""
+
+    __tablename__ = "firm_members"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True)
+    role: Mapped[str] = mapped_column(String(16), default="member")
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class FirmInvite(Base):
+    __tablename__ = "firm_invites"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True)
+    email: Mapped[str] = mapped_column(String(320), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    invited_by: Mapped[str] = mapped_column(String(36))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class ClientFolder(Base):
+    __tablename__ = "client_folders"
+    __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_client_folder_tenant_name"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    tenant_id: Mapped[str] = mapped_column(String(36), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    created_by: Mapped[str] = mapped_column(String(36))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 
 class AuditArtifact(Base):
@@ -316,22 +352,37 @@ def configure_database(url: str) -> None:
         _database_initialized = False
 
 
+def _existing_columns(conn, dialect: str, table_name: str) -> set[str]:
+    if dialect == "sqlite":
+        # ORM metadata table name, not user input.
+        return {row[1] for row in conn.execute(text(f'PRAGMA table_info("{table_name}")')).fetchall()}  # nosemgrep
+    rows = conn.execute(
+        text("SELECT column_name FROM information_schema.columns WHERE table_name = :table"),
+        {"table": table_name},
+    ).fetchall()
+    return {row[0] for row in rows}
+
+
 def _ensure_sqlite_columns(engine: Engine) -> None:
-    """Safely add any newly introduced ORM columns to existing SQLite tables."""
-    if engine.dialect.name != "sqlite":
+    """Add newly introduced nullable ORM columns to existing tables.
+
+    create_all() makes new tables but never alters existing ones, and deploys do not
+    run Alembic, so new nullable columns are added here (SQLite and PostgreSQL).
+    Table and column names come from the ORM metadata, never from user input.
+    """
+    dialect = engine.dialect.name
+    if dialect not in {"sqlite", "postgresql"}:
         return
     with engine.begin() as conn:
         for table_name, table in Base.metadata.tables.items():
-            existing_cols = {
-                row[1]
-                for row in conn.execute(text(f'PRAGMA table_info("{table_name}")')).fetchall()
-            }
+            existing_cols = _existing_columns(conn, dialect, table_name)
             if not existing_cols:
                 continue
             for col in table.columns:
-                if col.name not in existing_cols:
-                    col_type = col.type.compile(dialect=engine.dialect)
-                    conn.execute(text(f'ALTER TABLE "{table_name}" ADD COLUMN "{col.name}" {col_type}'))
+                if col.name in existing_cols or (dialect == "postgresql" and not col.nullable):
+                    continue
+                col_type = col.type.compile(dialect=engine.dialect)
+                conn.execute(text(f'ALTER TABLE "{table_name}" ADD COLUMN "{col.name}" {col_type}'))  # nosemgrep
 
 
 def init_database() -> None:
@@ -407,15 +458,12 @@ def get_tenant_job(session, job_id: str, tenant_id: str) -> Job | None:
     return session.query(Job).filter(Job.id == job_id, Job.tenant_id == tenant_id).first()
 
 
-def list_tenant_jobs(session, tenant_id: str, limit: int = 20) -> list[Job]:
-    """List jobs strictly scoped to the requesting tenant."""
-    return (
-        session.query(Job)
-        .filter(Job.tenant_id == tenant_id)
-        .order_by(Job.created_at.desc())
-        .limit(limit)
-        .all()
-    )
+def list_tenant_jobs(session, tenant_id: str, limit: int = 20, folder_id: str | None = None) -> list[Job]:
+    """List jobs strictly scoped to the requesting tenant, optionally one client folder."""
+    query = session.query(Job).filter(Job.tenant_id == tenant_id)
+    if folder_id:
+        query = query.filter(Job.client_folder_id == folder_id)
+    return query.order_by(Job.created_at.desc()).limit(limit).all()
 
 
 def get_audit_ledger_entry(session, job_id: str, tenant_id: str | None = None) -> AuditLedgerEntry | None:

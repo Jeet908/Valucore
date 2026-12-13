@@ -10,7 +10,7 @@ from fastapi import Depends, HTTPException, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .database import Job, Subscription, User, get_db, utc_now
+from .database import FirmMember, Job, Subscription, User, get_db, utc_now
 
 _reservation_lock = threading.Lock()
 
@@ -20,6 +20,7 @@ FEATURE_TIERS: dict[str, str] = {
     "c_suite_pain_points": "pro",
     "erp_sync": "business",
     "api_keys": "business",
+    "team_accounts": "business",
     "zip_packs": "pro",
     "top_quartile_diagnostics": "pro",
     "white_label_export": "enterprise",
@@ -137,8 +138,9 @@ def plan_catalog() -> dict[str, dict[str, object]]:
             "razorpay_plan_env": "RAZORPAY_PLAN_ID_BUSINESS",
             "prices": {"USD": 179, "INR": 14999, "EUR": 165, "GBP": 145},
             "features": [
-                "60 valuations a month",
+                "60 valuations a month, shared by the firm",
                 "Everything in Pro",
+                "Up to 5 team members and shared client folders",
                 "Read-only sync from Zoho Books, QuickBooks and Xero",
                 "API keys to run valuations from your own tools",
             ],
@@ -153,6 +155,7 @@ def plan_catalog() -> dict[str, dict[str, object]]:
             "features": [
                 "300 valuations a month",
                 "Everything in Firm",
+                "Up to 25 team members",
                 "Single sign-on (SAML)",
                 "Reports under your firm's own brand",
             ],
@@ -175,20 +178,44 @@ def _subscription_is_current(subscription: Subscription | None) -> bool:
     return end > datetime.now(timezone.utc)
 
 
+FIRM_SEATS: dict[str, int] = {
+    "business": int(os.environ.get("BUSINESS_SEATS", "5")),
+    "enterprise": int(os.environ.get("ENTERPRISE_SEATS", "25")),
+}
+
+
+def seat_limit(plan_key: str) -> int:
+    """Seats including the owner. Plans without a team feature have one seat."""
+    return FIRM_SEATS.get(plan_key, 1)
+
+
+def firm_membership(db: Session, user_id: str) -> FirmMember | None:
+    return db.get(FirmMember, user_id)
+
+
+def billing_owner_id(db: Session, user_id: str) -> str:
+    """Firm members are billed on the owner's subscription (the firm tenant id)."""
+    membership = firm_membership(db, user_id)
+    return membership.tenant_id if membership is not None else user_id
+
+
 def effective_plan(db: Session, user_id: str) -> tuple[str, Subscription | None]:
-    subscription = db.get(Subscription, user_id)
+    subscription = db.get(Subscription, billing_owner_id(db, user_id))
     if _subscription_is_current(subscription):
         return subscription.plan_key, subscription
     return "free", subscription
 
 
 def monthly_usage(db: Session, user_id: str) -> int:
+    """Valuations this month; a firm's seats share one pooled allowance."""
     now = utc_now()
     period_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    membership = firm_membership(db, user_id)
+    scope = Job.tenant_id == membership.tenant_id if membership is not None else Job.user_id == user_id
     return int(
         db.scalar(
             select(func.count(Job.id)).where(
-                Job.user_id == user_id,
+                scope,
                 Job.created_at >= period_start,
                 Job.status.in_(("pending", "running", "succeeded")),
             )

@@ -41,6 +41,7 @@ from .database import (
 from .dependencies import AuthContext, get_verified_user, optional_audit_auth, require_model_write, require_scope
 from .plans import account_summary, require_plan_feature, reserve_job
 from .security import _secure_cookies, check_csrf
+from .firm import validate_folder_for_upload
 from .report_purposes import get_purpose
 from .word_report import DOCX_MEDIA_TYPE, build_word_report, report_filename
 
@@ -344,6 +345,7 @@ async def generate_pack(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     assumptions: str | None = Form(None, max_length=8000),
+    client_folder_id: str | None = Form(None, max_length=36),
     auth: AuthContext = Depends(require_model_write),
     db: Session = Depends(get_db),
 ) -> dict[str, str]:
@@ -361,8 +363,10 @@ async def generate_pack(
 
         job_id = str(uuid4())
         workspace = _job_workspace(user.id, job_id)
+        folder_id = validate_folder_for_upload(db, client_folder_id, auth.tenant_id) if auth.auth_type != "guest" else None
         job = reserve_job(db, user, "file_upload", workspace, job_id=job_id)
         job.input_name = filename
+        job.client_folder_id = folder_id
         db.commit()
         if auth.auth_type == "guest":
             try:
@@ -527,12 +531,12 @@ async def stream_job_progress(
 @router.get("/jobs")
 def list_jobs(
     limit: int = Query(default=20, ge=1, le=50),
+    folder_id: str | None = Query(default=None, max_length=36),
     auth: AuthContext = Depends(require_scope("model:read", allow_guest=True)),
     db: Session = Depends(get_db),
 ) -> dict[str, list[dict[str, object]]]:
-    user = auth.user
     tenant_id = auth.tenant_id
-    recent_jobs = list_tenant_jobs(db, tenant_id, limit=limit)
+    recent_jobs = list_tenant_jobs(db, tenant_id, limit=limit, folder_id=folder_id)
     items: list[dict[str, object]] = []
     for job in recent_jobs:
         result = json.loads(job.result_json) if job.result_json else {}
@@ -545,6 +549,7 @@ def list_jobs(
                 "status": job.status,
                 "created_at": job.created_at.isoformat(),
                 "company": (result.get("company") or {}).get("name"),
+                "folder_id": job.client_folder_id,
                 "files": result.get("files", {}),
             }
         )
