@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from app import app
 from src.portal import database, jobs
-from src.portal.database import AuditLedgerEntry, Job
+from src.portal.database import AuditArtifact, AuditLedgerEntry, Job
 from src.portal.plans import monthly_usage
 from tests.test_saas_access import client, register_and_sign_in  # noqa: F401  (fixture)
 
@@ -70,6 +70,55 @@ def test_running_job_cannot_be_deleted(client):  # noqa: F811
     csrf, user_id = register_and_sign_in(client, "run@example.com")
     job_id, _ = _make_job(user_id, user_id, status="running")
     assert client.delete(f"/api/v1/jobs/{job_id}", headers={"X-CSRF-Token": csrf}).status_code == 409
+
+
+def test_failed_cleanup_is_not_marked_deleted_and_can_be_retried(client, monkeypatch):  # noqa: F811
+    csrf, user_id = register_and_sign_in(client, "retry@example.com")
+    job_id, workspace = _make_job(user_id, user_id)
+    real_remove = jobs._remove_local_path
+    monkeypatch.setattr(jobs, "_remove_local_path", lambda _path: False)
+
+    failed = client.delete(f"/api/v1/jobs/{job_id}", headers={"X-CSRF-Token": csrf})
+
+    assert failed.status_code == 503
+    assert client.get(f"/api/v1/jobs/{job_id}").status_code == 200
+    monkeypatch.setattr(jobs, "_remove_local_path", real_remove)
+    retried = client.delete(f"/api/v1/jobs/{job_id}", headers={"X-CSRF-Token": csrf})
+    assert retried.status_code == 200, retried.text
+    assert not workspace.exists()
+
+
+def _add_erp_artifact(job_id: str, tenant_id: str, s3_key: str) -> None:
+    with database.SessionLocal() as db:
+        db.add(AuditArtifact(tenant_id=tenant_id, job_id=job_id, artifact_type="xlsx_model", s3_key=s3_key))
+        db.get(Job, job_id).result_json = None  # ERP syncs store no result_json
+        db.commit()
+
+
+def test_erp_artifact_objects_are_deleted_within_the_job_prefix(client, monkeypatch):  # noqa: F811
+    csrf, user_id = register_and_sign_in(client, "erp@example.com")
+    job_id, _ = _make_job(user_id, user_id)
+    own_key = f"tenants/{user_id}/jobs/{job_id}/model.xlsx"
+    _add_erp_artifact(job_id, user_id, own_key)
+    _add_erp_artifact(job_id, user_id, "tenants/someone-else/jobs/x/model.xlsx")
+    deleted: list[str] = []
+    monkeypatch.setattr(jobs.object_store, "is_s3_configured", lambda: True)
+    monkeypatch.setattr(jobs.object_store, "delete_file", lambda key: deleted.append(key) or True)
+
+    assert client.delete(f"/api/v1/jobs/{job_id}", headers={"X-CSRF-Token": csrf}).status_code == 200
+    assert deleted == [own_key]
+
+
+def test_failed_object_delete_keeps_job_retryable(client, monkeypatch):  # noqa: F811
+    csrf, user_id = register_and_sign_in(client, "s3fail@example.com")
+    job_id, _ = _make_job(user_id, user_id)
+    _add_erp_artifact(job_id, user_id, f"tenants/{user_id}/jobs/{job_id}/model.xlsx")
+    monkeypatch.setattr(jobs.object_store, "is_s3_configured", lambda: True)
+    monkeypatch.setattr(jobs.object_store, "delete_file", lambda _key: False)
+
+    assert client.delete(f"/api/v1/jobs/{job_id}", headers={"X-CSRF-Token": csrf}).status_code == 503
+    with database.SessionLocal() as db:
+        assert db.get(Job, job_id).deleted_at is None
 
 
 def test_workspace_outside_data_dir_is_not_removed(client, tmp_path):  # noqa: F811

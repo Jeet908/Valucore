@@ -1317,6 +1317,7 @@ function deleteJobButton(jobId, title) {
         try {
             await apiRequest(`/api/v1/jobs/${encodeURIComponent(jobId)}`, { method: 'DELETE', headers: csrfHeaders() });
             showToast('Valuation deleted.');
+            await refreshFirm();
             await refreshJobHistory();
         } catch (error) {
             button.disabled = false;
