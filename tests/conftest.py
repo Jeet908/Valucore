@@ -26,6 +26,11 @@ os.environ["VALUCORE_INBOX_DIR"] = str(_RUN_DIR / "client_inbox")
 os.environ["VALUCORE_INPUTS_DIR"] = str(_inputs_dir)
 os.environ["VALUCORE_BENCHMARK_DIR"] = str(_RUN_DIR / "benchmarks")
 os.environ.pop("DATABASE_URL", None)
+# No test may send real email: drop any delivery settings exported on the developer's
+# machine. Tests that exercise delivery set these themselves and fake the transport.
+for _email_var in ("BREVO_API_KEY", "EMAIL_FROM", "SMTP_HOST", "SMTP_FROM", "SMTP_USERNAME",
+                   "SMTP_PASSWORD", "SMTP_PORT", "SMTP_USE_SSL"):
+    os.environ.pop(_email_var, None)
 
 (_RUN_DIR / "benchmarks").mkdir()
 
