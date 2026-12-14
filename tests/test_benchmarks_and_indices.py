@@ -9,6 +9,8 @@ Tests:
 """
 from __future__ import annotations
 
+import re
+
 import json
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -163,7 +165,7 @@ def test_public_indices_html_pages_and_cors():
     # 5. Following redirect to / loads the commercial portal with the Enterprise Audit Guarantee badge
     portal_resp = client.get("/indices", follow_redirects=True)
     assert portal_resp.status_code == 200
-    assert "Value any company in under a minute." in portal_resp.text
+    assert "Value any company in under a minute." in re.sub(r"<[^>]+>", "", portal_resp.text)
     assert "ValuCore" in portal_resp.text
 
     # 6. CORS verification on /api/v1/public/indices

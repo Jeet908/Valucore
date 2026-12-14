@@ -184,7 +184,7 @@ export function renderPlans() {
 
             const featuresCap = document.createElement('div');
             featuresCap.className = 'plan-features-caption';
-            featuresCap.textContent = 'INCLUDED CAPABILITIES';
+            featuresCap.textContent = 'What you get';
             featuresWrapper.appendChild(featuresCap);
 
             const featuresList = document.createElement('ul');

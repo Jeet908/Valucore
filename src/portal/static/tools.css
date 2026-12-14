@@ -27,5 +27,4 @@ legend { font-family: var(--serif); font-size: 1.15rem; padding: 0 0.4rem; }
 .years td { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .notes { font-size: 0.95rem; color: var(--ink-soft); max-width: 75ch; }
 .notes li { margin-bottom: 0.4rem; }
-.topbar-row > .btn-small:last-child { margin-left: auto; }
 .result h2 { font-size: 1.6rem; max-width: none; }

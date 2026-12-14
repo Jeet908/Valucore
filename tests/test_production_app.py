@@ -1,3 +1,4 @@
+import re
 from fastapi.testclient import TestClient
 
 from app import app
@@ -11,7 +12,7 @@ def test_production_portal_is_served():
 
     assert response.status_code == 200
     assert "text/html" in response.headers["content-type"]
-    assert "Value any company in under a minute." in response.text
+    assert "Value any company in under a minute." in re.sub(r"<[^>]+>", "", response.text)
     assert 'id="btn-live-scrape"' in response.text
 
 

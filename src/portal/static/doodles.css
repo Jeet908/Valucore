@@ -1,0 +1,57 @@
+/* Hallmark · v2.0.0 · extends landing.css (ink & ledger) · doodles, legal pages and shared chrome for every page */
+/* Critique: one doodle per idea, each drawn from the page's own subject (clock for time saved, pencil for a formula, stamp for terms); idle motion stays under 4px or 6deg so it reads as ink settling, not a toy. */
+
+/* ---------- Idle motion after a doodle has drawn in ---------- */
+@keyframes doodle-sway { 0%, 100% { transform: rotate(var(--tilt, 0deg)); } 50% { transform: rotate(calc(var(--tilt, 0deg) - 5deg)) translateY(-3px); } }
+@keyframes doodle-bob { 0%, 100% { transform: translateY(0) rotate(var(--tilt, 0deg)); } 50% { transform: translateY(-4px) rotate(var(--tilt, 0deg)); } }
+@keyframes doodle-scribble { 0%, 100% { transform: translate(0, 0) rotate(var(--tilt, 0deg)); } 25% { transform: translate(3px, -2px) rotate(calc(var(--tilt, 0deg) + 4deg)); } 75% { transform: translate(-2px, 1px) rotate(calc(var(--tilt, 0deg) - 3deg)); } }
+@keyframes doodle-tick { to { transform: rotate(360deg); } }
+@keyframes doodle-twinkle { 0%, 100% { transform: scale(1) rotate(0deg); } 50% { transform: scale(1.12) rotate(12deg); } }
+
+.doodle { transform: rotate(var(--tilt, 0deg)); }
+.doodle .ink-red { stroke: var(--vermilion); }
+.js .doodle.is-visible.sway { animation: doodle-sway 5.5s var(--ease) 1.4s infinite; }
+.js .doodle.is-visible.bob { animation: doodle-bob 4.2s ease-in-out 1.4s infinite; }
+.js .doodle.is-visible.scribble { animation: doodle-scribble 1.8s ease-in-out 1.4s infinite; }
+.js .doodle.is-visible.twinkle { animation: doodle-twinkle 3.6s ease-in-out 1.4s infinite; }
+.doodle .hand-spin { transform-box: view-box; transform-origin: 30px 32px; }
+.js .doodle.is-visible .hand-spin { animation: doodle-tick 9s linear 1.6s infinite; }
+.doodle-note { position: absolute; font-family: var(--hand); font-size: 1.35rem; line-height: 1.1; color: var(--vermilion); pointer-events: none; transform: rotate(var(--tilt, -4deg)); }
+
+/* ---------- Pricing ---------- */
+.pricing { position: relative; }
+.doodle-clock { width: clamp(84px, 9vw, 120px); right: clamp(0rem, 4vw, 4rem); top: clamp(2.5rem, 8vh, 5rem); --tilt: 6deg; }
+.doodle-pro-arrow { width: 38px; right: 0.4rem; top: 0.9rem; --tilt: 8deg; }
+.faq { position: relative; }
+.doodle-question { width: 58px; right: 8%; top: clamp(3rem, 9vh, 6rem); --tilt: 8deg; }
+
+/* ---------- Calculators ---------- */
+.tool { position: relative; }
+.tool .formula { position: relative; }
+.doodle-pencil { width: 58px; right: -4.2rem; top: -2.4rem; --tilt: -12deg; }
+.result { position: relative; }
+.doodle-result-ring { width: 150px; left: -0.6rem; top: 2.2rem; }
+.doodle-result-ring .draw { stroke: var(--vermilion); stroke-width: 2.2; }
+.doodle-spark { width: 36px; right: 1rem; top: -1.4rem; }
+
+/* ---------- Current page in the top bar ---------- */
+.topbar nav a[aria-current="page"] { color: var(--ink); background-size: 100% 1.5px; }
+
+/* ---------- Legal pages ---------- */
+.legal { position: relative; max-width: 68ch; margin-inline: auto; padding: clamp(3rem, 9vh, 6rem) var(--pad, 1.25rem) clamp(4rem, 12vh, 7rem); }
+.legal h1 { text-wrap: balance; font-family: var(--serif); font-weight: 500; font-size: clamp(2.4rem, 5vw, 3.6rem); line-height: 1.05; margin: 0 0 1.2rem; overflow-wrap: break-word; min-width: 0; }
+.legal .legal-meta { color: var(--ink-faint); font-size: 0.95rem; margin-bottom: 2.4rem; padding-bottom: 1.2rem; border-bottom: 1.5px solid var(--ink); }
+.legal ol { counter-reset: clause; list-style: none; padding: 0; margin: 0; display: grid; gap: 1.6rem; }
+.legal li { counter-increment: clause; position: relative; padding-left: 3rem; color: var(--ink-soft); line-height: 1.7; }
+.legal li::before { content: counter(clause, decimal-leading-zero); position: absolute; left: 0; top: 0.1rem; font-family: var(--mono); font-size: 0.9rem; color: var(--vermilion); }
+.doodle-stamp-legal { width: 112px; right: -1rem; top: clamp(2.2rem, 7vh, 4.6rem); --tilt: -9deg; }
+.doodle-signoff { position: relative; display: block; width: 190px; margin-top: 3rem; }
+
+@media (max-width: 720px) {
+    .doodle-clock, .doodle-question, .doodle-stamp-legal { width: 64px; right: 0.5rem; }
+    .doodle-pro-arrow, .doodle-result-ring, .doodle-pencil { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .js .doodle.is-visible, .js .doodle.is-visible .hand-spin { animation: none !important; }
+}
