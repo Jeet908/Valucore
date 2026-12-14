@@ -19,16 +19,22 @@ function formatBalance(value) {
     return value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+let balanceTimer = 0;
+let balanceFrame = 0;
+
 function runBalance(el) {
-    const start = performance.now();
-    const tick = (now) => {
-        const t = Math.min(1, (now - start) / BALANCE_MS);
-        const eased = Math.pow(1 - t, 3);
-        el.textContent = formatBalance(BALANCE_START * eased);
-        if (t < 1) requestAnimationFrame(tick);
-    };
+    clearTimeout(balanceTimer);
+    cancelAnimationFrame(balanceFrame);
     el.textContent = formatBalance(BALANCE_START);
-    setTimeout(() => requestAnimationFrame(tick), BALANCE_DELAY_MS);
+    balanceTimer = setTimeout(() => {
+        const start = performance.now();
+        const tick = (now) => {
+            const t = Math.min(1, (now - start) / BALANCE_MS);
+            el.textContent = formatBalance(BALANCE_START * Math.pow(1 - t, 3));
+            if (t < 1) balanceFrame = requestAnimationFrame(tick);
+        };
+        balanceFrame = requestAnimationFrame(tick);
+    }, BALANCE_DELAY_MS);
 }
 
 function playMachine() {

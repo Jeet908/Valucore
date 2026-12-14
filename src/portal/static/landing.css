@@ -422,3 +422,4 @@ main > section:not(.hero):not(.sources):not(.cta) { padding-block: clamp(4rem, 1
 }
 .js .stage .marked .draw { animation: stroke-in 900ms var(--ease) 500ms both; }
 @media (prefers-reduced-motion: reduce) { .js .stage .marked .draw { animation: none; } }
+.price-col .plan-name { font-size: 1.45rem; max-width: none; }

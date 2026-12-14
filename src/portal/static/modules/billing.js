@@ -288,6 +288,10 @@ export async function startCheckout(planKey) {
     try {
         const currentPlanKey = currentAccount.plan && currentAccount.plan.key;
         if (currentPlanKey && !['free', 'free_trial'].includes(currentPlanKey) && currentPlanKey !== planKey) {
+            // Kept provider-neutral: Stripe prorates, Razorpay asks for a new checkout,
+            // SSO accounts change locally. The response message says what happened.
+            const confirmed = window.confirm(`Change your plan to ${planKey.toUpperCase()}?`);
+            if (!confirmed) return;
             const upg = await apiRequest('/api/v1/billing/upgrade', {
                 method: 'POST',
                 headers: csrfHeaders({ 'Content-Type': 'application/json' }),
