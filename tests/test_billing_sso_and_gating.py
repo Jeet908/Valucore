@@ -681,3 +681,41 @@ def test_self_serve_plan_upgrade_and_account_summary_fields(monkeypatch):
     assert data["account"]["subscription"]["provider"] == "sandbox"
     assert data["account"]["subscription"]["can_cancel"] is True
 
+
+
+def test_stripe_upgrade_keeps_the_subscription_currency(monkeypatch):
+    """A Stripe subscriber changing tier is re-priced in the currency they already pay in."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from starlette.requests import Request
+
+    from src.portal import billing as billing_module
+    from src.portal.billing import UpgradePlanRequest, upgrade_subscription_plan
+
+    init_database()
+    modified: dict[str, Any] = {}
+    fake_stripe = SimpleNamespace(
+        api_key=None,
+        Subscription=SimpleNamespace(
+            retrieve=lambda sub_id: {"items": {"data": [{"id": "si_1", "price": {"currency": "eur"}}]}},
+            modify=lambda sub_id, **kwargs: modified.update(kwargs),
+        ),
+    )
+    monkeypatch.setattr(billing_module, "stripe", fake_stripe)
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_placeholder")
+    monkeypatch.setenv("STRIPE_PRICE_ID_BUSINESS_EUR", "price_business_eur")
+    monkeypatch.setenv("STRIPE_PRICE_ID_BUSINESS_USD", "price_business_usd")
+
+    with database.SessionLocal() as db:
+        user = _create_test_user(db, f"eur_sub_{uuid.uuid4().hex[:8]}@firm.example", plan_key="pro")
+        sub = db.get(Subscription, user.id)
+        sub.provider = "stripe"
+        sub.provider_subscription_id = "sub_eur_1"
+        db.commit()
+
+        req = Request({"type": "http", "method": "POST", "path": "/api/v1/billing/upgrade", "headers": [], "session": {}, "app": app})
+        req.state.is_guest = True  # bypass CSRF in direct invocation, as the checkout test does
+        asyncio.run(upgrade_subscription_plan(UpgradePlanRequest(plan_key="business"), req, user=user, db=db))
+
+    assert modified["items"] == [{"id": "si_1", "price": "price_business_eur"}]

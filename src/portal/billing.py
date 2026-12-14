@@ -407,7 +407,11 @@ async def upgrade_subscription_plan(
                 items = (stripe_sub.get("items") or {}).get("data") or []
                 if not items:
                     raise ValueError("No subscription item found on Stripe subscription.")
-                new_price_id = _stripe_price_id(payload.plan_key, "usd")
+                # Stay in the currency the subscriber already pays in; Stripe
+                # cannot switch a subscription item's currency in place.
+                current_price = items[0].get("price") or {}
+                sub_currency = str(current_price.get("currency") or "usd").lower()
+                new_price_id = _stripe_price_id(payload.plan_key, sub_currency)
                 stripe.Subscription.modify(
                     subscription.provider_subscription_id,
                     items=[{"id": items[0]["id"], "price": new_price_id}],

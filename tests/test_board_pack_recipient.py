@@ -82,6 +82,7 @@ def test_org_account_billed_elsewhere_is_skipped(session):
     _subscribe(session, "t1")
     _user(session, "m1", "member@firm.example", org_id="t1")
     _user(session, "f2", "boss@other.example")
+    _subscribe(session, "f2")
     _join_firm(session, "m1", "f2")
     assert board_pack_recipient(session, "t1") is None
 

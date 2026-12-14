@@ -288,6 +288,12 @@ export async function startCheckout(planKey) {
     try {
         const currentPlanKey = currentAccount.plan && currentAccount.plan.key;
         if (currentPlanKey && !['free', 'free_trial'].includes(currentPlanKey) && currentPlanKey !== planKey) {
+            const confirmed = window.confirm(
+                `Change your subscription to the ${planKey.toUpperCase()} plan? `
+                + 'Your existing subscription is changed in the currency you already pay in, '
+                + 'and the difference for this billing period is charged or credited.'
+            );
+            if (!confirmed) return;
             const upg = await apiRequest('/api/v1/billing/upgrade', {
                 method: 'POST',
                 headers: csrfHeaders({ 'Content-Type': 'application/json' }),
