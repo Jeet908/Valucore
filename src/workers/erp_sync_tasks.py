@@ -33,7 +33,7 @@ from src.portal.database import (
     utc_now,
 )
 from src.portal.mailer import send_monthly_board_pack_email
-from src.portal.plans import effective_plan, has_plan_feature
+from src.portal.plans import billing_owner_id, effective_plan, has_plan_feature
 from src.storage import object_store
 from src.workers.celery_app import celery_app
 
@@ -58,10 +58,16 @@ PLACEHOLDER_EMAIL_DOMAIN = "@enterprise.internal"
 def board_pack_recipient(session, tenant_id: str) -> Optional[str]:
     """The email that may receive a tenant's Board Pack, or None if nobody qualifies.
 
-    The tenant owner is preferred, then other accounts in the organisation. A recipient
-    must have a verified email, be a real account (not the sync's placeholder user) and
-    be on a plan that includes ERP sync, the same entitlement the sync itself requires.
+    The ERP entitlement is the connection's tenant's own plan, never a plan a user
+    gained by later joining another firm. A recipient must currently belong to that
+    tenant (billed under it), have a verified email and be a real account, not the
+    sync's placeholder user. The tenant owner is preferred, then other org accounts.
     """
+    if billing_owner_id(session, tenant_id) != tenant_id:
+        return None  # the owner now belongs to another firm; its plan must not decide
+    tenant_plan, _ = effective_plan(session, tenant_id)
+    if not has_plan_feature(tenant_plan, "erp_sync"):
+        return None
     candidates = (
         session.query(User)
         .filter((User.id == tenant_id) | (User.org_id == tenant_id))
@@ -71,8 +77,7 @@ def board_pack_recipient(session, tenant_id: str) -> Optional[str]:
     for user in candidates:
         if not user.email_verified or user.email.endswith(PLACEHOLDER_EMAIL_DOMAIN):
             continue
-        plan_key, _ = effective_plan(session, user.id)
-        if has_plan_feature(plan_key, "erp_sync"):
+        if billing_owner_id(session, user.id) == tenant_id:
             return user.email
     return None
 

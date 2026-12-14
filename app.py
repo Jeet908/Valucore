@@ -233,6 +233,12 @@ async def serve_portal():
     return _read_page("index.html")
 
 
+@app.get("/pricing", response_class=HTMLResponse)
+async def serve_pricing():
+    """Plans and common questions, kept off the home page."""
+    return _read_page("pricing.html")
+
+
 @app.get("/tools/rule-11ua-calculator", response_class=HTMLResponse)
 async def serve_rule_11ua_calculator():
     """Free Rule 11UA net-asset calculator (runs entirely in the browser)."""
@@ -262,6 +268,7 @@ SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/app", "daily", "0.8"),
     ("/tools/rule-11ua-calculator", "monthly", "0.7"),
     ("/tools/dcf-calculator", "monthly", "0.7"),
+    ("/pricing", "monthly", "0.8"),
     ("/terms", "monthly", "0.3"),
     ("/privacy", "monthly", "0.3"),
 )

@@ -1,24 +1,31 @@
-/* Shared layout for the free calculator pages (/tools/*). */
-.tool { max-width: 1080px; margin: 0 auto; padding: 7rem 1.25rem 4rem; }
-.tool h1 { font-size: clamp(2rem, 4vw, 3rem); line-height: 1.1; margin: 0 0 1rem; }
-.formula { font-family: var(--mono); background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 0.9rem 1.1rem; display: inline-block; margin: 0.5rem 0 1.5rem; }
+/* Shared layout for the free calculator pages (/tools/*). Tokens come from landing.css (ink and ledger paper). */
+.tool { max-width: 1080px; margin: 0 auto; padding: 4rem var(--gutter) 5rem; }
+.tool h1 { font-size: clamp(2rem, 4vw, 3.2rem); max-width: 22ch; margin: 0 0 1rem; }
+.tool .lede { max-width: 62ch; font-size: 1.1rem; margin-bottom: 1rem; }
+.tool-meta { color: var(--ink-faint); font-size: 0.95rem; margin: 0 0 0.6rem; }
+.formula { font-family: var(--mono); background: var(--paper); border: 1.5px solid var(--ink); border-radius: var(--radius); padding: 0.9rem 1.1rem; display: inline-block; margin: 0.5rem 0 2rem; box-shadow: 4px 4px 0 var(--vermilion); }
 .grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 2rem; align-items: start; }
-@media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
-fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.1rem 0.4rem; margin: 0 0 1rem; background: #fff; }
-legend { font-weight: 700; padding: 0 0.4rem; }
-.field { display: grid; grid-template-columns: 1fr 9.5rem; gap: 0.75rem; align-items: center; margin-bottom: 0.7rem; font-size: 0.92rem; }
-.field input { font: inherit; font-family: var(--mono); padding: 0.45rem 0.6rem; border: 1px solid var(--line); border-radius: 8px; text-align: right; width: 100%; box-sizing: border-box; }
-.hint { font-size: 0.8rem; color: var(--ink-soft); margin: -0.2rem 0 0.8rem; }
-.result { position: sticky; top: 6rem; background: #fff; border: 2px solid var(--ink); border-radius: 14px; padding: 1.2rem 1.3rem; box-shadow: 5px 5px 0 var(--green); }
-.result table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
-.result td { padding: 0.35rem 0; border-bottom: 1px dashed var(--line); }
-.result td:last-child { text-align: right; font-family: var(--mono); }
-.big { font-size: 2rem; font-family: var(--mono); margin: 0.6rem 0 0.2rem; }
-.error { color: #991B1B; background: rgba(220, 38, 38, 0.08); border-radius: 8px; padding: 0.6rem 0.8rem; font-size: 0.9rem; }
-.warning { color: #92400E; background: rgba(245, 158, 11, 0.12); border-radius: 8px; padding: 0.6rem 0.8rem; font-size: 0.9rem; }
-.years { border-collapse: collapse; font-size: 0.85rem; min-width: 760px; background: #fff; }
-.years th, .years td { padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+@media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+fieldset { border: 1.5px solid var(--ink); border-radius: var(--radius); padding: 1rem 1.1rem 0.4rem; margin: 0 0 1.2rem; background: var(--paper); }
+legend { font-family: var(--serif); font-size: 1.15rem; padding: 0 0.4rem; }
+.field { display: grid; grid-template-columns: minmax(0, 1fr) 9.5rem; gap: 0.75rem; align-items: center; margin-bottom: 0.7rem; font-size: 0.95rem; }
+.field input { font: inherit; font-family: var(--mono); font-variant-numeric: tabular-nums; padding: 0.45rem 0.6rem; border: 0; border-bottom: 1.5px solid var(--ink-faint); border-radius: 0; background: var(--paper-deep); color: var(--ink); text-align: right; width: 100%; transition: border-color 160ms var(--ease), background-color 160ms var(--ease); }
+.field input:hover { border-bottom-color: var(--ink); }
+.field input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-bottom-color: var(--vermilion); transition: none; }
+.hint { font-size: 0.9rem; color: var(--ink-soft); margin: -0.2rem 0 0.8rem; }
+.result { position: sticky; top: 6rem; background: var(--paper); border: 1.5px solid var(--ink); border-radius: var(--radius); padding: 1.2rem 1.3rem; box-shadow: 8px 8px 0 var(--paper-deep), 8px 8px 0 1.5px var(--ink); }
+.result table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+.result td { padding: 0.35rem 0; border-bottom: 1px dashed var(--rule); }
+.result td:last-child { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.big { font-size: 2rem; font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--vermilion-deep); margin: 0.6rem 0 0.2rem; }
+.error { color: var(--vermilion-deep); border-left: 3px solid var(--vermilion); background: var(--paper-deep); padding: 0.6rem 0.8rem; font-size: 0.92rem; }
+.warning { color: var(--ink); border-left: 3px solid var(--ink-faint); background: var(--paper-deep); padding: 0.6rem 0.8rem; font-size: 0.92rem; }
+.years { border-collapse: collapse; font-size: 0.9rem; min-width: 760px; background: var(--paper); }
+.years th, .years td { padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--rule); text-align: right; white-space: nowrap; }
+.years th { font-weight: 500; color: var(--ink-soft); }
 .years th:first-child, .years td:first-child { text-align: left; }
-.years td { font-family: var(--mono); }
-.notes { font-size: 0.9rem; color: var(--ink-soft); max-width: 75ch; }
+.years td { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.notes { font-size: 0.95rem; color: var(--ink-soft); max-width: 75ch; }
 .notes li { margin-bottom: 0.4rem; }
+.topbar-row > .btn-small:last-child { margin-left: auto; }
+.result h2 { font-size: 1.6rem; max-width: none; }

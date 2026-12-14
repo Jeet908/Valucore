@@ -7,47 +7,11 @@ import { apiRequest, appState, csrfHeaders, showToast } from './api.js';
 import { refreshAccount, showAuthPanel, setAuthFeedback } from './auth.js';
 import { apiJobResult, markAllCompleted, renderLiveDashboard, setStep } from './valuation.js';
 
+// Plans are sold in rupees, matching the public site and /pricing (prices exclude GST).
+const BILLING_CURRENCY = Object.freeze({ code: 'INR', symbol: '₹', region: 'Prices in INR, excluding GST' });
+
 export function detectUserCurrency() {
-    try {
-        const timeZone = (Intl.DateTimeFormat().resolvedOptions().timeZone || '').toLowerCase();
-
-        // 1. India & South Asian Region -> INR
-        if (timeZone.includes('kolkata') || timeZone.includes('calcutta') || timeZone.includes('india') || timeZone.includes('asia/colombo') || timeZone.includes('asia/kathmandu')) {
-            return { code: 'INR', symbol: '₹', region: 'India (Domestic Schedule III)' };
-        }
-
-        // 2. United Kingdom -> GBP
-        if (timeZone.includes('london')) {
-            return { code: 'GBP', symbol: '£', region: 'United Kingdom (Companies House)' };
-        }
-
-        // 3. Europe / Eurozone -> EUR
-        const euroZones = [
-            'paris', 'berlin', 'rome', 'madrid', 'amsterdam', 'brussels', 'vienna',
-            'dublin', 'lisbon', 'helsinki', 'athens', 'warsaw', 'prague', 'stockholm',
-            'copenhagen', 'oslo', 'zurich', 'europe'
-        ];
-        if (euroZones.some(city => timeZone.includes(city))) {
-            return { code: 'EUR', symbol: '€', region: 'Europe (IFRS / Eurozone)' };
-        }
-
-        // 4. Secondary Browser Language Detection
-        const navLang = (navigator.languages ? navigator.languages[0] : (navigator.language || '')).toLowerCase();
-        if (navLang.includes('-in') || navLang.startsWith('hi')) {
-            return { code: 'INR', symbol: '₹', region: 'India (Domestic Schedule III)' };
-        }
-        if (navLang.includes('-gb')) {
-            return { code: 'GBP', symbol: '£', region: 'United Kingdom (Companies House)' };
-        }
-        if (['de', 'fr', 'es', 'it', 'nl', 'pt', 'el'].some(l => navLang.startsWith(l))) {
-            return { code: 'EUR', symbol: '€', region: 'Europe (IFRS / Eurozone)' };
-        }
-    } catch {
-        // Fallback safely
-    }
-
-    // Default to USD for Americas & Global Allocators
-    return { code: 'USD', symbol: '$', region: 'Global / US (US GAAP)' };
+    return BILLING_CURRENCY;
 }
 
 const initialGeo = detectUserCurrency();
@@ -65,26 +29,10 @@ export function updateCurrencyBadge(label) {
 }
 
 export async function autoResolveRegionalCurrency() {
-    // Immediate client-side zero-flicker resolution
-    const clientGeo = detectUserCurrency();
-    activeCurrency = clientGeo.code;
-    appState.setState({ activeCurrency: clientGeo.code });
-    updateCurrencyBadge(`${clientGeo.code} (${clientGeo.symbol}) · ${clientGeo.region}`);
-
-    // Asynchronous background proxy header verification from edge
-    try {
-        const edgeGeo = await apiRequest('/api/v1/billing/geo-currency');
-        if (edgeGeo && edgeGeo.currency && edgeGeo.currency !== activeCurrency) {
-            activeCurrency = edgeGeo.currency;
-            appState.setState({ activeCurrency: edgeGeo.currency });
-            updateCurrencyBadge(`${edgeGeo.currency} (${edgeGeo.symbol}) · ${edgeGeo.region}`);
-            renderPlans();
-        } else if (edgeGeo && edgeGeo.region) {
-            updateCurrencyBadge(`${edgeGeo.currency} (${edgeGeo.symbol}) · ${edgeGeo.region}`);
-        }
-    } catch {
-        // Client-side detection already active
-    }
+    activeCurrency = BILLING_CURRENCY.code;
+    appState.setState({ activeCurrency: BILLING_CURRENCY.code });
+    const badgeLabel = document.getElementById('detected-currency-label');
+    if (badgeLabel) badgeLabel.textContent = BILLING_CURRENCY.region;
 }
 
 export function openUpgradeModal(requiredPlan = 'pro') {
