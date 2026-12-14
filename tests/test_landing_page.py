@@ -46,3 +46,15 @@ def test_landing_makes_no_unverifiable_claims():
     html = LANDING.read_text(encoding="utf-8").lower()
     for phrase in ("testimonial", "trusted by", "customers worldwide", "fortune 500 clients"):
         assert phrase not in html
+
+
+def test_pricing_page_holds_plans_and_questions():
+    response = client.get("/pricing")
+    assert response.status_code == 200
+    assert "₹4,999" in response.text
+    assert "Fair questions." in response.text
+    assert 'href="/pricing"' in client.get("/").text
+
+
+def test_pricing_page_listed_in_sitemap():
+    assert "/pricing</loc>" in client.get("/sitemap.xml").text
