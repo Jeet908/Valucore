@@ -417,6 +417,7 @@ async def upgrade_subscription_plan(
 
     stripe_key = os.environ.get("STRIPE_SECRET_KEY")
     stripe_live = subscription.provider == "stripe" and bool(stripe_key) and stripe is not None
+    stripe_cancel: Any = None
 
     # For live Stripe, Stripe's price is the source of truth: only short-circuit
     # when Stripe already bills the requested tier, so a retry can repair drift.
@@ -451,11 +452,16 @@ async def upgrade_subscription_plan(
                     current_price = items[0].get("price") or {}
                     sub_currency = str(current_price.get("currency") or "usd").lower()
                     new_price_id = _stripe_price_id(payload.plan_key, sub_currency)
-                    stripe.Subscription.modify(
+                    updated = stripe.Subscription.modify(
                         subscription.provider_subscription_id,
                         items=[{"id": items[0]["id"], "price": new_price_id}],
                         proration_behavior="create_prorations",
                     )
+                    if isinstance(updated, dict) or hasattr(updated, "get"):
+                        stripe_sub = updated
+                # A price change does not touch a scheduled cancellation in
+                # Stripe, so mirror Stripe's flag rather than clearing it.
+                stripe_cancel = stripe_sub.get("cancel_at_period_end")
             except HTTPException:
                 raise
             except Exception as exc:
@@ -475,7 +481,11 @@ async def upgrade_subscription_plan(
         raise HTTPException(status_code=409, detail="Current subscription provider does not support self-serve upgrades.")
 
     subscription.plan_key = payload.plan_key
-    subscription.cancel_at_period_end = False
+    if stripe_live:
+        if stripe_cancel is not None:
+            subscription.cancel_at_period_end = bool(stripe_cancel)
+    else:
+        subscription.cancel_at_period_end = False
     subscription.updated_at = utc_now()
     db.commit()
     return {
