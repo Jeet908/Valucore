@@ -29,7 +29,6 @@
 .tool { position: relative; }
 .tool .formula { position: relative; }
 .doodle-pencil { width: 58px; right: -4.2rem; top: -2.4rem; --tilt: -12deg; }
-.result { position: relative; }
 .doodle-result-ring { width: 150px; left: -0.6rem; top: 2.2rem; }
 .doodle-result-ring .draw { stroke: var(--vermilion); stroke-width: 2.2; }
 .doodle-spark { width: 36px; right: 1rem; top: -1.4rem; }

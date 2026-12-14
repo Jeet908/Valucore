@@ -13,7 +13,7 @@ function measureStrokes(root = document) {
 }
 
 function revealOnView() {
-    const targets = document.querySelectorAll(".reveal, .doodle, .marked, .circled");
+    const targets = document.querySelectorAll(".reveal, .doodle, .doodle-signoff, .marked, .circled");
     if (!("IntersectionObserver" in window)) {
         targets.forEach((el) => el.classList.add("is-visible"));
         return;
