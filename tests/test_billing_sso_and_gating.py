@@ -835,3 +835,45 @@ def test_api_key_cannot_change_billing():
     ]:
         resp = client.post(path, json=body, headers=headers)
         assert resp.status_code == 403, (path, resp.status_code, resp.text)
+
+
+def test_stripe_upgrade_keeps_scheduled_cancellation(monkeypatch):
+    """A price change in Stripe leaves a scheduled cancellation in place, so the local flag must too."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from starlette.requests import Request
+
+    from src.portal import billing as billing_module
+    from src.portal.billing import UpgradePlanRequest, upgrade_subscription_plan
+
+    init_database()
+    stripe_state = {
+        "cancel_at_period_end": True,
+        "items": {"data": [{"id": "si_1", "price": {"id": "price_pro_usd", "currency": "usd"}}]},
+    }
+    fake_stripe = SimpleNamespace(
+        api_key=None,
+        Subscription=SimpleNamespace(
+            retrieve=lambda sub_id: stripe_state,
+            modify=lambda sub_id, **kwargs: stripe_state,
+        ),
+    )
+    monkeypatch.setattr(billing_module, "stripe", fake_stripe)
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_placeholder")
+    monkeypatch.setenv("STRIPE_PRICE_ID_PRO_USD", "price_pro_usd")
+    monkeypatch.setenv("STRIPE_PRICE_ID_BUSINESS_USD", "price_business_usd")
+
+    with database.SessionLocal() as db:
+        user = _create_test_user(db, f"cancel_{uuid.uuid4().hex[:8]}@firm.example", plan_key="business")
+        sub = db.get(Subscription, user.id)
+        sub.provider = "stripe"
+        sub.provider_subscription_id = "sub_cancel_1"
+        sub.cancel_at_period_end = True
+        db.commit()
+
+        req = Request({"type": "http", "method": "POST", "path": "/api/v1/billing/upgrade", "headers": [], "session": {}, "app": app})
+        req.state.is_guest = True
+        asyncio.run(upgrade_subscription_plan(UpgradePlanRequest(plan_key="business"), req, user=user, db=db))
+        db.refresh(sub)
+        assert sub.cancel_at_period_end is True
