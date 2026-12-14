@@ -369,19 +369,65 @@ async def health_security_watchdog(request: Request):
     return report
 
 
+_LEGAL_TEMPLATE = """<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{title} | ValuCore</title>
+    <link rel="icon" href="/favicon.ico">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&family=Caveat:wght@600&display=swap">
+    <link rel="stylesheet" href="/static/landing.css?v=6">
+    <link rel="stylesheet" href="/static/doodles.css?v=4">
+    <script src="/static/doodles.js?v=2" defer></script>
+</head>
+<body class="page">
+    <header class="topbar">
+        <div class="wrap topbar-row">
+            <a class="brand" href="/" aria-label="ValuCore home">
+                <svg viewBox="0 0 40 40" aria-hidden="true"><path class="draw" d="M8 10 L20 31 L32 10"/><path class="draw" d="M5 35 C 14 33, 26 37, 36 34"/></svg>
+                <span>ValuCore</span>
+            </a>
+            <nav aria-label="Primary">
+                <a href="/pricing">Pricing</a>
+                <a href="/tools/dcf-calculator">Free calculators</a>
+                <a href="/app">Sign in</a>
+            </nav>
+            <a class="btn btn-small" href="/app">Start free</a>
+        </div>
+    </header>
+    <main class="legal">
+        <h1>{title}</h1>
+        <svg class="doodle doodle-stamp-legal sway" viewBox="0 0 120 120" aria-hidden="true"><path class="draw ink-red" d="M60 8 C90 8 112 30 112 60 C112 90 90 112 60 112 C30 112 8 90 8 60 C8 32 28 10 58 8"/><path class="draw ink-red" d="M60 22 C82 22 98 38 98 60 C98 82 82 98 60 98 C38 98 22 82 22 60 C22 38 38 22 62 22"/><path class="draw" d="M40 62 L54 74 L82 44"/></svg>
+        <p class="legal-meta">Service operator: {operator}. Contact: {contact}.</p>
+        <ol>{clauses}</ol>
+        <svg class="doodle-signoff" viewBox="0 0 200 50" aria-hidden="true"><path class="draw" d="M6 34 C20 6 34 6 30 30 C27 46 44 40 54 22 C60 12 66 20 62 32 C70 18 82 14 84 30 C86 40 98 30 108 26 C130 18 150 40 194 28"/></svg>
+    </main>
+    <footer class="site-footer">
+        <div class="wrap footer-row">
+            <p>ValuCore, valuation software for professionals. Not investment advice.</p>
+            <nav aria-label="Footer"><a href="/pricing">Pricing</a><a href="/tools/rule-11ua-calculator">Rule 11UA calculator</a><a href="/tools/dcf-calculator">DCF calculator</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/app">App</a></nav>
+        </div>
+    </footer>
+</body>
+</html>
+"""
+
+
 def _legal_page(title: str, paragraphs: list[str]) -> str:
     legal_name = html.escape(os.environ.get("PUBLIC_LEGAL_NAME", "ValuCore"))
-    contact = html.escape(os.environ.get("PUBLIC_SUPPORT_EMAIL", "Support contact not configured"))
-    contact_markup = f'<a href="mailto:{contact}">{contact}</a>' if "@" in contact else contact
-    content = "".join(f"<p>{html.escape(paragraph)}</p>" for paragraph in paragraphs)
-    return (
-        "<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' "
-        "content='width=device-width, initial-scale=1'><title>"
-        f"{html.escape(title)} | ValuCore</title><body style='max-width:760px;margin:4rem auto;"
-        "padding:0 1.25rem;font:16px/1.6 system-ui;color:#17212b'>"
-        f"<p><a href='/'>ValuCore</a></p><h1>{html.escape(title)}</h1>"
-        f"<p>Service operator: {legal_name}. Contact: {contact_markup}.</p>"
-        f"{content}</body></html>"
+    email = os.environ.get("PUBLIC_SUPPORT_EMAIL", "").strip()
+    contact = (
+        f'<a href="mailto:{html.escape(email)}">{html.escape(email)}</a>'
+        if "@" in email
+        else 'not published yet'
+    )
+    clauses = "".join(f"<li>{html.escape(paragraph)}</li>" for paragraph in paragraphs)
+    return _LEGAL_TEMPLATE.format(
+        title=html.escape(title),
+        operator=legal_name,
+        contact=contact,
+        clauses=clauses,
     )
 
 

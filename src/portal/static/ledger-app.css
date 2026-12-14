@@ -1,0 +1,146 @@
+/* Hallmark · v2.0.0 · ink & ledger, app screen · brings /app onto the same chrome as the public pages: ruled paper, ink rules, hard shadows, square corners */
+/* Critique: the app kept glass, soft blur and pill radii after the colour change, so it read as a different product; here every control and panel shares the landing's button, rule and shadow vocabulary. */
+
+:root {
+    --ink: #15130F;
+    --ink-soft: #4A463D;
+    --ink-faint: #6B6559;
+    --paper: #F4F1EA;
+    --paper-deep: #EBE6DA;
+    --rule: #D9D3C4;
+    --vermilion: #E5432A;
+    --vermilion-deep: #B8301B;
+    --on-ink-faint: #A49D8E;
+    --serif: "Newsreader", Georgia, serif;
+    --hand: "Caveat", "Bradley Hand", cursive;
+    --ledger-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* ---------- Ground: ruled paper, no glow ---------- */
+.ambient-mesh { display: none !important; }
+
+/* ---------- Top bar, as on the public pages ---------- */
+.nav-wrapper { top: 0 !important; padding: 0 !important; background: var(--paper); border-bottom: 1px solid var(--ink); }
+nav#fixed-nav-dock {
+    max-width: 1180px; height: 72px; border: 0; border-radius: 0;
+    background: transparent; box-shadow: none;
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+    padding: 0 clamp(1rem, 3vw, 1.5rem);
+    transition: none;
+}
+#fixed-nav-dock .logo-mark { width: 34px; height: 34px; }
+#fixed-nav-dock .logo-text { font-family: var(--serif); font-size: 1.45rem; font-weight: 500; letter-spacing: -0.01em; color: var(--ink); }
+.ledger-mark path { fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.ledger-mark path + path { stroke: var(--vermilion); }
+.nav-section-link {
+    color: var(--ink-soft); border-radius: 0; background: linear-gradient(var(--vermilion), var(--vermilion)) 0 100% / 0 1.5px no-repeat;
+    transition: background-size 220ms var(--ledger-ease), color 160ms var(--ledger-ease);
+}
+.nav-section-link:hover, .nav-section-link.is-active { color: var(--ink); background-size: 100% 1.5px; box-shadow: none !important; }
+.nav-menu-toggle-btn { border-radius: 2px; border: 1px solid var(--ink); background: var(--paper); box-shadow: 2px 2px 0 var(--ink); }
+
+/* ---------- Buttons: ink slab with a hard vermilion shadow ---------- */
+.primary-button, .secondary-button {
+    border-radius: 2px; backdrop-filter: none; -webkit-backdrop-filter: none;
+    font-family: inherit; letter-spacing: 0;
+    transition-property: transform, box-shadow, background-color, color;
+    transition-duration: 140ms; transition-timing-function: var(--ledger-ease);
+}
+.primary-button {
+    background: var(--ink); color: var(--paper);
+    border: 1.5px solid var(--ink);
+    box-shadow: 4px 4px 0 var(--vermilion);
+}
+.primary-button:hover { background: var(--ink); color: var(--paper); border-color: var(--ink); transform: translate(-1px, -1px); box-shadow: 6px 6px 0 var(--vermilion); }
+.primary-button:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--vermilion); }
+.secondary-button {
+    background: var(--paper); color: var(--ink);
+    border: 1.5px solid var(--ink);
+    box-shadow: 3px 3px 0 var(--ink-faint);
+}
+.secondary-button:hover { background: var(--paper); color: var(--ink); border-color: var(--ink); transform: translate(-1px, -1px); box-shadow: 5px 5px 0 var(--ink-faint); }
+.secondary-button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink-faint); }
+.primary-button:focus-visible, .secondary-button:focus-visible { outline: 2px solid var(--vermilion); outline-offset: 3px; }
+
+/* ---------- Chips and tabs: ledger tags, the chosen one inked ---------- */
+.ticker-chip, .preview-tab-btn, .viz-pill, .currency-btn {
+    border-radius: 2px; background: transparent; box-shadow: none;
+    border: 1px solid var(--rule); color: var(--ink-soft);
+}
+.ticker-chip:hover, .preview-tab-btn:hover, .viz-pill:hover { background: var(--paper-deep); color: var(--ink); border-color: var(--ink); transform: none; }
+.ticker-chip.active, .ticker-chip[aria-selected="true"], .preview-tab-btn.active, .viz-pill.active {
+    background: var(--ink); color: var(--paper); border-color: var(--ink);
+}
+
+/* ---------- Panels: paper cards, one ink rule, a flat offset shadow ---------- */
+.bento-cell, .modal-card, .plan-card, .hub-card, .kpi-card {
+    border-radius: 4px; backdrop-filter: none; -webkit-backdrop-filter: none;
+    border: 1px solid var(--ink); border-top: 1px solid var(--ink);
+    box-shadow: 6px 6px 0 var(--rule);
+}
+.bento-cell:hover { transform: none; box-shadow: 6px 6px 0 var(--rule); }
+.plan-card.featured { box-shadow: 6px 6px 0 var(--vermilion); }
+
+/* ---------- Fields: ledger lines ---------- */
+main input[type="text"], main input[type="email"], main input[type="number"], main input:not([type]), main select, main textarea,
+.modal-card input, .modal-card select {
+    border-radius: 2px; box-shadow: none;
+}
+
+/* ---------- Hero ---------- */
+.bento-hero-left .hero-title { font-size: clamp(2.6rem, 5vw, 3.9rem); line-height: 1.02; overflow-wrap: break-word; min-width: 0; }
+.hero-title .marked { position: relative; white-space: nowrap; color: var(--vermilion); -webkit-text-fill-color: var(--vermilion); }
+.hero-title .marked svg { position: absolute; left: 0; right: 0; bottom: -0.18em; width: 100%; height: 0.32em; overflow: visible; }
+.hero-title .marked path { fill: none; stroke: var(--vermilion); stroke-width: 3; stroke-linecap: round; vector-effect: non-scaling-stroke;
+    stroke-dasharray: var(--len, 400); stroke-dashoffset: var(--len, 400); animation: ledger-stroke 900ms var(--ledger-ease) 400ms forwards; }
+@keyframes ledger-stroke { to { stroke-dashoffset: 0; } }
+
+/* ---------- Doodles from app-motion.js: hand-drawn, alive after they land ---------- */
+.doodle-free { opacity: 0.8; }
+.doodle-free.is-visible.pencil { animation: ledger-scribble 1.9s ease-in-out 1.4s infinite; }
+.doodle-free.is-visible.clock { animation: ledger-sway 5.5s var(--ledger-ease) 1.4s infinite; }
+.doodle-free.is-visible.stamp { animation: ledger-sway 6.5s var(--ledger-ease) 1.4s infinite; }
+.doodle-free.is-visible.question { animation: ledger-scribble 2.4s ease-in-out 1.4s infinite; }
+.doodle-free.pencil { width: 60px; right: -14px; top: -34px; bottom: auto; color: var(--ink); z-index: 2; }
+.doodle-free.clock { width: 62px; right: 34px; top: -40px; color: var(--ink); z-index: 2; }
+.doodle-free.stamp { width: 92px; right: 18px; top: 14px; color: var(--vermilion); }
+.doodle-free.question { width: 40px; left: 260px; right: auto; top: 24px; color: var(--ink); }
+@keyframes ledger-sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(3deg) translateY(-3px); } }
+@keyframes ledger-scribble { 0%, 100% { transform: translate(0, 0) rotate(-6deg); } 25% { transform: translate(3px, -2px) rotate(-2deg); } 75% { transform: translate(-2px, 1px) rotate(-9deg); } }
+
+@media (max-width: 860px) {
+    .doodle-free.pencil, .doodle-free.clock, .doodle-free.stamp { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hero-title .marked path { animation: none; stroke-dashoffset: 0; }
+    .doodle-free.is-visible { animation: none !important; }
+    .primary-button, .secondary-button, .nav-section-link { transition: none; }
+}
+
+/* ---------- Labels in sentence case; notes in plain ink ---------- */
+main *, .modal-card *, .nav-drawer-content * { text-transform: none !important; }
+.ledger-note { font-size: 0.85rem; color: var(--ink-faint); }
+
+/* ---------- Footer, as on the public pages ---------- */
+.ledger-footer { background: var(--ink); color: var(--on-ink-faint); border-top: 1px solid var(--ink-soft); margin-top: 4rem; }
+.ledger-footer-row { max-width: 1180px; margin-inline: auto; padding: 1.6rem clamp(1rem, 3vw, 1.5rem); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem 2rem; font-size: 0.92rem; }
+.ledger-footer-row p { margin: 0; max-width: 60ch; }
+.ledger-footer nav { display: flex; flex-wrap: wrap; gap: 1.4rem; width: auto; max-width: none; height: auto; padding: 0; margin: 0; background: transparent; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; justify-content: flex-start; align-items: center; }
+.ledger-footer a { color: var(--paper); text-decoration: none; }
+.ledger-footer a:hover { text-decoration: underline; text-decoration-color: var(--vermilion); text-underline-offset: 0.3em; }
+
+/* ---------- Small screens: the app's own mobile rules are !important, so these are too ---------- */
+@media (max-width: 860px) {
+    #fixed-nav-dock .logo-mark { border-radius: 0 !important; background: transparent !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; border: 0 !important; box-shadow: none !important; }
+    #fixed-nav-dock #nav-auth-button:not([hidden]) {
+        color: var(--ink) !important; background: var(--paper) !important; border: 1.5px solid var(--ink) !important;
+        border-radius: 2px !important; box-shadow: 2px 2px 0 var(--ink) !important; font-weight: 600 !important; transition: none !important;
+    }
+}
+#mobile-cta-bar.mobile-sticky-dock { background: var(--paper) !important; border-top: 1px solid var(--ink) !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+#mobile-cta-bar .mobile-dock-btn, #mobile-cta-bar .mobile-dock-btn:hover {
+    background: var(--ink) !important; color: var(--paper) !important; border: 1.5px solid var(--ink) !important;
+    border-radius: 2px !important; box-shadow: 3px 3px 0 var(--vermilion) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+}
+#mobile-cta-bar .mobile-dock-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--vermilion) !important; }

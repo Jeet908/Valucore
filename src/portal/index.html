@@ -3518,6 +3518,7 @@
         #currency-switcher[hidden] { display: none !important; }
 </style>
 <link rel="stylesheet" href="/static/app-motion.css?v=1">
+<link rel="stylesheet" href="/static/ledger-app.css?v=3">
 </head>
 <body>
     <!-- KINETIC MULTI-LAYER BACKGROUND (SCROLLTIDE + LENIS + GSAP) -->
@@ -3546,11 +3547,7 @@
         <nav id="fixed-nav-dock">
             <a href="/" class="logo">
                 <div class="logo-mark" style="padding:0; overflow:hidden; background:transparent;">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="100%" height="100%" style="display:block;" aria-hidden="true">
-                        <rect width="32" height="32" rx="8" fill="#E5432A"/>
-                        <path d="M9 10.5L16 22.5L23 10.5" fill="none" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
-                        <circle cx="16" cy="11" r="1.9" fill="#F2C3B8"/>
-                    </svg>
+                    <svg class="ledger-mark" viewBox="0 0 40 40" width="100%" height="100%" style="display:block;" aria-hidden="true"><path d="M8 10 L20 31 L32 10"/><path d="M5 35 C 14 33, 26 37, 36 34"/></svg>
                 </div>
                 <div class="logo-brand-group">
                     <span class="logo-text">ValuCore</span>
@@ -3584,11 +3581,7 @@
             <div class="nav-drawer-header">
                 <div style="display:flex; align-items:center; gap:8px;">
                     <div class="logo-mark" style="width:24px; height:24px; padding:0; overflow:hidden; background:transparent;">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="24" height="24" style="display:block;" aria-hidden="true">
-                            <rect width="32" height="32" rx="8" fill="#E5432A"/>
-                            <path d="M9 10.5L16 22.5L23 10.5" fill="none" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
-                            <circle cx="16" cy="11" r="1.9" fill="#F2C3B8"/>
-                        </svg>
+                        <svg class="ledger-mark" viewBox="0 0 40 40" width="24" height="24" style="display:block;" aria-hidden="true"><path d="M8 10 L20 31 L32 10" style="stroke:#F4F1EA"/><path d="M5 35 C 14 33, 26 37, 36 34"/></svg>
                     </div>
                     <span style="font-size:13px; font-weight:750; color:#ffffff;">ValuCore Platform</span>
                 </div>
@@ -3652,9 +3645,9 @@
             <div class="bento-hero-left bento-cell">
                 <div>
                     <div class="hero-badge" hidden style="background:transparent; border:none; padding:0; color:var(--accent-primary); font-weight:600; letter-spacing:0; margin-bottom:10px;">
-                        Step 1 &middot; Value a company
+                        Value a company
                     </div>
-                    <h1 class="hero-title" style="max-width:16ch;">Value any company in under a minute.</h1>
+                    <h1 class="hero-title" style="max-width:16ch;">Value any company in <span class="marked">under a minute<svg viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true"><path d="M3 15 C70 5, 130 22, 190 11 S 275 6, 297 14"/></svg></span>.</h1>
                     <p class="hero-desc" style="max-width:52ch;">Pick a listed company or upload your client&rsquo;s accounts (Tally, Zoho, QuickBooks, Xero). You get a balanced 3-statement model, a DCF valuation and board-ready Excel, PDF and PowerPoint files.</p>
 
                     <!-- Minimalist Editorial Proof Strip (no nested cards or emojis) -->
@@ -3743,7 +3736,7 @@
                                 Sign in
                             </button>
                         </div>
-                        <p class="hero-subtext">Free to try &middot; No card needed &middot; Every number is traceable to its source.</p>
+                        <p class="hero-subtext">Free to try, no card needed. Every number is traceable to its source.</p>
                     </div>
 
                     <div id="account-view" hidden>
@@ -3831,7 +3824,7 @@
 
                     <div class="legal-links">
                         <a href="/terms">Terms</a>
-                        <span class="legal-sep">&middot;</span>
+                        
                         <a href="/privacy">Privacy</a>
                     </div>
                 </div>
@@ -3952,9 +3945,7 @@
                                 <line x1="12" y1="3" x2="12" y2="15"></line>
                             </svg>
                         </div>
-                        <span class="status-dot-badge" style="background:rgba(229, 67, 42,0.10); border-color:rgba(229, 67, 42,0.28); color:#065F46; font-size:10.5px;">
-                            <span class="pulse-dot" style="background:#E5432A;"></span> PRIVATE &middot; DELETED AFTER 24 HOURS
-                        </span>
+                        <span class="ledger-note">Private, deleted after 24 hours</span>
                     </div>
                     <div class="drop-title">Upload your client&rsquo;s Tally export</div>
                     <p class="bento-cell-desc" style="margin:0 auto 4px; max-width:440px; font-size:13px;">Drop the Balance Sheet and Profit &amp; Loss from Tally (or Zoho, QuickBooks, Xero, or any Excel). Tally group names such as Sales Accounts, Sundry Debtors and Loans (Liability) are recognised automatically.</p>
@@ -3970,9 +3961,7 @@
                     <div style="margin-top:8px; font-size:11.5px; color:var(--text-dim); display:flex; flex-wrap:wrap; justify-content:center; gap:8px; align-items:center;">
                         <span>Templates:</span>
                         <a href="/static/templates/sample_tally_export.csv" download="sample_tally_export.csv" class="dropzone-template-link" style="color:#E5432A; font-weight:600; text-decoration:underline;">Tally export (.csv)</a>
-                        <span>&middot;</span>
                         <a href="/static/templates/sample_trial_balance.csv" download="sample_trial_balance.csv" class="dropzone-template-link" style="color:#E5432A; font-weight:600; text-decoration:underline;">Trial Balance (.csv)</a>
-                        <span>&middot;</span>
                         <a href="/static/templates/sample_company_input.json" download="sample_company_input.json" class="dropzone-template-link" style="color:#E5432A; font-weight:600; text-decoration:underline;">3-Statement (.json)</a>
                     </div>
                     <div id="dropzone-inline-error" role="alert" hidden style="margin-top:10px; padding:8px 12px; border-radius:8px; background:rgba(220,38,38,0.08); border:1px solid rgba(220,38,38,0.28); color:#991B1B; font-size:12px; font-weight:500; text-align:left;"></div>
@@ -4292,7 +4281,7 @@
                         <span class="deliv-card-icon">📄</span>
                         <div class="deliv-card-info">
                             <span class="deliv-name">Valuation Report (draft to sign)</span>
-                            <span class="deliv-format">Word (.docx) &middot; editable</span>
+                            <span class="deliv-format">Word (.docx), editable</span>
                             <select id="docx-purpose" aria-label="Report purpose" style="margin-top:6px; font-size:12px; padding:4px 6px; border-radius:6px; border:1px solid var(--border-hairline); max-width:100%;">
                                 <option value="general">General valuation</option>
                                 <option value="rule_11ua">Income-tax: Rule 11UA</option>
@@ -4418,11 +4407,9 @@
                 <div class="bento-panel-header">
                     <div>
                         <div style="display:flex; align-items:center; gap:var(--space-2); margin-bottom:var(--space-1);">
-                            <span class="status-dot-badge" style="background:rgba(229, 67, 42,0.08); border-color:rgba(229, 67, 42,0.3); color:#F2C3B8; font-size:10.5px;">
-                                ENTERPRISE EXPANSION &middot; CONCIERGE ONBOARDING
-                            </span>
+                            
                         </div>
-                        <h2 id="erp-heading">Integrations &middot; Monthly board packs from your accounting system</h2>
+                        <h2 id="erp-heading">Monthly board packs from your accounting system</h2>
                         <p style="font-size:var(--font-sm); color:var(--text-secondary); margin:0;">
                             Concierge integration with your general ledger. Ingests read-only trial balances, verifies 6 accounting invariants, and compiles monthly Executive Board Packs (.xlsx, .pdf, .pptx).
                         </p>
@@ -4451,8 +4438,8 @@
                 <div class="bento-panel-header">
                     <div>
                         <div style="display:flex; align-items:center; gap:var(--space-2); margin-bottom:var(--space-1);">
-                            <span class="alert-pill" style="background:#E5432A;">VaaS API</span>
-                            <h2 id="dev-api-heading" style="margin:0;">API &middot; Run valuations from your own systems</h2>
+                            
+                            <h2 id="dev-api-heading" style="margin:0;">Run valuations from your own systems</h2>
                         </div>
                         <p style="font-size:var(--font-sm); color:var(--text-secondary); margin:0;">
                             Embed autonomous 3-statement modeling, DCF valuations, and C-Suite diagnostics directly into your own systems via scoped, metered API keys.
@@ -4536,7 +4523,7 @@ curl -X GET https://valucore.onrender.com/api/v1/diagnostics/JOB_ID \
             <div id="plan-grid" class="plan-grid" aria-live="polite"></div>
             <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; margin-top:var(--space-4); padding-top:var(--space-3); border-top:1px solid rgba(255,255,255,0.08);">
                 <p class="locked-note" id="billing-note" style="margin:0; font-size:var(--font-xs); color:var(--text-dim);">
-                    Pay by card or UPI through Stripe or Razorpay &middot; Prices exclude GST &middot; Files are deleted after 24 hours.
+                    Pay by card or UPI. Prices exclude GST. Files are deleted after 24 hours.
                 </p>
                 <div style="display:flex; gap:var(--space-2); align-items:center; font-size:var(--font-xs); color:var(--text-secondary);">
                     <span class="status-dot-badge" style="background:rgba(255,255,255,0.04); border-color:rgba(255,255,255,0.10); padding:3px 9px; font-size:11px; color:#cbd5e1;">
@@ -4825,14 +4812,11 @@ curl -X GET https://valucore.onrender.com/api/v1/diagnostics/JOB_ID \
             <div id="ent-quote-result" style="display:none;"></div>
             <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-radius:8px; padding:10px 14px; margin-top:var(--space-3); font-size:11px; color:var(--text-dim); display:flex; flex-direction:column; gap:4px;">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <span style="color:#E5432A; font-weight:600;">🛡️ How we protect client data</span>
+                    <span style="color:#E5432A; font-weight:600;">How we protect client data</span>
                     <span>Read-only accounting connections</span>
                 </div>
-                <span>Auto-Purged Tenant-Isolated Storage (24h TTL) on confidential uploads &middot; Client financial models are <strong>never</strong> used for AI model training or shared across tenants.</span>
+                <span>Uploads are kept apart for each account and deleted after 24 hours. Client models are <strong>never</strong> used to train AI or shared with anyone else.</span>
             </div>
-            <p style="font-size:11px; color:var(--text-dim); text-align:center; margin-top:var(--space-2); margin-bottom:0;">
-                Includes 99.9% Uptime SLA, Dedicated Quant Bridge, and Big-4 SHA-256 Merkle Provenance Attestation.
-            </p>
         </div>
     </div>
 
@@ -4841,7 +4825,7 @@ curl -X GET https://valucore.onrender.com/api/v1/diagnostics/JOB_ID \
         <div class="mobile-dock-inner">
             <div class="mobile-dock-meta">
                 <span class="mobile-dock-ticker" id="mobile-dock-ticker-badge">BENCHMARK</span>
-                <span class="mobile-dock-sub">Zero-Drift Engine</span>
+                <span class="mobile-dock-sub">Ready to value</span>
             </div>
             <button type="button" class="primary-button mobile-dock-btn" id="btn-mobile-run-valuation">
                 Run valuation
@@ -4849,39 +4833,15 @@ curl -X GET https://valucore.onrender.com/api/v1/diagnostics/JOB_ID \
         </div>
     </div>
 
-    <footer>
-        <div class="footer-top">
-            <div class="footer-brand">
-                ValuCore <span style="font-weight:400; color:var(--text-secondary);">&middot; Deterministic Financial Intelligence &amp; Invariant Engine</span>
-            </div>
-            <div class="footer-badges">
-                <span class="status-dot-badge" style="background:rgba(255,255,255,0.04); border-color:rgba(255,255,255,0.10); font-size:11px; color:#cbd5e1;">
-                    <span class="pulse-dot" style="background:#E5432A;"></span> Day-1 Live Core: Top 100 Champions
-                </span>
-                <span class="status-dot-badge" style="background:rgba(255,255,255,0.04); border-color:rgba(255,255,255,0.10); font-size:11px; color:#cbd5e1;">
-                    <span class="pulse-dot" style="background:#3b82f6;"></span> Day-30: Dedicated Fund Pilots
-                </span>
-            </div>
-        </div>
-        <p class="footer-compliance-text">
-            <strong>Regulatory &amp; Analytical Disclosure:</strong> ValuCore provides deterministic computational modeling tools, invariant reconciliation pipelines, and algorithmic diagnostics for professional analysis. ValuCore is not a registered investment advisor, broker-dealer, or certified public accounting firm, and does not provide investment, legal, tax, or accounting advice. All calculations, DCF scenarios, and Monte Carlo distributions represent mathematical models based on user-provided or public historical inputs. Past or modeled performance is not indicative of future investment returns.
-        </p>
-        <div class="footer-sub-links">
-            <div>
-                <a href="#platform">Deterministic Verification</a> &middot;
-                <a href="#pricing">Pricing</a> &middot;
-                <a href="javascript:void(0)" id="footer-audit-link">Audit trail</a>
-            </div>
-            <div>
-                <span>SHA-256 Merkle Provenance</span> &middot;
-                <span>Files deleted after 24 hours</span> &middot;
-                <span>Strict Tenant Isolation</span>
-            </div>
+    <footer class="ledger-footer">
+        <div class="ledger-footer-row">
+            <p>ValuCore, valuation software for professionals. Not investment, legal, tax or accounting advice: every model is a calculation on the inputs you give it.</p>
+            <nav aria-label="Footer"><a href="/pricing">Pricing</a><a href="/tools/rule-11ua-calculator">Rule 11UA calculator</a><a href="/tools/dcf-calculator">DCF calculator</a><a href="javascript:void(0)" id="footer-audit-link">Audit trail</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></nav>
         </div>
     </footer>
 
-    <script type="module" src="/static/main.js?v=2.8.8"></script>
-    <script src="/static/app-motion.js?v=1" defer></script>
+    <script type="module" src="/static/main.js?v=2.8.9"></script>
+    <script src="/static/app-motion.js?v=3" defer></script>
     <script src="/static/app-views.js?v=2" defer></script>
 
 </body>

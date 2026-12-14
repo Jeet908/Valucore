@@ -10,6 +10,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&family=Caveat:wght@600&display=swap">
     <link rel="stylesheet" href="/static/landing.css?v=6">
+    <link rel="stylesheet" href="/static/doodles.css?v=4">
+    <script src="/static/doodles.js?v=2" defer></script>
 </head>
 <body class="page">
     <div class="scroll-progress" aria-hidden="true"><span></span></div>
@@ -21,7 +23,7 @@
                 <span>ValuCore</span>
             </a>
             <nav aria-label="Primary">
-                <a href="/pricing">Pricing</a>
+                <a href="/pricing" aria-current="page">Pricing</a>
                 <a href="/tools/dcf-calculator">Free calculators</a>
                 <a href="/app">Sign in</a>
             </nav>
@@ -31,7 +33,8 @@
 
     <main>
         <section class="pricing wrap" id="pricing">
-            <h1>One saved afternoon pays for the month.</h1>
+            <h1>One saved <span class="marked">afternoon<svg viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true"><path class="draw" d="M3 14 C70 22, 130 4, 200 12 S 280 18, 297 9"/></svg></span> pays for the month.</h1>
+            <svg class="doodle doodle-clock sway" viewBox="0 0 60 64" aria-hidden="true"><path class="draw" d="M31 8 C46 7 56 19 55 33 C54 49 42 58 28 57 C13 56 5 45 6 31 C7 17 17 8 31 8"/><path class="draw" d="M14 9 C10 4 5 8 9 13"/><path class="draw" d="M46 9 C50 4 55 8 51 13"/><path class="draw" d="M17 55 L12 62"/><path class="draw" d="M43 55 L48 62"/><path class="draw" d="M30 32 L30 19"/><path class="draw ink-red hand-spin" d="M30 32 L41 37"/></svg>
             <p class="pricing-note">Prices in INR, excluding GST. Cancel any time.</p>
             <div class="price-grid">
                 <article class="price-col">
@@ -42,6 +45,7 @@
                 </article>
                 <article class="price-col featured">
                     <p class="hand pick" aria-hidden="true">most firms start here</p>
+                    <svg class="doodle doodle-pro-arrow bob" viewBox="0 0 60 60" aria-hidden="true"><path class="draw ink-red" d="M6 6 C30 4 44 18 36 30 C30 38 20 30 28 24 C38 18 50 34 48 52"/><path class="draw ink-red" d="M40 46 L48 53 L54 44"/></svg>
                     <h2 class="plan-name">Pro</h2>
                     <p class="price"><span class="mono">₹4,999</span> a month</p>
                     <ul><li>15 valuations a month</li><li>DCF, peers, LBO and scenarios</li><li>Full report pack as one download</li><li>Audit certificate</li></ul>
@@ -64,6 +68,7 @@
 
         <section class="faq wrap" id="faq">
             <h2>Fair questions.</h2>
+            <svg class="doodle doodle-question scribble" viewBox="0 0 50 70" aria-hidden="true"><path class="draw" d="M12 20 C12 6 38 4 38 20 C38 32 24 32 24 44"/><path class="draw ink-red" d="M22 57 C25 55 27 58 24 60 C21 61 21 57 23 57"/></svg>
             <div class="faq-list">
                 <details><summary>Does ValuCore replace my judgement as a valuer?</summary><p>No. It does the mechanical work: mapping accounts, balancing the model, running the maths and formatting the files. Assumptions stay visible and editable, and you review and sign the report.</p></details>
                 <details><summary>What do I need to upload?</summary><p>A trial balance exported from Tally or as an Excel sheet. You can also connect Zoho Books, QuickBooks or Xero read-only, or value a listed company by ticker.</p></details>
