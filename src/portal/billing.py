@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .database import Subscription, User, WebhookEvent, get_db, utc_now
-from .dependencies import get_verified_user
+from .dependencies import get_session_user
 from .plans import account_summary, effective_plan, plan_catalog
 from .security import check_csrf
 
@@ -228,7 +228,7 @@ def public_plans() -> dict[str, object]:
 async def create_checkout(
     payload: CheckoutRequest,
     request: Request,
-    user: User = Depends(get_verified_user),
+    user: User = Depends(get_session_user),
     db: Session = Depends(get_db),
 ) -> dict[str, object]:
     check_csrf(request)
@@ -344,7 +344,7 @@ async def create_checkout(
 async def verify_checkout(
     payload: CheckoutVerification,
     request: Request,
-    user: User = Depends(get_verified_user),
+    user: User = Depends(get_session_user),
     db: Session = Depends(get_db),
 ) -> dict[str, object]:
     check_csrf(request)
@@ -390,7 +390,7 @@ class UpgradePlanRequest(BaseModel):
 async def upgrade_subscription_plan(
     payload: UpgradePlanRequest,
     request: Request,
-    user: User = Depends(get_verified_user),
+    user: User = Depends(get_session_user),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """
@@ -489,7 +489,7 @@ async def upgrade_subscription_plan(
 @router.post("/cancel")
 async def cancel_subscription(
     request: Request,
-    user: User = Depends(get_verified_user),
+    user: User = Depends(get_session_user),
     db: Session = Depends(get_db),
 ) -> dict[str, str]:
     check_csrf(request)
@@ -594,7 +594,7 @@ async def razorpay_webhook(
 async def create_stripe_checkout(
     payload: StripeCheckoutRequest,
     request: Request,
-    user: User = Depends(get_verified_user),
+    user: User = Depends(get_session_user),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     check_csrf(request)
@@ -686,7 +686,7 @@ async def create_stripe_checkout(
 @router.post("/stripe/portal")
 async def create_stripe_portal(
     request: Request,
-    user: User = Depends(get_verified_user),
+    user: User = Depends(get_session_user),
     db: Session = Depends(get_db),
 ) -> dict[str, str]:
     check_csrf(request)
@@ -836,7 +836,7 @@ class SandboxActivateRequest(BaseModel):
 def activate_sandbox_subscription(
     payload: SandboxActivateRequest,
     request: Request,
-    user: User = Depends(get_verified_user),
+    user: User = Depends(get_session_user),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """
@@ -884,7 +884,7 @@ class EnterpriseQuoteRequest(BaseModel):
 def create_enterprise_quote(
     payload: EnterpriseQuoteRequest,
     request: Request,
-    user: User = Depends(get_verified_user),
+    user: User = Depends(get_session_user),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     check_csrf(request)
