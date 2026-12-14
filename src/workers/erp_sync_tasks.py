@@ -33,6 +33,7 @@ from src.portal.database import (
     utc_now,
 )
 from src.portal.mailer import send_monthly_board_pack_email
+from src.portal.plans import effective_plan, has_plan_feature
 from src.storage import object_store
 from src.workers.celery_app import celery_app
 
@@ -49,6 +50,31 @@ def _task_decorator(*task_args, **task_kwargs):
         return fn
 
     return decorator
+
+
+PLACEHOLDER_EMAIL_DOMAIN = "@enterprise.internal"
+
+
+def board_pack_recipient(session, tenant_id: str) -> Optional[str]:
+    """The email that may receive a tenant's Board Pack, or None if nobody qualifies.
+
+    The tenant owner is preferred, then other accounts in the organisation. A recipient
+    must have a verified email, be a real account (not the sync's placeholder user) and
+    be on a plan that includes ERP sync, the same entitlement the sync itself requires.
+    """
+    candidates = (
+        session.query(User)
+        .filter((User.id == tenant_id) | (User.org_id == tenant_id))
+        .order_by((User.id == tenant_id).desc(), User.created_at)
+        .all()
+    )
+    for user in candidates:
+        if not user.email_verified or user.email.endswith(PLACEHOLDER_EMAIL_DOMAIN):
+            continue
+        plan_key, _ = effective_plan(session, user.id)
+        if has_plan_feature(plan_key, "erp_sync"):
+            return user.email
+    return None
 
 
 def execute_erp_connection_sync(
@@ -219,15 +245,18 @@ def execute_erp_connection_sync(
         job_record.updated_at = utc_now()
         session.commit()
 
-        # 10. Send automated monthly Board Pack email briefing
-        user = session.query(User).filter(User.org_id == tenant_id).first() or session.query(User).filter(User.id == tenant_id).first()
-        recipient_email = user.email if user else "cfo@enterprise.internal"
-        send_monthly_board_pack_email(
-            recipient=recipient_email,
-            company_name=conn.org_name,
-            pain_points=pain_points,
-            download_links=download_links,
-        )
+        # 10. Send automated monthly Board Pack email briefing, only to an authorised recipient
+        recipient_email = board_pack_recipient(session, tenant_id)
+        if recipient_email is None:
+            logger.info("Board Pack email skipped for tenant %s: no verified recipient with ERP access.", tenant_id)
+        else:
+            send_monthly_board_pack_email(
+                recipient=recipient_email,
+                company_name=conn.org_name,
+                pain_points=pain_points,
+                # Only shareable links; local server paths never leave the server.
+                download_links={k: v for k, v in download_links.items() if str(v).startswith("https://")},
+            )
 
         return {
             "status": "success",
