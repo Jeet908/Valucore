@@ -353,3 +353,14 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
 def get_verified_user(request: Request, db: Session = Depends(get_db)) -> User:
     auth_ctx = authenticate_request(request, db=db)
     return auth_ctx.user
+
+
+def get_session_user(request: Request, db: Session = Depends(get_db)) -> User:
+    """A signed-in person, never an API key.
+
+    Billing changes move money and change a paid plan: no API key scope grants
+    that, so those routes refuse key authentication outright.
+    """
+    if _extract_raw_api_key(request):
+        raise HTTPException(status_code=403, detail="Billing changes need a signed-in session, not an API key.")
+    return authenticate_request(request, db=db).user

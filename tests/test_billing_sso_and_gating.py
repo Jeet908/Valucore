@@ -814,3 +814,24 @@ def test_stripe_upgrade_retry_repairs_drift(monkeypatch):
         result = asyncio.run(upgrade_subscription_plan(UpgradePlanRequest(plan_key="business"), req, user=user, db=db))
         assert result["status"] == "unchanged"
         assert modified == {}
+
+
+def test_api_key_cannot_change_billing():
+    """No API key scope grants plan changes, checkout or cancellation."""
+    from src.portal.database import create_api_key
+
+    init_database()
+    with database.SessionLocal() as db:
+        user = _create_test_user(db, f"keyholder_{uuid.uuid4().hex[:8]}@firm.example", plan_key="pro")
+        _, raw_secret = create_api_key(db, tenant_id=user.org_id, name="Model key", scopes=["*"])
+
+    client = TestClient(app)
+    headers = {"X-API-Key": raw_secret}
+    for path, body in [
+        ("/api/v1/billing/upgrade", {"plan_key": "business"}),
+        ("/api/v1/billing/cancel", {}),
+        ("/api/v1/billing/stripe/checkout", {"plan_key": "business", "currency": "usd"}),
+        ("/api/v1/billing/checkout", {"plan_key": "business"}),
+    ]:
+        resp = client.post(path, json=body, headers=headers)
+        assert resp.status_code == 403, (path, resp.status_code, resp.text)
