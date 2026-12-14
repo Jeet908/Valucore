@@ -719,3 +719,98 @@ def test_stripe_upgrade_keeps_the_subscription_currency(monkeypatch):
         asyncio.run(upgrade_subscription_plan(UpgradePlanRequest(plan_key="business"), req, user=user, db=db))
 
     assert modified["items"] == [{"id": "si_1", "price": "price_business_eur"}]
+
+
+def test_stripe_webhook_syncs_plan_from_subscription_price(monkeypatch):
+    """customer.subscription.updated maps Stripe's price back to the local tier, once per event."""
+    import asyncio
+    import json as _json
+
+    from starlette.requests import Request
+
+    from src.portal import billing as billing_module
+    from src.portal.billing import stripe_webhook
+
+    init_database()
+    monkeypatch.setattr(billing_module, "stripe", None)
+    monkeypatch.delenv("STRIPE_WEBHOOK_SECRET", raising=False)
+    monkeypatch.setenv("STRIPE_PRICE_ID_BUSINESS_EUR", "price_business_eur")
+    sub_id = f"sub_wh_{uuid.uuid4().hex[:8]}"
+    event_id = f"evt_{uuid.uuid4().hex[:8]}"
+
+    def _event(price_id: str) -> bytes:
+        return _json.dumps({
+            "id": event_id,
+            "type": "customer.subscription.updated",
+            "data": {"object": {"id": sub_id, "status": "past_due",
+                                "items": {"data": [{"id": "si_1", "price": {"id": price_id, "currency": "eur"}}]}}},
+        }).encode()
+
+    def _call(db, body: bytes) -> dict:
+        async def receive():
+            return {"type": "http.request", "body": body, "more_body": False}
+        req = Request({"type": "http", "method": "POST", "path": "/api/v1/billing/stripe/webhook", "headers": []}, receive)
+        return asyncio.run(stripe_webhook(req, signature=None, db=db))
+
+    with database.SessionLocal() as db:
+        user = _create_test_user(db, f"wh_{uuid.uuid4().hex[:8]}@firm.example", plan_key="pro")
+        sub = db.get(Subscription, user.id)
+        sub.provider = "stripe"
+        sub.provider_subscription_id = sub_id
+        db.commit()
+
+        assert _call(db, _event("price_business_eur")) == {"status": "accepted"}
+        db.refresh(sub)
+        assert sub.plan_key == "business"
+        assert sub.status == "past_due"
+
+        # Same event id replayed is ignored even with a different payload.
+        assert _call(db, _event("price_unknown")) == {"status": "already_processed"}
+        db.refresh(sub)
+        assert sub.plan_key == "business"
+
+
+def test_stripe_upgrade_retry_repairs_drift(monkeypatch):
+    """If the local row already says 'business' but Stripe still bills 'pro', a retry re-prices in Stripe."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from starlette.requests import Request
+
+    from src.portal import billing as billing_module
+    from src.portal.billing import UpgradePlanRequest, upgrade_subscription_plan
+
+    init_database()
+    modified: dict[str, Any] = {}
+    stripe_price = {"id": "price_pro_usd", "currency": "usd"}
+    fake_stripe = SimpleNamespace(
+        api_key=None,
+        Subscription=SimpleNamespace(
+            retrieve=lambda sub_id: {"items": {"data": [{"id": "si_1", "price": stripe_price}]}},
+            modify=lambda sub_id, **kwargs: modified.update(kwargs),
+        ),
+    )
+    monkeypatch.setattr(billing_module, "stripe", fake_stripe)
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_placeholder")
+    monkeypatch.setenv("STRIPE_PRICE_ID_PRO_USD", "price_pro_usd")
+    monkeypatch.setenv("STRIPE_PRICE_ID_BUSINESS_USD", "price_business_usd")
+
+    with database.SessionLocal() as db:
+        user = _create_test_user(db, f"drift_{uuid.uuid4().hex[:8]}@firm.example", plan_key="business")
+        sub = db.get(Subscription, user.id)
+        sub.provider = "stripe"
+        sub.provider_subscription_id = "sub_drift_1"
+        db.commit()
+
+        req = Request({"type": "http", "method": "POST", "path": "/api/v1/billing/upgrade", "headers": [], "session": {}, "app": app})
+        req.state.is_guest = True
+        result = asyncio.run(upgrade_subscription_plan(UpgradePlanRequest(plan_key="business"), req, user=user, db=db))
+        assert result["status"] == "upgraded"
+        assert modified["items"] == [{"id": "si_1", "price": "price_business_usd"}]
+
+        # Once Stripe bills the requested tier, a further retry is a no-op.
+        stripe_price["id"] = "price_business_usd"
+        modified.clear()
+        result = asyncio.run(upgrade_subscription_plan(UpgradePlanRequest(plan_key="business"), req, user=user, db=db))
+        assert result["status"] == "unchanged"
+        assert modified == {}

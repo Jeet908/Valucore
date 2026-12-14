@@ -97,6 +97,31 @@ def _stripe_price_id(plan_key: str, currency: str = "usd") -> str:
     return price_id
 
 
+_PAID_PLANS = ("pro", "business", "enterprise")
+
+
+def _plan_for_stripe_price(price_id: str | None) -> str | None:
+    """Map a Stripe price id back to the app's plan key, or None if unknown."""
+    if not price_id:
+        return None
+    for plan in _PAID_PLANS:
+        prefix = f"STRIPE_PRICE_ID_{plan.upper()}"
+        for name, value in os.environ.items():
+            if value == price_id and (name == prefix or name.startswith(prefix + "_")):
+                return plan
+        if _sandbox_allowed() and price_id.startswith(f"price_test_{plan}_"):
+            return plan
+    return None
+
+
+def _stripe_item_price_id(stripe_sub: Any) -> str | None:
+    items = ((stripe_sub or {}).get("items") or {}).get("data") or []
+    if not items:
+        return None
+    price = items[0].get("price") or {}
+    return price.get("id") if isinstance(price, dict) else str(price)
+
+
 def _claim_webhook_event(db: Session, provider: str, raw_event_id: str) -> bool:
     """Atomically claim a webhook event ID to prevent concurrent replay races."""
     digest = raw_event_id if len(raw_event_id) <= 96 else hashlib.sha256(raw_event_id.encode("utf-8")).hexdigest()
@@ -390,7 +415,12 @@ async def upgrade_subscription_plan(
             "message": "Complete checkout to activate this plan.",
         }
 
-    if subscription.plan_key == payload.plan_key:
+    stripe_key = os.environ.get("STRIPE_SECRET_KEY")
+    stripe_live = subscription.provider == "stripe" and bool(stripe_key) and stripe is not None
+
+    # For live Stripe, Stripe's price is the source of truth: only short-circuit
+    # when Stripe already bills the requested tier, so a retry can repair drift.
+    if subscription.plan_key == payload.plan_key and not stripe_live:
         return {
             "status": "unchanged",
             "plan_key": payload.plan_key,
@@ -399,24 +429,33 @@ async def upgrade_subscription_plan(
         }
 
     if subscription.provider == "stripe":
-        stripe_key = os.environ.get("STRIPE_SECRET_KEY")
-        if stripe_key and stripe is not None:
+        if stripe_live:
             try:
                 stripe.api_key = stripe_key
                 stripe_sub = stripe.Subscription.retrieve(subscription.provider_subscription_id)
                 items = (stripe_sub.get("items") or {}).get("data") or []
                 if not items:
                     raise ValueError("No subscription item found on Stripe subscription.")
-                # Stay in the currency the subscriber already pays in; Stripe
-                # cannot switch a subscription item's currency in place.
-                current_price = items[0].get("price") or {}
-                sub_currency = str(current_price.get("currency") or "usd").lower()
-                new_price_id = _stripe_price_id(payload.plan_key, sub_currency)
-                stripe.Subscription.modify(
-                    subscription.provider_subscription_id,
-                    items=[{"id": items[0]["id"], "price": new_price_id}],
-                    proration_behavior="create_prorations",
-                )
+                stripe_plan = _plan_for_stripe_price(_stripe_item_price_id(stripe_sub))
+                if stripe_plan == payload.plan_key:
+                    if subscription.plan_key == payload.plan_key:
+                        return {
+                            "status": "unchanged",
+                            "plan_key": payload.plan_key,
+                            "account": account_summary(db, user),
+                            "message": f"You are already on the {payload.plan_key.title()} plan.",
+                        }
+                else:
+                    # Stay in the currency the subscriber already pays in; Stripe
+                    # cannot switch a subscription item's currency in place.
+                    current_price = items[0].get("price") or {}
+                    sub_currency = str(current_price.get("currency") or "usd").lower()
+                    new_price_id = _stripe_price_id(payload.plan_key, sub_currency)
+                    stripe.Subscription.modify(
+                        subscription.provider_subscription_id,
+                        items=[{"id": items[0]["id"], "price": new_price_id}],
+                        proration_behavior="create_prorations",
+                    )
             except HTTPException:
                 raise
             except Exception as exc:
@@ -741,6 +780,9 @@ async def stripe_webhook(
             if sub:
                 status = data_obj.get("status", sub.status)
                 sub.status = "active" if status in ("active", "trialing") else status
+                stripe_plan = _plan_for_stripe_price(_stripe_item_price_id(data_obj))
+                if stripe_plan:
+                    sub.plan_key = stripe_plan
                 if data_obj.get("cancel_at_period_end") is not None:
                     sub.cancel_at_period_end = bool(data_obj.get("cancel_at_period_end"))
                 if data_obj.get("current_period_end"):
