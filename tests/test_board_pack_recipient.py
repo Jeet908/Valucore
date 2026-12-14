@@ -4,7 +4,7 @@ from datetime import timedelta
 import pytest
 
 from src.portal import database
-from src.portal.database import Subscription, User, utc_now
+from src.portal.database import FirmMember, Subscription, User, utc_now
 from src.workers.erp_sync_tasks import board_pack_recipient
 
 
@@ -54,6 +54,36 @@ def test_placeholder_sync_user_is_never_a_recipient(session):
 
 def test_unknown_tenant_has_no_fallback_address(session):
     assert board_pack_recipient(session, "missing") is None
+
+
+def _join_firm(db, user_id: str, firm_tenant_id: str) -> None:
+    db.add(FirmMember(user_id=user_id, tenant_id=firm_tenant_id))
+    db.commit()
+
+
+def test_new_firms_plan_cannot_authorise_old_tenants_email(session):
+    _user(session, "t1", "solo@example.com")  # connected an ERP while on the free plan
+    _user(session, "f2", "boss@other.example")
+    _subscribe(session, "f2")
+    _join_firm(session, "t1", "f2")
+    assert board_pack_recipient(session, "t1") is None
+
+
+def test_user_who_left_for_another_firm_no_longer_receives_it(session):
+    _user(session, "t1", "solo@example.com")
+    _subscribe(session, "t1")
+    _user(session, "f2", "boss@other.example")
+    _join_firm(session, "t1", "f2")
+    assert board_pack_recipient(session, "t1") is None
+
+
+def test_org_account_billed_elsewhere_is_skipped(session):
+    _user(session, "t1", "owner@firm.example", verified=False)
+    _subscribe(session, "t1")
+    _user(session, "m1", "member@firm.example", org_id="t1")
+    _user(session, "f2", "boss@other.example")
+    _join_firm(session, "m1", "f2")
+    assert board_pack_recipient(session, "t1") is None
 
 
 def test_owner_preferred_over_other_org_members(session):
