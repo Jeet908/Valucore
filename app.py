@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from src.ingestion.live_web_scraper import DOMAIN_CATALOG
-from src.portal import api_keys, auth, billing, datalake_routes, diagnostics_routes, erp_routes, firm, index_routes, jobs, saml_sso
+from src.portal import api_keys, auth, billing, datalake_routes, diagnostics_routes, erp_routes, firm, index_routes, jobs, saml_sso, verify_routes
 from src.portal.database import database_ready, get_storage_backend, init_database, utc_now
 from src.portal.mailer import email_delivery_configured
 from src.runtime_config import (
@@ -108,6 +108,7 @@ app.include_router(firm.router)
 app.include_router(diagnostics_routes.router)
 app.include_router(datalake_routes.router)
 app.include_router(index_routes.router)
+app.include_router(verify_routes.router)
 
 
 @app.exception_handler(Exception)
@@ -233,6 +234,12 @@ async def serve_portal():
     return _read_page("index.html")
 
 
+@app.get("/verify", response_class=HTMLResponse)
+async def serve_verify():
+    """Public page: check a ValuCore report against its fingerprint."""
+    return _read_page("verify.html")
+
+
 @app.get("/pricing", response_class=HTMLResponse)
 async def serve_pricing():
     """Plans and common questions, kept off the home page."""
@@ -269,6 +276,7 @@ SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/tools/rule-11ua-calculator", "monthly", "0.7"),
     ("/tools/dcf-calculator", "monthly", "0.7"),
     ("/pricing", "monthly", "0.8"),
+    ("/verify", "monthly", "0.6"),
     ("/terms", "monthly", "0.3"),
     ("/privacy", "monthly", "0.3"),
 )
@@ -409,7 +417,7 @@ _LEGAL_TEMPLATE = """<!DOCTYPE html>
     <footer class="site-footer">
         <div class="wrap footer-row">
             <p>ValuCore, valuation software for professionals. Not investment advice.</p>
-            <nav aria-label="Footer"><a href="/pricing">Pricing</a><a href="/tools/rule-11ua-calculator">Rule 11UA calculator</a><a href="/tools/dcf-calculator">DCF calculator</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/app">App</a></nav>
+            <nav aria-label="Footer"><a href="/pricing">Pricing</a><a href="/verify">Verify a report</a><a href="/tools/rule-11ua-calculator">Rule 11UA calculator</a><a href="/tools/dcf-calculator">DCF calculator</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/app">App</a></nav>
         </div>
     </footer>
 </body>

@@ -24,6 +24,7 @@ from src.workers.tasks import generate_pack_task, live_scrape_task
 
 from . import database
 from .progress_bus import subscribe_job_progress
+from .report_fingerprints import record_report_bytes
 from .database import (
     DATA_DIR,
     AuditArtifact,
@@ -730,6 +731,7 @@ def download_word_report(
         raise HTTPException(status_code=404, detail="Report not found.")
 
     content = build_word_report(result, generated_at=job.updated_at or job.created_at, purpose=report_purpose)
+    record_report_bytes(db, job.id, result, "docx_report", content)
     return Response(
         content=content,
         media_type=DOCX_MEDIA_TYPE,

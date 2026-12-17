@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&family=Caveat:wght@600&display=swap">
     <link rel="stylesheet" href="/static/landing.css?v=7">
     <link rel="stylesheet" href="/static/buttons.css?v=1">
+    <link rel="stylesheet" href="/static/certificate.css?v=1">
     <link rel="stylesheet" href="/static/doodles.css?v=4">
     <script src="/static/doodles.js?v=2" defer></script>
     <link rel="stylesheet" href="/static/site-chrome.css?v=1">
@@ -51,7 +52,7 @@
                     <svg class="doodle doodle-pro-arrow bob" viewBox="0 0 60 60" aria-hidden="true"><path class="draw ink-red" d="M6 6 C30 4 44 18 36 30 C30 38 20 30 28 24 C38 18 50 34 48 52"/><path class="draw ink-red" d="M40 46 L48 53 L54 44"/></svg>
                     <h2 class="plan-name">Pro</h2>
                     <p class="price"><span class="mono">₹4,999</span> a month</p>
-                    <ul><li>15 valuations a month</li><li>DCF, peers, LBO and scenarios</li><li>Full report pack as one download</li><li>Audit certificate</li></ul>
+                    <ul><li class="headline-feature">Audit certificate in every report, verifiable by anyone</li><li>15 valuations a month</li><li>DCF, peers, LBO and scenarios</li><li>Full report pack as one download</li></ul>
                     <a class="btn" href="/app#pricing">Choose Pro</a>
                 </article>
                 <article class="price-col">
@@ -67,6 +68,25 @@
                     <a class="btn btn-ghost" href="/app#pricing">Talk to us</a>
                 </article>
             </div>
+
+            <div class="pricing-proof">
+                <figure class="certificate-card">
+                    <svg class="doodle cert-stamp sway" viewBox="0 0 120 120" aria-hidden="true"><path class="draw" d="M60 8 C90 8 112 30 112 60 C112 90 90 112 60 112 C30 112 8 90 8 60 C8 32 28 10 58 8"/><path class="draw" d="M60 22 C82 22 98 38 98 60 C98 82 82 98 60 98 C38 98 22 82 22 60 C22 38 38 22 62 22"/><path class="draw" d="M40 62 L54 74 L82 44"/></svg>
+                    <figcaption>Annexure: audit certificate</figcaption>
+                    <dl>
+                        <dt>Source</dt><dd>Uploaded file: trial_balance.xlsx</dd>
+                        <dt>Balance sheet balances</dt><dd><span class="pass">Passed</span> (largest difference 0.00)</dd>
+                        <dt>Excel formulas scanned</dt><dd><span class="pass">Passed</span>, no errors</dd>
+                        <dt>Certificate ID</dt><dd class="mono">9f2c4a71e0b85d3c6a1f29e4b7d08c53a6e1f4b92d07c8e35a4b1f6029d7e3c8</dd>
+                    </dl>
+                    <p class="hand cert-note">example certificate</p>
+                </figure>
+                <div class="proof-copy">
+                    <h2>The certificate is what you’re paying for.</h2>
+                    <p class="lede">A page you attach to the report. Anyone can check it is genuine and unchanged, without an account.</p>
+                    <div class="proof-actions"><a class="btn btn-ghost" href="/verify">Try the verify page</a></div>
+                </div>
+            </div>
         </section>
 
         <section class="faq wrap" id="faq">
@@ -76,6 +96,7 @@
                 <details><summary>Does ValuCore replace my judgement as a valuer?</summary><p>No. It does the mechanical work: mapping accounts, balancing the model, running the maths and formatting the files. Assumptions stay visible and editable, and you review and sign the report.</p></details>
                 <details><summary>What do I need to upload?</summary><p>A trial balance exported from Tally or as an Excel sheet. You can also connect Zoho Books, QuickBooks or Xero read-only, or value a listed company by ticker.</p></details>
                 <details><summary>Can I edit the Excel model?</summary><p>Yes. The Excel file keeps live formulas, so you can change an assumption and see the value update.</p></details>
+                <details><summary>How does someone check a report I hand them?</summary><p>The last page of every report is an audit certificate. They can drop the file, or type the certificate ID, into the verify page. It confirms the report came from ValuCore and hasn’t been changed. The file stays on their computer.</p></details>
                 <details><summary>What happens to my client’s data?</summary><p>Files are private to your account and deleted after 24 hours. Accounting connections are read-only.</p></details>
                 <details><summary>Can my whole firm use it?</summary><p>Yes. The Firm and Enterprise plans are sized for teams; Enterprise adds single sign-on and your own branding on reports.</p></details>
             </div>
@@ -85,7 +106,7 @@
     <footer class="site-footer">
         <div class="wrap footer-row">
             <p>ValuCore, valuation software for professionals. Not investment advice.</p>
-            <nav aria-label="Footer"><a href="/pricing">Pricing</a><a href="/tools/rule-11ua-calculator">Rule 11UA calculator</a><a href="/tools/dcf-calculator">DCF calculator</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/app">App</a></nav>
+            <nav aria-label="Footer"><a href="/pricing">Pricing</a><a href="/verify">Verify a report</a><a href="/tools/rule-11ua-calculator">Rule 11UA calculator</a><a href="/tools/dcf-calculator">DCF calculator</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/app">App</a></nav>
         </div>
     </footer>
 

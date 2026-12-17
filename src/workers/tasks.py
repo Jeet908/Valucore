@@ -34,6 +34,20 @@ CONTENT_TYPES = {
 }
 
 
+def _fingerprint_report_files(job_id: str, result: dict[str, Any]) -> None:
+    """Record the SHA-256 of each client-facing file so a copy can be verified later.
+
+    Never fails the job: a valuation that succeeded stays succeeded even if this cannot be written.
+    """
+    from src.portal.report_fingerprints import record_report_files
+
+    try:
+        with database.SessionLocal() as db:
+            record_report_files(db, job_id, result)
+    except Exception as exc:
+        logger.warning("Could not fingerprint report files for job %s: %s", job_id, exc)
+
+
 def _update_job_status(
     job_id: str,
     *,
@@ -397,6 +411,12 @@ def live_scrape_task(
         result = {
             "status": "success",
             "merkle_root_sha256": provenance.stage_4_merkle_root_sha256,
+            "audit_annexure": {
+                "data_tier": company.get("data_tier", ""),
+                "source_sha256": provenance.stage_1_raw_input_sha256,
+                "formula_scan_clean": (pipeline.get("engine_b_pack") or {}).get("formula_scan_clean"),
+                "max_discrepancy": max_disc,
+            },
             "bank_valuation": bank_valuation_summary,
             "market_check": market_check,
             "company": {
@@ -452,6 +472,7 @@ def live_scrape_task(
             "_private_files": private_files,
         }
         _update_job_status(job_id, status="succeeded", result=result)
+        _fingerprint_report_files(job_id, result)
         emit_job_progress(job_id, "completed", 100, "Valuation pipeline complete.", round(time.time() - t0, 2), data=result, event_type="completed")
         return result
     except Exception as exc:
@@ -510,7 +531,7 @@ def generate_pack_task(
         import inspect
         accepted = inspect.signature(process_file).parameters
         optional_kwargs = {
-            "metadata_override": {"name": inferred_name},
+            "metadata_override": {"name": inferred_name, "job_id": job_id, "source_file": original_input_name},
             "assumption_overrides": assumption_overrides,
         }
         pack = process_file(
@@ -925,6 +946,12 @@ def generate_pack_task(
         result = {
             "status": "success",
             "merkle_root_sha256": provenance.stage_4_merkle_root_sha256,
+            "audit_annexure": {
+                "source_file": original_input_name,
+                "source_sha256": provenance.stage_1_raw_input_sha256,
+                "formula_scan_clean": pack.get("formula_scan_clean"),
+                "max_discrepancy": max_disc,
+            },
             "company": {
                 "name": company_name,
                 "ticker": str(meta.get("ticker", company_name[:4].upper())),
@@ -950,6 +977,7 @@ def generate_pack_task(
             "_private_files": private_files,
         }
         _update_job_status(job_id, status="succeeded", result=result)
+        _fingerprint_report_files(job_id, result)
         emit_job_progress(job_id, "completed", 100, "Valuation pipeline complete.", round(time.time() - t0, 2), data=result, event_type="completed")
         return result
     except Exception as exc:

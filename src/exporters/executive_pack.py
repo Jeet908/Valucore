@@ -7,7 +7,7 @@ bundled inside a unified ZIP archive from a single verified model state.
 from __future__ import annotations
 
 import datetime
-import hashlib
+
 import math
 import os
 import tempfile
@@ -44,6 +44,9 @@ from pptx.enum.shapes import MSO_SHAPE
 
 # Existing financial engine components
 from src.exporters.workbook_compiler import WorkbookCompiler, _prepare_output
+from src.exporters.audit_annexure import SCOPE_NOTE as ANNEXURE_SCOPE_NOTE
+from src.exporters.audit_annexure import TITLE as ANNEXURE_TITLE
+from src.exporters.audit_annexure import annexure_rows, verify_address
 from src.exporters.formula_checker import FormulaChecker
 from financial_engine.reporting.quant_agents import generate_ic_thesis, review_quant_anomalies
 
@@ -202,6 +205,7 @@ class ExecutivePackCompiler:
         # Audit scan formulas
         fc_result = self.formula_checker.scan(xlsx_path)
         no_formula_errors = not fc_result.has_errors
+        meta["formula_scan_clean"] = no_formula_errors
 
         # Check balance sheet equilibrium
         mo = base_scenario.get("model_output")
@@ -318,6 +322,7 @@ class ExecutivePackCompiler:
             "pptx_path": pptx_path,
             "zip_path": zip_path,
             "preview": preview,
+            "formula_scan_clean": no_formula_errors,
         }
 
     # ── Helpers for Data Extraction ──────────────────────────────────────────
@@ -959,8 +964,9 @@ class ExecutivePackCompiler:
             story.append(Spacer(1, 6))
 
             # Footer Note
-            job_id = metadata.get("job_id", "JOB-LIVE-VERIFIED")
-            merkle_root = metadata.get("merkle_root_sha256") or hashlib.sha256(f"{company_name}_verified".encode("utf-8")).hexdigest()
+            # Never print a made-up fingerprint: without a real certificate the report says so.
+            merkle_root = str(metadata.get("merkle_root_sha256") or "")
+            root_label = f"{merkle_root[:24]}..." if merkle_root else "not issued"
 
             inv_status_str = (
                 f"Verified (Max Err: {max_disc:.2e})"
@@ -968,9 +974,9 @@ class ExecutivePackCompiler:
                 else f"Audit Warning (Max Err: {max_disc:.2e})"
             )
             footer_p = Paragraph(
-                f"<font size='6.5' color='#64748B'><b>Cryptographic Audit Root SHA-256:</b> {merkle_root[:24]}... &nbsp;|&nbsp; "
+                f"<font size='6.5' color='#64748B'><b>Audit certificate ID:</b> {root_label} &nbsp;|&nbsp; "
                 f"<b>Invariants:</b> {inv_status_str} &nbsp;|&nbsp; "
-                f"<b>Verify:</b> /api/v1/audit/verify/{_xml_escape(str(job_id))}</font>",
+                f"<b>Verify a copy:</b> {_xml_escape(verify_address())}</font>",
                 subtitle_style,
             )
             story.append(footer_p)
@@ -979,10 +985,11 @@ class ExecutivePackCompiler:
                 canvas.saveState()
                 canvas.setFont("Helvetica-Bold", 6.5)
                 canvas.setFillColor(RL_GRAY_TEXT)
-                canvas.drawString(36, 12, f"Cryptographic Audit Root SHA-256: {merkle_root[:24]}... | {inv_status_str} | Verify: /api/v1/audit/verify/{job_id}")
+                canvas.drawString(36, 12, f"Audit certificate ID: {root_label} | {inv_status_str} | Verify a copy: {verify_address()}")
                 canvas.drawRightString(612 - 36, 12, f"Page {doc_obj.page}")
                 canvas.restoreState()
 
+            self._append_audit_annexure(story, metadata, val_date, title_style, subtitle_style, cell_style, cell_bold)
             doc.build(story, onFirstPage=_draw_footer, onLaterPages=_draw_footer)
         finally:
             if chart_path and os.path.exists(chart_path):
@@ -990,6 +997,29 @@ class ExecutivePackCompiler:
                     os.unlink(chart_path)
                 except OSError:
                     pass
+
+    def _append_audit_annexure(self, story: list, metadata: dict, issued_on: str,
+                               title_style, subtitle_style, cell_style, cell_bold) -> None:
+        """Last page: the audit certificate a valuer can attach and hand over."""
+        from xml.sax.saxutils import escape as _esc
+
+        rows = annexure_rows(metadata, issued_on)
+        if rows is None:
+            return
+        story.append(PageBreak())
+        story.append(Paragraph(f"<b>{_esc(ANNEXURE_TITLE)}</b>", title_style))
+        story.append(Spacer(1, 4))
+        story.append(Paragraph(_esc(ANNEXURE_SCOPE_NOTE), subtitle_style))
+        story.append(Spacer(1, 10))
+        table_rows = [[Paragraph(_esc(label), cell_bold), Paragraph(_esc(value), cell_style)] for label, value in rows]
+        table = Table(table_rows, colWidths=[170, 370])
+        table.setStyle(TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LINEBELOW", (0, 0), (-1, -1), 0.5, RL_BORDER),
+            ("TOPPADDING", (0, 0), (-1, -1), 6),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ]))
+        story.append(table)
 
     def _generate_trajectory_chart(self, fin: dict, periods: list, metadata: dict) -> str:
         """Generates a high-resolution PNG chart for PDF embed."""
@@ -2012,8 +2042,8 @@ class ExecutivePackCompiler:
             p_item.font.color.rgb = PPTX_TEXT_MUTED
             p_item.space_before = Pt(6)
 
-        job_id = meta.get("job_id", "JOB-LIVE-VERIFIED")
-        merkle_root = meta.get("merkle_root_sha256") or hashlib.sha256(f"{meta.get('name', 'Enterprise')}_verified".encode("utf-8")).hexdigest()
+        merkle_root = str(meta.get("merkle_root_sha256") or "")
+        root_label = f"{merkle_root[:24]}..." if merkle_root else "not issued"
 
         # Signature & Timestamp Block
         sig = slide.shapes.add_textbox(Inches(2.0), Inches(5.4), Inches(9.3), Inches(1.1))
@@ -2035,8 +2065,8 @@ class ExecutivePackCompiler:
         q_status = str((quant_review or {}).get("status", "clean")).upper()
         q_count = int((quant_review or {}).get("anomaly_count", 0))
         ps3.text = (
-            f"Cryptographic Merkle Root: {merkle_root[:24]}... | "
-            f"Quant Reviewer: {q_status} ({q_count} flag(s)) | Verify: /api/v1/audit/verify/{job_id}"
+            f"Audit certificate ID: {root_label} | "
+            f"Quant Reviewer: {q_status} ({q_count} flag(s)) | Verify a copy: {verify_address()}"
         )
         ps3.font.size = Pt(8)
         ps3.font.color.rgb = PPTX_TEXT_MUTED

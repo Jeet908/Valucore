@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&family=Caveat:wght@600&display=swap">
     <link rel="stylesheet" href="/static/landing.css?v=7">
     <link rel="stylesheet" href="/static/buttons.css?v=1">
+    <link rel="stylesheet" href="/static/certificate.css?v=1">
     <link rel="stylesheet" href="/static/site-chrome.css?v=1">
     <script type="module" src="/static/site-chrome.js?v=1"></script>
 </head>
@@ -100,6 +101,32 @@
             </div>
         </section>
 
+        <section class="proof wrap" aria-labelledby="proof-head">
+            <div class="proof-copy">
+                <h2 id="proof-head">The proof travels with the report.</h2>
+                <p class="lede">Every report ends with an audit certificate your client, their lawyer or the tax officer can check.</p>
+                <ol class="proof-points">
+                    <li><strong>Where it came from.</strong> The source file and its fingerprint.</li>
+                    <li><strong>What was checked.</strong> Balance sheet, formulas, every year.</li>
+                    <li><strong>That nothing changed.</strong> Anyone can verify a copy, free.</li>
+                </ol>
+                <div class="proof-actions">
+                    <a class="btn btn-ghost" href="/verify">Verify a report</a>
+                </div>
+            </div>
+            <figure class="certificate-card reveal">
+                    <svg class="doodle cert-stamp" viewBox="0 0 120 120" aria-hidden="true"><path class="draw" d="M60 8 C90 8 112 30 112 60 C112 90 90 112 60 112 C30 112 8 90 8 60 C8 32 28 10 58 8"/><path class="draw" d="M60 22 C82 22 98 38 98 60 C98 82 82 98 60 98 C38 98 22 82 22 60 C22 38 38 22 62 22"/><path class="draw" d="M40 62 L54 74 L82 44"/></svg>
+                    <figcaption>Annexure: audit certificate</figcaption>
+                    <dl>
+                        <dt>Source</dt><dd>Uploaded file: trial_balance.xlsx</dd>
+                        <dt>Balance sheet balances</dt><dd><span class="pass">Passed</span> (largest difference 0.00)</dd>
+                        <dt>Excel formulas scanned</dt><dd><span class="pass">Passed</span>, no errors</dd>
+                        <dt>Certificate ID</dt><dd class="mono">9f2c4a71e0b85d3c6a1f29e4b7d08c53a6e1f4b92d07c8e35a4b1f6029d7e3c8</dd>
+                    </dl>
+                    <p class="hand cert-note">example certificate</p>
+                </figure>
+        </section>
+
         <section class="sources" aria-label="Works with">
             <ul class="wrap sources-row">
                 <li>Tally</li><li>Excel</li><li>Zoho Books</li><li>QuickBooks</li><li>Xero</li><li>Listed companies</li>
@@ -118,7 +145,7 @@
     <footer class="site-footer">
         <div class="wrap footer-row">
             <p>ValuCore, valuation software for professionals. Not investment advice.</p>
-            <nav aria-label="Footer"><a href="/pricing">Pricing</a><a href="/tools/rule-11ua-calculator">Rule 11UA calculator</a><a href="/tools/dcf-calculator">DCF calculator</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/app">App</a></nav>
+            <nav aria-label="Footer"><a href="/pricing">Pricing</a><a href="/verify">Verify a report</a><a href="/tools/rule-11ua-calculator">Rule 11UA calculator</a><a href="/tools/dcf-calculator">DCF calculator</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/app">App</a></nav>
         </div>
     </footer>
 
