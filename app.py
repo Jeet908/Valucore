@@ -656,6 +656,14 @@ _start_workspace_ttl_purger()
 start_security_watchdog_daemon(interval_seconds=int(os.environ.get("WATCHDOG_INTERVAL_SECONDS", "900")))
 
 
+def server_options() -> dict:
+    """Uvicorn settings. Proxy headers stay off: Uvicorn would otherwise trust a local peer
+    and rewrite request.client from X-Forwarded-For before the app sees it. The app reads
+    forwarded headers itself, only where a trusted proxy set them (see client_ip).
+    """
+    return {"host": "0.0.0.0", "reload": False, "proxy_headers": False}
+
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))
     workers_env = os.environ.get("WEB_CONCURRENCY")
@@ -665,6 +673,6 @@ if __name__ == "__main__":
         workers = 1
     print(f"[*] Starting ValuCore Analytics on 0.0.0.0:{port} (workers={workers})")
     if workers > 1:
-        uvicorn.run("app:app", host="0.0.0.0", port=port, workers=workers, reload=False, proxy_headers=True)
+        uvicorn.run("app:app", port=port, workers=workers, **server_options())
     else:
-        uvicorn.run(app, host="0.0.0.0", port=port, reload=False, proxy_headers=True)
+        uvicorn.run(app, port=port, **server_options())

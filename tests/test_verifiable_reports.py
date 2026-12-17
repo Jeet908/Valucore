@@ -466,3 +466,67 @@ def test_fly_uses_its_client_header_not_the_last_hop(monkeypatch):
     headers = {"x-forwarded-for": "198.51.100.7, 172.16.0.2", "fly-client-ip": "198.51.100.7"}
     assert client_ip(headers, "peer") == "198.51.100.7"
     assert client_ip({"x-forwarded-for": "1.1.1.1, 172.16.0.2"}, "peer") == "peer"
+
+
+def test_an_error_while_flushing_the_insert_does_not_raise():
+    from sqlalchemy import event
+    from sqlalchemy.exc import OperationalError
+
+    content = uuid.uuid4().bytes * 9
+    reached = []
+
+    def fail_insert(mapper, connection, target):
+        reached.append(target.sha256)
+        raise OperationalError("INSERT INTO report_fingerprints", {}, Exception("database is locked"))
+
+    event.listen(ReportFingerprint, "before_insert", fail_insert)
+    try:
+        with database.SessionLocal() as db:
+            record_report_bytes(db, str(uuid.uuid4()), _result(), "docx_report", content)
+    finally:
+        event.remove(ReportFingerprint, "before_insert", fail_insert)
+    digest = hashlib.sha256(content).hexdigest()
+    assert reached == [digest]  # the insert itself was attempted and failed
+    with database.SessionLocal() as db:
+        assert db.query(ReportFingerprint).filter_by(sha256=digest).count() == 0
+
+
+def test_the_server_does_not_let_a_local_caller_rewrite_its_address():
+    """End to end through Uvicorn with the app's own settings: X-Forwarded-For from a
+    local caller must not become request.client."""
+    import socket
+    import threading
+    import time
+    import urllib.request
+
+    import uvicorn
+
+    from app import server_options
+
+    seen = []
+
+    async def echo(scope, receive, send):
+        if scope["type"] != "http":
+            return
+        seen.append(scope["client"][0])
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok"})
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    options = {**server_options(), "host": "127.0.0.1"}
+    server = uvicorn.Server(uvicorn.Config(echo, port=port, log_level="error", **options))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    try:
+        for _ in range(100):
+            if server.started:
+                break
+            time.sleep(0.05)
+        request = urllib.request.Request(f"http://127.0.0.1:{port}/", headers={"X-Forwarded-For": "203.0.113.99"})
+        assert urllib.request.urlopen(request, timeout=5).read() == b"ok"
+    finally:
+        server.should_exit = True
+        thread.join(timeout=5)
+    assert seen == ["127.0.0.1"]
