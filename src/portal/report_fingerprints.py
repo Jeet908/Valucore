@@ -161,27 +161,33 @@ def look_up(db: Session, sha256: str) -> dict:
         return _public_view(match="file", certificate_id=row.certificate_id, company_name=row.company_name,
                             checks_passed=row.checks_passed, issued_at=row.created_at, file_kind=row.file_kind)
 
-    # The same inputs give the same certificate ID, so one ID can belong to several reports.
-    # Name the company only when every report with this ID agrees on it.
-    rows = db.query(ReportFingerprint).filter(ReportFingerprint.certificate_id == sha256).all()
-    if rows:
-        companies = {r.company_name for r in rows}
-        first = min(rows, key=lambda r: r.created_at)
-        return _public_view(match="certificate", certificate_id=first.certificate_id,
-                            company_name=first.company_name if len(companies) == 1 else "",
-                            checks_passed=all(r.checks_passed for r in rows), issued_at=first.created_at)
+    return _look_up_certificate(db, sha256)
 
-    entries = (db.query(AuditLedgerEntry).filter(AuditLedgerEntry.merkle_root_sha256 == sha256)
-               .order_by(AuditLedgerEntry.created_at).all())
-    if entries:
-        import json
 
-        def passed(entry: AuditLedgerEntry) -> bool:
-            manifest = json.loads(entry.lineage_manifest_json or "{}")
-            return bool((manifest.get("invariant_status") or {}).get("all_passed"))
+def _look_up_certificate(db: Session, certificate_id: str) -> dict:
+    """Combine every report and ledger entry with this ID before naming a company.
 
-        companies = {_company_for_job(db, e.job_id) for e in entries}
-        return _public_view(match="certificate", certificate_id=entries[0].merkle_root_sha256,
-                            company_name=companies.pop() if len(companies) == 1 else "",
-                            checks_passed=all(passed(e) for e in entries), issued_at=entries[0].created_at)
-    return {"verified": False}
+    The same inputs give the same certificate ID, so one ID can belong to several
+    reports, and a report may sit in only one of the two records. The company is named
+    only when all of them agree, and the checks pass only when all of them passed.
+    """
+    import json
+
+    # (company, checks passed, issued at) per job, so one job is never counted twice.
+    by_job: dict[str, tuple[str, bool, object]] = {}
+    for row in db.query(ReportFingerprint).filter(ReportFingerprint.certificate_id == certificate_id):
+        by_job.setdefault(row.job_id, (row.company_name, row.checks_passed, row.created_at))
+    for entry in db.query(AuditLedgerEntry).filter(AuditLedgerEntry.merkle_root_sha256 == certificate_id):
+        if entry.job_id in by_job:
+            continue
+        manifest = json.loads(entry.lineage_manifest_json or "{}")
+        passed = bool((manifest.get("invariant_status") or {}).get("all_passed"))
+        by_job[entry.job_id] = (_company_for_job(db, entry.job_id), passed, entry.created_at)
+    if not by_job:
+        return {"verified": False}
+    records = list(by_job.values())
+    companies = {company for company, _, _ in records}
+    return _public_view(match="certificate", certificate_id=certificate_id,
+                        company_name=companies.pop() if len(companies) == 1 else "",
+                        checks_passed=all(passed for _, passed, _ in records),
+                        issued_at=min(issued for _, _, issued in records))

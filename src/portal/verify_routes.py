@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 import os
 
-from src.runtime_config import client_ip, on_managed_platform
+from src.runtime_config import on_managed_platform
 
 from .dependencies import _allow_guest_ip
 from .database import get_db
@@ -33,7 +33,10 @@ def _visitor(request: Request) -> str:
     """
     peer = request.client.host if request.client else "unknown"
     if os.environ.get("TRUST_CLOUDFLARE", "").strip() == "1":
-        return client_ip(request.headers, peer)
+        cf_ip = (request.headers.get("cf-connecting-ip") or "").strip()
+        if cf_ip:
+            return cf_ip
+        # No Cloudflare header: fall through to the platform rule, never the first forwarded hop.
     if not on_managed_platform():
         return peer
     hops = [h.strip() for h in (request.headers.get("x-forwarded-for") or "").split(",") if h.strip()]

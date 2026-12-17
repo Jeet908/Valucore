@@ -265,3 +265,39 @@ def test_a_failed_insert_does_not_raise(monkeypatch):
     with database.SessionLocal() as db:
         rf.record_report_bytes(db, str(uuid.uuid4()), _result(), "docx_report", uuid.uuid4().bytes)
         assert rf.record_report_files(db, str(uuid.uuid4()), _result()) == 0
+
+
+def test_a_certificate_split_across_both_records_names_no_company(client):
+    cert = hashlib.sha256(uuid.uuid4().bytes).hexdigest()
+    with database.SessionLocal() as db:
+        record_report_bytes(db, str(uuid.uuid4()), {**_result("Alpha Ltd"), "merkle_root_sha256": cert},
+                            "docx_report", uuid.uuid4().bytes)
+        user = User(email=f"split-{uuid.uuid4().hex[:8]}@example.test")
+        db.add(user)
+        db.flush()
+        job = Job(tenant_id=user.id, user_id=user.id, kind="file_upload", status="succeeded",
+                  input_name="tb.xlsx", workspace_path=".", result_json='{"company": {"name": "Beta Ltd"}}')
+        db.add(job)
+        db.flush()
+        db.add(AuditLedgerEntry(job_id=job.id, tenant_id=user.id, merkle_root_sha256=cert,
+                                stage_1_raw_input_sha256="0" * 64, stage_2_coa_mapping_sha256="0" * 64,
+                                stage_3_model_solve_sha256="0" * 64,
+                                lineage_manifest_json='{"invariant_status": {"all_passed": false}}'))
+        db.commit()
+    body = client.post("/api/v1/verify/report", json={"sha256": cert}).json()
+    assert body["verified"] is True and body["company"] is None and body["checks_passed"] is False
+
+
+def test_cloudflare_mode_without_its_header_ignores_forwarded_addresses(monkeypatch):
+    from starlette.requests import Request
+
+    from src.portal.verify_routes import _visitor
+    from src.runtime_config import PLATFORM_MARKERS
+
+    monkeypatch.setenv("TRUST_CLOUDFLARE", "1")
+    for name in PLATFORM_MARKERS:
+        monkeypatch.delenv(name, raising=False)
+    scope = {"type": "http", "headers": [(b"x-forwarded-for", b"1.2.3.4")], "client": ("10.0.0.9", 1)}
+    assert _visitor(Request(scope)) == "10.0.0.9"
+    scope["headers"].append((b"cf-connecting-ip", b"198.51.100.4"))
+    assert _visitor(Request(scope)) == "198.51.100.4"
