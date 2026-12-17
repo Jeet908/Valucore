@@ -208,9 +208,9 @@ export function renderPlans() {
         button.type = 'button';
         if (plan.key === 'business') {
             button.className = 'primary-button plan-cta-primary';
-            button.textContent = activePlan ? 'Current Active Tier' : 'Request Fund Pilot Access';
+            button.textContent = activePlan ? 'Current Active Tier' : `Choose ${plan.name}`;
             button.disabled = Boolean(activePlan);
-            button.title = activePlan ? 'Active subscription tier' : 'Start 14-day PE / Fund Pilot or direct onboarding';
+            button.title = activePlan ? 'Active subscription tier' : 'Start with a 14-day pilot';
             button.addEventListener('click', () => {
                 if (activePlan) return;
                 const { currentAccount } = appState.getState();
@@ -251,7 +251,7 @@ export function renderPlans() {
             actions.appendChild(button);
         } else {
             button.className = 'secondary-button plan-cta-secondary';
-            button.textContent = activePlan ? 'Current Active Tier' : 'Choose Advisory Desk';
+            button.textContent = activePlan ? 'Current Active Tier' : `Choose ${plan.name}`;
             button.disabled = Boolean(activePlan || (plan.key !== 'free' && !plan.checkout_available));
             button.addEventListener('click', () => startCheckout(plan.key));
             actions.appendChild(button);

@@ -76,32 +76,6 @@ a:focus-visible, button:focus-visible, summary:focus-visible {
     transition: none;
 }
 
-/* ---------- Buttons ---------- */
-.btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    white-space: nowrap;
-    padding: 0.85rem 1.4rem;
-    border: 1.5px solid var(--ink);
-    border-radius: var(--radius);
-    background: var(--ink);
-    color: var(--on-ink);
-    font-family: var(--sans);
-    font-weight: 600;
-    font-size: 1rem;
-    text-decoration: none;
-    box-shadow: 4px 4px 0 var(--vermilion);
-    transition: transform 160ms var(--ease), box-shadow 160ms var(--ease), background-color 160ms var(--ease);
-}
-.btn:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--vermilion); }
-.btn:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--vermilion); }
-.btn-ghost { background: transparent; color: var(--ink); box-shadow: 4px 4px 0 var(--rule); }
-.btn-ghost:hover { box-shadow: 6px 6px 0 var(--ink-faint); }
-.btn-ghost:active { box-shadow: 1px 1px 0 var(--ink-faint); }
-.btn-small { padding: 0.55rem 1rem; font-size: 0.95rem; box-shadow: 3px 3px 0 var(--vermilion); }
-.btn-light { background: var(--paper); color: var(--ink); border-color: var(--paper); box-shadow: 4px 4px 0 var(--vermilion); }
-
 /* ---------- Doodle strokes ---------- */
 .draw {
     fill: none;
@@ -279,7 +253,6 @@ main > section:not(.hero):not(.sources):not(.cta) { padding-block: clamp(4rem, 1
 /* ---------- Responsive ---------- */
 @media (max-width: 960px) {
     .topbar nav { display: none; }
-    .topbar .btn-small { margin-left: auto; }
     .hero, .how, .trust { grid-template-columns: minmax(0, 1fr); }
     .hero { min-height: 0; }
     .doodle-calc { display: none; }
@@ -307,8 +280,7 @@ main > section:not(.hero):not(.sources):not(.cta) { padding-block: clamp(4rem, 1
     .js .reveal, .js .reveal.is-visible, .js .sheet.reveal { opacity: 1; transform: none; transition: none; }
     .sheet { transform: rotate(-1.2deg); }
     .doodle-calc, .doodle-cup { animation: none; }
-    .btn, .step, .topbar nav a, .how-dots li { transition: none; }
-    .btn:hover, .btn:active { transform: none; }
+    .step, .topbar nav a, .how-dots li { transition: none; }
 }
 
 /* =========================================================

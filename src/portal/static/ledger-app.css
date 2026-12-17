@@ -39,29 +39,6 @@ nav#fixed-nav-dock {
 .nav-section-link:hover, .nav-section-link.is-active { color: var(--ink); background-size: 100% 1.5px; box-shadow: none !important; }
 .nav-menu-toggle-btn { border-radius: 2px; border: 1px solid var(--ink); background: var(--paper); box-shadow: 2px 2px 0 var(--ink); }
 
-/* ---------- Buttons: ink slab with a hard vermilion shadow ---------- */
-.primary-button, .secondary-button {
-    border-radius: 2px; backdrop-filter: none; -webkit-backdrop-filter: none;
-    font-family: inherit; letter-spacing: 0;
-    transition-property: transform, box-shadow, background-color, color;
-    transition-duration: 140ms; transition-timing-function: var(--ledger-ease);
-}
-.primary-button {
-    background: var(--ink); color: var(--paper);
-    border: 1.5px solid var(--ink);
-    box-shadow: 4px 4px 0 var(--vermilion);
-}
-.primary-button:hover { background: var(--ink); color: var(--paper); border-color: var(--ink); transform: translate(-1px, -1px); box-shadow: 6px 6px 0 var(--vermilion); }
-.primary-button:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--vermilion); }
-.secondary-button {
-    background: var(--paper); color: var(--ink);
-    border: 1.5px solid var(--ink);
-    box-shadow: 3px 3px 0 var(--ink-faint);
-}
-.secondary-button:hover { background: var(--paper); color: var(--ink); border-color: var(--ink); transform: translate(-1px, -1px); box-shadow: 5px 5px 0 var(--ink-faint); }
-.secondary-button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink-faint); }
-.primary-button:focus-visible, .secondary-button:focus-visible { outline: 2px solid var(--vermilion); outline-offset: 3px; }
-
 /* ---------- Chips and tabs: ledger tags, the chosen one inked ---------- */
 .ticker-chip, .preview-tab-btn, .viz-pill, .currency-btn {
     border-radius: 2px; background: transparent; box-shadow: none;
@@ -115,7 +92,7 @@ main input[type="text"], main input[type="email"], main input[type="number"], ma
 @media (prefers-reduced-motion: reduce) {
     .hero-title .marked path { animation: none; stroke-dashoffset: 0; }
     .doodle-free.is-visible { animation: none !important; }
-    .primary-button, .secondary-button, .nav-section-link { transition: none; }
+    .nav-section-link { transition: none; }
 }
 
 /* ---------- Labels in sentence case; notes in plain ink ---------- */
@@ -144,3 +121,38 @@ main *, .modal-card *, .nav-drawer-content * { text-transform: none !important; 
     border-radius: 2px !important; box-shadow: 3px 3px 0 var(--vermilion) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
 }
 #mobile-cta-bar .mobile-dock-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--vermilion) !important; }
+
+/* ---------- App actions on tablets and phones: pairs, not a tall stack ---------- */
+@media (max-width: 860px) {
+    .hero-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+    .hero-actions #btn-hero-run { grid-column: 1 / -1; }
+    .hero-actions #btn-guest-signin { grid-column: auto; }
+    main input:not([type="checkbox"], [type="radio"], [type="range"]), main select, main textarea, .modal-card input, .modal-card select { font-size: 16px; }
+}
+@media (min-width: 561px) and (max-width: 860px) {
+    .hero-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 420px) {
+    .hero-actions #btn-inspect-sample { grid-column: 1 / -1; }
+}
+
+/* ---------- Plan cards: same paper, ink and vermilion as the pricing page ---------- */
+.plan-card, .plan-card.enterprise-card { background: var(--paper); border: 1px solid var(--ink); box-shadow: 5px 5px 0 var(--rule); transition: transform 260ms var(--ledger-ease), box-shadow 260ms var(--ledger-ease); }
+.plan-card.featured, .plan-card.current { background: var(--paper-deep); border: 1px solid var(--ink); box-shadow: 6px 6px 0 var(--vermilion); }
+.plan-card .plan-pricing-box { background: transparent; border: 0; border-block: 1px solid var(--rule); border-radius: 0; padding: 1rem 0; }
+.plan-card .plan-badge-pill { border-radius: 2px; background: transparent; border: 1px solid var(--ink); color: var(--ink); letter-spacing: 0; font-size: 0.8rem; font-weight: 600; }
+.plan-card .plan-badge-pill.popular { border-color: var(--vermilion); color: var(--vermilion-deep); }
+.plan-card .plan-badge-pill.standard { border-color: transparent; color: transparent; }
+.plan-card .plan-feature-bullet { color: var(--vermilion-deep) !important; }
+.plan-card .plan-features-caption { letter-spacing: 0; font-size: 0.85rem; }
+.plan-card .enterprise-annual-subtext { color: var(--ink-soft) !important; font-family: inherit; }
+.plan-card button { min-height: 48px; border-radius: var(--hand-edge); }
+#pricing .pulse-dot { display: none; }
+#detected-currency-label { color: var(--ink-soft); }
+@media (hover: hover) {
+    .plan-card:hover { transform: translateY(-6px) rotate(-0.3deg); border-color: var(--ink); box-shadow: 8px 8px 0 var(--vermilion); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .plan-card { transition: none; }
+    .plan-card:hover { transform: none; }
+}

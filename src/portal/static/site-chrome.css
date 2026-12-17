@@ -1,0 +1,116 @@
+/* Hallmark · v2.0.0 · extends landing.css (ink & ledger) · phone menu, page turns and small-screen fixes for the public pages */
+/* Critique: below 960px the links simply vanished; now they open as a ruled sheet under the bar, and a calculator's answer follows you while you type. */
+
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 220ms; }
+
+/* ---------- Phone and tablet menu ---------- */
+.menu-toggle { display: none; }
+@media (max-width: 960px) {
+    .topbar-row { gap: 0.8rem; }
+    .topbar .topbar-row > .btn-small { margin-left: auto; }
+    .js .menu-toggle {
+        display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; margin: 0;
+        border: 1.5px solid var(--ink); border-radius: 5px 13px 4px 12px / 13px 4px 12px 5px;
+        background: var(--paper); color: var(--ink); cursor: pointer; touch-action: manipulation;
+    }
+    .menu-toggle:active { transform: translate(2px, 2px); }
+    .menu-toggle svg { width: 24px; height: 24px; overflow: visible; }
+    .menu-toggle path { fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; transform-box: view-box; transform-origin: 12px 12px; transition: transform 260ms var(--ease), opacity 160ms linear; }
+    .menu-toggle[aria-expanded="true"] path:nth-child(1) { transform: translateY(6px) rotate(45deg); stroke: var(--vermilion); }
+    .menu-toggle[aria-expanded="true"] path:nth-child(2) { opacity: 0; }
+    .menu-toggle[aria-expanded="true"] path:nth-child(3) { transform: translateY(-6px) rotate(-45deg); stroke: var(--vermilion); }
+
+    .js .topbar nav.is-open {
+        display: grid; gap: 0; position: absolute; inset: 100% 0 auto 0; margin: 0;
+        padding: 0.4rem var(--gutter) 1.2rem; background: var(--paper);
+        border-block: 1.5px solid var(--ink); box-shadow: 0 6px 0 var(--rule);
+        animation: menu-in 260ms var(--ease);
+    }
+    .topbar nav.is-open a { padding: 0.95rem 0; font-family: var(--serif); font-size: 1.45rem; color: var(--ink); background: none; border-bottom: 1px solid var(--rule); animation: menu-link 380ms var(--ease) both; }
+    .topbar nav.is-open a:nth-child(2) { animation-delay: 50ms; }
+    .topbar nav.is-open a:nth-child(3) { animation-delay: 100ms; }
+    .topbar nav.is-open a:nth-child(4) { animation-delay: 150ms; }
+    .topbar nav.is-open a:last-child { border-bottom: 0; }
+    .topbar nav.is-open a[aria-current="page"] { color: var(--vermilion-deep); }
+}
+@keyframes menu-in { from { opacity: 0; transform: translateY(-10px); } }
+@keyframes menu-link { from { opacity: 0; transform: translateX(-14px); } }
+
+/* ---------- Pricing: columns lift like a page corner ---------- */
+.price-col { transition: transform 260ms var(--ease), box-shadow 260ms var(--ease); }
+@media (hover: hover) and (min-width: 961px) {
+    .price-col:hover { transform: translateY(-8px) rotate(-0.4deg); background: var(--paper); box-shadow: 0 0 0 1.5px var(--ink), 8px 8px 0 var(--vermilion); z-index: 2; }
+    .price-col.featured:hover { background: var(--paper-deep); }
+}
+@keyframes deal { from { opacity: 0; transform: translateY(26px) rotate(1.2deg); } }
+.js .price-col { animation: deal 620ms var(--ease) backwards; }
+.js .price-col:nth-child(2) { animation-delay: 90ms; }
+.js .price-col:nth-child(3) { animation-delay: 180ms; }
+.js .price-col:nth-child(4) { animation-delay: 270ms; }
+
+/* ---------- Questions: the answer settles in ---------- */
+@keyframes settle { from { opacity: 0; transform: translateY(-8px); } }
+.faq-list details[open] p { animation: settle 320ms var(--ease); }
+
+/* ---------- Calculators: the answer reacts, and follows on a phone ---------- */
+@keyframes stamp-in { 0% { transform: scale(1.12) rotate(-1.5deg); } 60% { transform: scale(0.98); } 100% { transform: none; } }
+#per-share { transform-origin: 0 50%; }
+#per-share.is-stamped { animation: stamp-in 360ms var(--ease); }
+.result-follow { display: none; }
+@media (max-width: 860px) {
+    .result { position: relative; top: auto; }
+    .field input { font-size: 16px; min-height: 44px; }
+    .field { grid-template-columns: minmax(0, 1fr) 8rem; }
+    .tool { padding-block: 2.5rem 5rem; }
+    .formula { display: block; overflow-wrap: anywhere; }
+    .result-follow {
+        display: flex; justify-content: space-between; align-items: baseline; gap: 1rem;
+        position: fixed; inset: auto 0 0 0; z-index: 15; padding: 0.8rem var(--gutter) calc(0.8rem + env(safe-area-inset-bottom));
+        background: var(--ink); color: var(--on-ink); text-decoration: none; border-top: 3px solid var(--vermilion);
+        transform: translateY(110%); visibility: hidden; transition: transform 320ms var(--ease), visibility 0s linear 320ms;
+    }
+    .result-follow.is-shown { transform: none; visibility: visible; transition-delay: 0s; }
+    .result-follow strong { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 1.25rem; font-weight: 500; }
+}
+
+/* ---------- Layout on small screens ---------- */
+@media (min-width: 600px) and (max-width: 960px) {
+    .big-rules { gap: 2.4rem; }
+    .machine .sheet, .tb { max-width: 560px; width: 100%; }
+    .machine .sheet { justify-self: end; }
+}
+@media (max-width: 640px) {
+    .hero-cta { flex-direction: column; align-items: stretch; gap: 0.6rem; }
+    .hero-cta .btn { white-space: normal; text-align: center; }
+    .link-quiet { padding-block: 0.7rem; }
+    .price-col { padding: 1.6rem 1.25rem; }
+    .price-col .pick { top: 0.6rem; }
+    .price-col.featured .doodle-pro-arrow { display: none; }
+    .cta-row .btn { width: 100%; }
+    .replay { min-height: 44px; }
+}
+@media (max-width: 960px) {
+    .site-footer nav { gap: 0.2rem 1.4rem; }
+    .site-footer nav a { padding-block: 0.6rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    @view-transition { navigation: none; }
+    .js .topbar nav.is-open, .topbar nav.is-open a, .js .price-col, .faq-list details[open] p, #per-share.is-stamped { animation: none; }
+    .price-col, .menu-toggle path, .result-follow { transition: none; }
+    .price-col:hover { transform: none; }
+}
+
+/* The narrowest phones: keep logo, action and menu on one line */
+@media (max-width: 360px) {
+    .topbar-row { gap: 0.5rem; }
+    .topbar .brand { font-size: 1.25rem; gap: 0.35rem; }
+    .topbar .btn-small { padding-inline: 0.75rem; font-size: 0.9rem; }
+}
+
+/* Legal pages: the stamp moves down beside the sign-off, clear of the title */
+@media (max-width: 720px) {
+    .legal .doodle-stamp-legal { top: auto; bottom: 2rem; right: var(--gutter); width: 84px; }
+    .legal li { padding-left: 2.4rem; }
+}

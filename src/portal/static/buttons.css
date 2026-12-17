@@ -1,0 +1,124 @@
+/* Hallmark · v2.0.0 · extends landing.css and ledger-app.css (ink & ledger) · one button vocabulary for every page */
+/* Critique: flat slabs with a moving shadow said nothing; now the edge is inked by hand, primary fills with a wash of vermilion, secondary is shaded with pencil hatching, and a press stamps it into the page. */
+
+:root {
+    --hand-edge: 14px 4px 12px 5px / 5px 13px 4px 12px;
+    --hand-edge-alt: 5px 13px 4px 12px / 13px 4px 12px 5px;
+    --btn-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --tick-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M4 11C5 8 5 6 4 3M12 14C16 11 19 8 21 4M16 21C20 20 24 19 28 20'/%3E%3C/svg%3E");
+}
+
+/* ---------- Shared body ---------- */
+:is(.btn, .primary-button, .secondary-button, .btn-zip, .btn-dash) {
+    position: relative;
+    isolation: isolate;
+    border: 1.5px solid var(--ink);
+    border-top: 1.5px solid var(--ink);
+    border-radius: var(--hand-edge);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    letter-spacing: 0;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 180ms var(--btn-ease), box-shadow 180ms var(--btn-ease), color 180ms var(--btn-ease), border-color 180ms var(--btn-ease);
+}
+.btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 0.85rem 1.4rem; white-space: nowrap;
+    font-family: var(--sans); font-weight: 600; font-size: 1rem; text-decoration: none;
+}
+.btn-small { padding: 0.55rem 1rem; font-size: 0.95rem; }
+
+/* Primary: ink slab, hard vermilion shadow */
+:is(.btn, .primary-button, .btn-zip) { background: var(--ink); color: var(--paper); box-shadow: 4px 4px 0 var(--vermilion); }
+/* Secondary: paper, pencil shadow */
+:is(.btn-ghost, .secondary-button, .btn-dash) { background: var(--paper); color: var(--ink); box-shadow: 3px 3px 0 var(--ink-faint); border-radius: var(--hand-edge-alt); }
+.btn-light { background: var(--paper); color: var(--ink); border-color: var(--paper); }
+
+/* The fill: a wash for primary, pencil hatching for secondary. Sits behind the label. */
+:is(.btn, .primary-button, .secondary-button, .btn-zip, .btn-dash)::before {
+    content: ""; position: absolute; inset: -1px; z-index: -1;
+    border-radius: inherit; background: var(--vermilion-deep);
+    clip-path: polygon(0 0, 0 0, 0 100%, 0 100%);
+    transition: clip-path 380ms var(--btn-ease);
+}
+:is(.btn-ghost, .secondary-button, .btn-dash)::before {
+    background: repeating-linear-gradient(118deg, transparent 0 5px, var(--rule) 5px 6.5px);
+}
+
+/* Emphasis ticks at the corner */
+:is(.btn, .primary-button, .btn-zip):not(.btn-ghost, .btn-small)::after {
+    content: ""; position: absolute; top: -17px; right: -17px; width: 22px; height: 22px;
+    background: var(--vermilion);
+    -webkit-mask: var(--tick-mask) center / contain no-repeat; mask: var(--tick-mask) center / contain no-repeat;
+    opacity: 0; transform: translate(-7px, 7px) scale(0.5); transform-origin: 0 100%;
+    transition: transform 260ms var(--btn-ease), opacity 140ms linear;
+    pointer-events: none;
+}
+
+/* Hover only where a pointer can hover, so nothing sticks after a tap */
+@media (hover: hover) {
+    :is(.btn, .primary-button, .btn-zip):hover:not(:disabled) { background: var(--ink); color: var(--paper); border-color: var(--vermilion-deep); transform: translate(-2px, -2px) rotate(-0.6deg); box-shadow: 7px 7px 0 var(--vermilion); }
+    .btn:not(.btn-ghost):hover { box-shadow: 7px 7px 0 var(--ink); }
+    :is(.primary-button, .btn-zip):hover:not(:disabled) { box-shadow: 7px 7px 0 var(--ink); }
+    .cta .btn-light:hover { color: var(--paper); box-shadow: 7px 7px 0 var(--ink-faint); }
+    :is(.btn-ghost, .secondary-button, .btn-dash):hover:not(:disabled) { background: var(--paper); color: var(--ink); border-color: var(--ink); transform: translate(-2px, -2px) rotate(0.5deg); box-shadow: 6px 6px 0 var(--ink); }
+    :is(.btn, .primary-button, .secondary-button, .btn-zip, .btn-dash):hover:not(:disabled)::before { clip-path: polygon(0 0, 112% 0, 100% 100%, 0 100%); }
+    :is(.btn, .primary-button, .btn-zip):not(.btn-ghost, .btn-small):hover:not(:disabled)::after { opacity: 1; transform: none; }
+}
+
+/* Press: stamped into the page. Works for touch too. */
+:is(.btn, .primary-button, .secondary-button, .btn-zip, .btn-dash):active:not(:disabled) { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--ink); transition-duration: 60ms; }
+:is(.btn, .primary-button, .secondary-button, .btn-zip, .btn-dash):active:not(:disabled)::before { clip-path: polygon(0 0, 112% 0, 100% 100%, 0 100%); transition-duration: 120ms; }
+
+:is(.btn, .primary-button, .secondary-button, .btn-zip, .btn-dash):focus-visible { outline: 2px solid var(--vermilion); outline-offset: 4px; transition: none; }
+
+/* The one main action on a first screen gets its ticks drawn once, unprompted */
+@keyframes tick-in { from { opacity: 0; transform: translate(-7px, 7px) scale(0.5) rotate(-14deg); } 70% { transform: scale(1.15) rotate(5deg); } to { opacity: 1; transform: none; } }
+:is(.hero-cta .btn, #btn-hero-run)::after { animation: tick-in 520ms var(--btn-ease) 1300ms both; }
+
+/* Working: the label stays readable while pencil hatching runs across */
+@keyframes hatch-run { to { transform: translateX(20px); } }
+:is(#btn-live-scrape, #btn-mobile-run-valuation, #btn-alpha-sim):disabled { opacity: 1; cursor: progress; overflow: hidden; }
+:is(#btn-live-scrape, #btn-mobile-run-valuation, #btn-alpha-sim):disabled::before {
+    inset: 0 -20px 0 -20px; clip-path: none; border-radius: 0;
+    background: repeating-linear-gradient(135deg, transparent 0 7.07px, var(--ink-soft) 7.07px 14.14px);
+    animation: hatch-run 700ms linear infinite;
+}
+
+/* App sizes */
+:is(.primary-button, .secondary-button, .btn-zip, .btn-dash) { font-family: inherit; }
+:is(.btn-zip, .btn-dash) { margin-left: 0; font-weight: 600; }
+#mobile-cta-bar .mobile-dock-btn { border-radius: var(--hand-edge) !important; }
+:is(.deliv-btn-dl, .deliv-btn-preview) {
+    border: 1px solid var(--ink); border-radius: var(--hand-edge); background: var(--paper); color: var(--ink);
+    transition: transform 160ms var(--btn-ease), background-color 160ms var(--btn-ease), color 160ms var(--btn-ease);
+}
+:is(.deliv-btn-dl, .deliv-btn-preview):active { transform: translateY(2px); }
+.ticker-scroll-arrow { border: 1px solid var(--ink); border-radius: var(--hand-edge); background: var(--paper); color: var(--ink); }
+:is(.ticker-chip, .preview-tab-btn, .viz-pill) { transition: transform 160ms var(--btn-ease), background-color 160ms var(--btn-ease), color 160ms var(--btn-ease), border-color 160ms var(--btn-ease); }
+:is(.ticker-chip, .preview-tab-btn, .viz-pill):active { transform: translateY(2px); }
+@media (hover: hover) {
+    :is(.deliv-btn-dl, .deliv-btn-preview):hover { background: var(--ink); color: var(--paper); border-color: var(--ink); transform: translateY(-2px); }
+    .ticker-chip:hover, .viz-pill:hover { transform: translateY(-2px) rotate(-1deg); }
+    .ticker-scroll-arrow:hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+}
+
+/* Fingers need 44px */
+@media (pointer: coarse), (max-width: 860px) {
+    .btn { min-height: 48px; }
+    .btn-small { min-height: 44px; }
+    :is(.deliv-btn-dl, .deliv-btn-preview) { min-width: 44px; min-height: 44px; }
+    .ticker-scroll-arrow { width: 44px; height: 44px; }
+    #fixed-nav-dock .nav-menu-toggle-btn { width: 44px !important; height: 44px !important; border-radius: var(--hand-edge) !important; }
+    #fixed-nav-dock #nav-auth-button:not([hidden]) { min-height: 44px; padding-inline: 0.8rem !important; border-radius: var(--hand-edge) !important; }
+    .nav-drawer-close, .modal-close-btn { min-width: 44px; min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :is(.btn, .primary-button, .secondary-button, .btn-zip, .btn-dash, .ticker-chip, .preview-tab-btn, .viz-pill, .deliv-btn-dl, .deliv-btn-preview),
+    :is(.btn, .primary-button, .secondary-button, .btn-zip, .btn-dash)::before,
+    :is(.btn, .primary-button, .btn-zip)::after { transition: none !important; animation: none !important; }
+    :is(.btn, .primary-button, .secondary-button, .btn-zip, .btn-dash, .ticker-chip, .viz-pill):is(:hover, :active) { transform: none !important; }
+    :is(.hero-cta .btn, #btn-hero-run)::after { opacity: 1; transform: none; }
+}

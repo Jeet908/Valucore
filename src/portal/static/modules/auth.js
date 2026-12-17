@@ -171,11 +171,11 @@ export function setAccess(account) {
     if (mobileBtn) {
         mobileBtn.disabled = isBusy;
         if (isBusy) {
-            mobileBtn.textContent = '⚡ Computing...';
+            mobileBtn.textContent = 'Computing...';
         } else {
             const tickerInput = document.getElementById('ticker-search-input');
             const ticker = tickerInput && tickerInput.value.trim() ? tickerInput.value.trim().toUpperCase() : '';
-            mobileBtn.textContent = ticker ? `⚡ Run · ${ticker}` : '⚡ Run Valuation';
+            mobileBtn.textContent = ticker ? `Run · ${ticker}` : 'Run Valuation';
             if (mobileBadge) mobileBadge.textContent = ticker || 'BENCHMARK';
         }
     }
