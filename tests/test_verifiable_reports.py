@@ -301,3 +301,18 @@ def test_cloudflare_mode_without_its_header_ignores_forwarded_addresses(monkeypa
     assert _visitor(Request(scope)) == "10.0.0.9"
     scope["headers"].append((b"cf-connecting-ip", b"198.51.100.4"))
     assert _visitor(Request(scope)) == "198.51.100.4"
+
+
+def test_an_error_during_the_insert_itself_does_not_raise(monkeypatch):
+    from sqlalchemy.exc import OperationalError
+
+    content = uuid.uuid4().bytes * 8
+
+    def locked():
+        raise OperationalError("INSERT INTO report_fingerprints", {}, Exception("database is locked"))
+
+    with database.SessionLocal() as db:
+        monkeypatch.setattr(db, "begin_nested", locked)
+        record_report_bytes(db, str(uuid.uuid4()), _result(), "docx_report", content)
+    with database.SessionLocal() as db:
+        assert db.query(ReportFingerprint).filter_by(sha256=hashlib.sha256(content).hexdigest()).count() == 0
