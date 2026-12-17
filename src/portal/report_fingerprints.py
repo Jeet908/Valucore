@@ -103,9 +103,15 @@ def record_report_files(db: Session, job_id: str, result: Mapping, *, commit: bo
         for key, file_path in (result.get("_private_files") or {}).items():
             if key not in FILE_KINDS or not file_path or not Path(file_path).is_file():
                 continue
-            stored += _record(db, sha256=sha256_of_file(Path(file_path)), file_kind=key, job_id=job_id,
+            try:
+                digest = sha256_of_file(Path(file_path))
+            except OSError:
+                # One unreadable file only skips itself; the others are still recorded.
+                logger.warning("Could not read %s to fingerprint it for job %s", key, job_id, exc_info=True)
+                continue
+            stored += _record(db, sha256=digest, file_kind=key, job_id=job_id,
                               certificate_id=certificate_id, company_name=company_name, checks_passed=checks_passed)
-    except (SQLAlchemyError, OSError):
+    except SQLAlchemyError:
         logger.exception("Could not record report fingerprints for job %s", job_id)
         if commit:
             db.rollback()

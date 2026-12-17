@@ -12,6 +12,8 @@ PRODUCTION_ENV_NAMES = frozenset({"production", "prod"})
 # Env vars that free/managed hosts set automatically. Any of them means we are
 # deployed, so production safeguards switch on even if APP_ENV was forgotten.
 PLATFORM_MARKERS = ("RAILWAY_ENVIRONMENT", "RENDER", "KOYEB_APP_NAME", "FLY_APP_NAME", "SPACE_ID")
+# Platforms whose router appends the visitor's address as the last X-Forwarded-For hop.
+APPENDING_ROUTER_MARKERS = ("RENDER", "RAILWAY_ENVIRONMENT", "KOYEB_APP_NAME", "SPACE_ID")
 
 
 class MissingSecretError(RuntimeError):
@@ -46,7 +48,10 @@ def client_ip(headers, fallback: str) -> str:
         cf_ip = (headers.get("cf-connecting-ip") or "").strip()
         if cf_ip:
             return cf_ip
-    if not on_managed_platform():
+    if os.environ.get("FLY_APP_NAME", "").strip():
+        # Fly's last hop is its own app address; it names the visitor in Fly-Client-IP.
+        return (headers.get("fly-client-ip") or "").strip() or fallback
+    if not any(os.environ.get(name, "").strip() for name in APPENDING_ROUTER_MARKERS):
         return fallback
     hops = [hop.strip() for hop in (headers.get("x-forwarded-for") or "").split(",") if hop.strip()]
     return hops[-1] if hops else fallback

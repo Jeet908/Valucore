@@ -539,14 +539,15 @@ def execute_erp_sample_demo(
         "_private_files": private_files,
     }
 
-    _fingerprint_pack(job_id, provenance.stage_4_merkle_root_sha256, result["company"]["name"], True, pack)
-
     with database.SessionLocal() as session:
         job_record = session.get(Job, job_id)
         if job_record:
             job_record.status = "succeeded"
             job_record.result_json = json.dumps(result)
             job_record.updated_at = utc_now()
+            # Fingerprints land in the same commit that makes the pack downloadable.
+            _fingerprint_pack(job_id, provenance.stage_4_merkle_root_sha256, result["company"]["name"], True, pack,
+                              session=session)
             session.commit()
 
     emit_job_progress(job_id, "completed", 100, f"{prov_key.capitalize()} Board Pack compilation complete.", round(time.time() - t0, 2), data=result, event_type="completed")

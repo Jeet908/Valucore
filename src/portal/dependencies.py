@@ -43,7 +43,11 @@ def _allow_guest_ip(client_ip: str, limit: int = 5, window_sec: int = 3600) -> b
                 return True
             # A denied attempt is not kept, so the set never grows past the limit
             # (plus requests in flight), however many attempts a visitor makes.
-            r.zrem(rkey, member)
+            # Redis has already decided: a failed cleanup must not turn this into an allow.
+            try:
+                r.zrem(rkey, member)
+            except Exception:
+                logger.warning("Could not drop a denied rate-limit entry.", exc_info=True)
             return False
         except Exception:
             logger.warning("Redis rate limiter unavailable; using in-process limiter.", exc_info=True)

@@ -413,3 +413,56 @@ def test_erp_sample_result_has_no_invented_figures():
     source = Path(__file__).resolve().parents[1].joinpath("src/workers/erp_sync_tasks.py").read_text(encoding="utf-8")
     for invented in ("74.2", '"roe": 19.8', "2460, 2040", "1850.0", "1620.0"):
         assert invented not in source
+
+
+def test_one_unreadable_file_does_not_stop_the_others(tmp_path, monkeypatch):
+    from src.portal import report_fingerprints as rf
+
+    bad = tmp_path / "model.xlsx"
+    bad.write_bytes(b"x")
+    good = tmp_path / "report.pdf"
+    good.write_bytes(uuid.uuid4().bytes * 12)
+    real = rf.sha256_of_file
+
+    def flaky(path):
+        if path.name == "model.xlsx":
+            raise OSError("locked by another process")
+        return real(path)
+
+    monkeypatch.setattr(rf, "sha256_of_file", flaky)
+    with database.SessionLocal() as db:
+        stored = rf.record_report_files(db, str(uuid.uuid4()),
+                                        _result(files={"xlsx_model": str(bad), "pdf_tearsheet": str(good)}))
+    assert stored == 1
+
+
+def test_a_failed_cleanup_keeps_the_denial(monkeypatch):
+    from src.portal import dependencies
+
+    class FullRedis:
+        def pipeline(self):
+            class Pipe:
+                def zremrangebyscore(self, *a): pass
+                def zadd(self, *a): pass
+                def zcard(self, *a): pass
+                def expire(self, *a): pass
+                def execute(self): return [None, None, 99, None]
+            return Pipe()
+
+        def zrem(self, *a):
+            raise ConnectionError("redis went away")
+
+    monkeypatch.setattr(dependencies, "_get_redis_rate_limiter", lambda: FullRedis())
+    assert dependencies._allow_guest_ip("verify:203.0.113.50", limit=3, window_sec=600) is False
+
+
+def test_fly_uses_its_client_header_not_the_last_hop(monkeypatch):
+    from src.runtime_config import PLATFORM_MARKERS, client_ip
+
+    monkeypatch.delenv("TRUST_CLOUDFLARE", raising=False)
+    for name in PLATFORM_MARKERS:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("FLY_APP_NAME", "valucore")
+    headers = {"x-forwarded-for": "198.51.100.7, 172.16.0.2", "fly-client-ip": "198.51.100.7"}
+    assert client_ip(headers, "peer") == "198.51.100.7"
+    assert client_ip({"x-forwarded-for": "1.1.1.1, 172.16.0.2"}, "peer") == "peer"
