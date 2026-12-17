@@ -40,7 +40,12 @@ function addMenu() {
     };
     setOpen(false);
 
-    toggle.addEventListener("click", () => setOpen(!nav.classList.contains("is-open")));
+    toggle.addEventListener("click", () => {
+        const opening = !nav.classList.contains("is-open");
+        setOpen(opening);
+        // The toggle sits after the links in the DOM, so send focus into the menu.
+        if (opening) nav.querySelector("a")?.focus();
+    });
     nav.addEventListener("click", (event) => {
         if (event.target.closest("a")) setOpen(false);
     });
@@ -86,11 +91,11 @@ function followResult() {
     }).observe(answer, { childList: true, characterData: true, subtree: true });
 
     if (!("IntersectionObserver" in window)) return;
-    // Show it only while the form is on screen and the real answer is not.
-    const inView = new Map([[form, false], [panel, false]]);
+    // Show it only while the form is on screen and the answer figure is not.
+    const inView = new Map([[form, false], [answer, false]]);
     const observer = new IntersectionObserver((entries) => {
         entries.forEach((entry) => inView.set(entry.target, entry.isIntersecting));
-        follower.classList.toggle("is-shown", inView.get(form) && !inView.get(panel));
+        follower.classList.toggle("is-shown", inView.get(form) && !inView.get(answer));
     });
     inView.forEach((_, el) => observer.observe(el));
 }
