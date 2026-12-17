@@ -12,11 +12,11 @@
     <link rel="stylesheet" href="/static/landing.css?v=7">
     <link rel="stylesheet" href="/static/buttons.css?v=1">
     <link rel="stylesheet" href="/static/doodles.css?v=4">
-    <link rel="stylesheet" href="/static/certificate.css?v=1">
+    <link rel="stylesheet" href="/static/certificate.css?v=2">
     <script src="/static/doodles.js?v=2" defer></script>
     <link rel="stylesheet" href="/static/site-chrome.css?v=1">
     <script type="module" src="/static/site-chrome.js?v=1"></script>
-    <script type="module" src="/static/verify.js?v=1"></script>
+    <script type="module" src="/static/verify.js?v=2"></script>
 </head>
 <body class="page">
     <header class="topbar">
@@ -49,7 +49,7 @@
                 <span class="drop-title">Drop the report here, or choose a file</span>
                 <span class="drop-hint">PDF, Word, Excel, PowerPoint or the .zip pack</span>
             </label>
-            <p class="verify-or">or enter the audit certificate ID from the report’s annexure</p>
+            <p class="verify-or">or enter the audit certificate ID from the report’s annexure, to confirm the certificate exists</p>
             <div class="verify-id">
                 <label class="visually-hidden" for="verify-id">Audit certificate ID</label>
                 <input id="verify-id" class="mono" inputmode="text" autocomplete="off" spellcheck="false" maxlength="64" placeholder="64 characters, 0–9 and a–f">
@@ -64,7 +64,7 @@
                 <figcaption id="result-title"></figcaption>
                 <p id="result-sub" class="result-sub"></p>
                 <dl id="result-rows"></dl>
-                <p class="result-note">This confirms what went into the model and that the file is unchanged. It does not certify the conclusion of value, which is the valuer’s own.</p>
+                <p class="result-note" id="result-note"></p>
             </figure>
         </section>
     </main>

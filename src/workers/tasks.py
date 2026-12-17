@@ -412,7 +412,7 @@ def live_scrape_task(
             "status": "success",
             "merkle_root_sha256": provenance.stage_4_merkle_root_sha256,
             "audit_annexure": {
-                "data_tier": company.get("data_tier", ""),
+                "source_label": "Listed-company filings" + (f" ({company['data_tier']})" if company.get("data_tier") else ""),
                 "source_sha256": provenance.stage_1_raw_input_sha256,
                 "formula_scan_clean": (pipeline.get("engine_b_pack") or {}).get("formula_scan_clean"),
                 "max_discrepancy": max_disc,
@@ -471,8 +471,8 @@ def live_scrape_task(
             "_s3_keys": s3_keys,
             "_private_files": private_files,
         }
-        _update_job_status(job_id, status="succeeded", result=result)
         _fingerprint_report_files(job_id, result)
+        _update_job_status(job_id, status="succeeded", result=result)
         emit_job_progress(job_id, "completed", 100, "Valuation pipeline complete.", round(time.time() - t0, 2), data=result, event_type="completed")
         return result
     except Exception as exc:
@@ -949,6 +949,7 @@ def generate_pack_task(
             "audit_annexure": {
                 "source_file": original_input_name,
                 "source_sha256": provenance.stage_1_raw_input_sha256,
+                "source_hash_unavailable": bool((pack.get("metadata") or {}).get("source_hash_unavailable")),
                 "formula_scan_clean": pack.get("formula_scan_clean"),
                 "max_discrepancy": max_disc,
             },
@@ -976,8 +977,8 @@ def generate_pack_task(
             "_s3_keys": s3_keys,
             "_private_files": private_files,
         }
-        _update_job_status(job_id, status="succeeded", result=result)
         _fingerprint_report_files(job_id, result)
+        _update_job_status(job_id, status="succeeded", result=result)
         emit_job_progress(job_id, "completed", 100, "Valuation pipeline complete.", round(time.time() - t0, 2), data=result, event_type="completed")
         return result
     except Exception as exc:

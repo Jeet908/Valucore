@@ -55,6 +55,30 @@ def _task_decorator(*task_args, **task_kwargs):
 PLACEHOLDER_EMAIL_DOMAIN = "@enterprise.internal"
 
 
+def _fingerprint_pack(job_id: str, certificate_id: str, company_name: str, checks_passed: bool,
+                      pack: Dict[str, Any]) -> None:
+    """Record the Board Pack files so a delivered copy can be verified. Never fails the sync."""
+    from src.portal.report_fingerprints import record_report_files
+
+    files = {
+        "xlsx_model": pack.get("xlsx_path"),
+        "pdf_tearsheet": pack.get("pdf_path"),
+        "pptx_pitchbook": pack.get("pptx_path"),
+        "zip_pack": pack.get("zip_path"),
+    }
+    result = {
+        "merkle_root_sha256": certificate_id,
+        "company": {"name": company_name},
+        "accounting_audit": {"is_valid": checks_passed},
+        "_private_files": files,
+    }
+    try:
+        with database.SessionLocal() as db:
+            record_report_files(db, job_id, result)
+    except Exception as exc:
+        logger.warning("Could not fingerprint Board Pack files for job %s: %s", job_id, exc)
+
+
 def board_pack_recipient(session, tenant_id: str) -> Optional[str]:
     """The email that may receive a tenant's Board Pack, or None if nobody qualifies.
 
@@ -203,6 +227,9 @@ def execute_erp_connection_sync(
         # 8. Compile Board Pack Deliverables
         meta["job_id"] = job_id
         meta["merkle_root_sha256"] = provenance.stage_4_merkle_root_sha256
+        meta["source_label"] = f"{prov_key.capitalize()} ERP trial balance"
+        meta["source_sha256"] = provenance.stage_1_raw_input_sha256
+        meta["max_discrepancy"] = max_disc
 
         compiler = ExecutivePackCompiler()
         pack = compiler.compile_pack(
@@ -242,6 +269,8 @@ def execute_erp_connection_sync(
                         download_links[key] = str(p_obj)
                 else:
                     download_links[key] = str(p_obj)
+
+        _fingerprint_pack(job_id, provenance.stage_4_merkle_root_sha256, conn.org_name, inv_passed, pack)
 
         # 9. Update ERP connection timestamp & Job record
         conn.last_synced_at = utc_now()
@@ -407,6 +436,9 @@ def execute_erp_sample_demo(
     clean_name = f"{prov_key.capitalize()}_Board_Pack"
     meta["job_id"] = job_id
     meta["merkle_root_sha256"] = provenance.stage_4_merkle_root_sha256
+    meta["source_label"] = f"{prov_key.capitalize()} ERP trial balance (sample data)"
+    meta["source_sha256"] = provenance.stage_1_raw_input_sha256
+    meta["max_discrepancy"] = max_disc
 
     compiler = ExecutivePackCompiler()
     pack = compiler.compile_pack(
@@ -535,6 +567,8 @@ def execute_erp_sample_demo(
         "_s3_keys": s3_keys,
         "_private_files": private_files,
     }
+
+    _fingerprint_pack(job_id, provenance.stage_4_merkle_root_sha256, result["company"]["name"], True, pack)
 
     with database.SessionLocal() as session:
         job_record = session.get(Job, job_id)

@@ -29,10 +29,11 @@ def _pass_fail(passed: bool | None) -> str:
 
 
 def _source_line(meta: Mapping[str, Any]) -> str:
+    """Say what was hashed, as the producer stated it. Never guess the kind of source."""
     if meta.get("source_file"):
         return f"Uploaded file: {meta['source_file']}"
-    tier = str(meta.get("data_tier") or "").strip()
-    return f"Listed-company filings ({tier})" if tier else "Listed-company filings"
+    label = str(meta.get("source_label") or "").strip()
+    return label or "Not recorded"
 
 
 def annexure_rows(meta: Mapping[str, Any], issued_on: str) -> list[tuple[str, str]] | None:
@@ -49,7 +50,9 @@ def annexure_rows(meta: Mapping[str, Any], issued_on: str) -> list[tuple[str, st
         ("Issued on", issued_on),
         ("Source", _source_line(meta)),
     ]
-    if len(source_hash) == 64:
+    if meta.get("source_hash_unavailable"):
+        rows.append(("Source fingerprint (SHA-256)", "Not available: the source could not be re-read"))
+    elif len(source_hash) == 64:
         rows.append(("Source fingerprint (SHA-256)", source_hash))
     largest = "" if max_disc is None else f" (largest difference {float(max_disc):.2f})"
     rows += [

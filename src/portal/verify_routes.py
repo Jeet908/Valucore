@@ -5,6 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+import os
+
 from src.runtime_config import client_ip
 
 from .dependencies import _allow_guest_ip
@@ -21,10 +23,24 @@ class VerifyRequest(BaseModel):
     sha256: str = Field(min_length=64, max_length=64)
 
 
+def _visitor(request: Request) -> str:
+    """An address the client cannot choose, for the lookup budget.
+
+    Behind Cloudflare the shared helper trusts CF-Connecting-IP. Otherwise the last
+    X-Forwarded-For entry is the one our own proxy appended; earlier entries are
+    whatever the client sent, so they are never used here.
+    """
+    peer = request.client.host if request.client else "unknown"
+    if os.environ.get("TRUST_CLOUDFLARE", "").strip() == "1":
+        return client_ip(request.headers, peer)
+    hops = [h.strip() for h in (request.headers.get("x-forwarded-for") or "").split(",") if h.strip()]
+    return hops[-1] if hops else peer
+
+
 @router.post("/report")
 def verify_report(payload: VerifyRequest, request: Request, db: Session = Depends(get_db)) -> dict:
     """Match a file's SHA-256 (worked out in the browser) or an audit certificate ID."""
-    visitor = client_ip(request.headers, request.client.host if request.client else "unknown")
+    visitor = _visitor(request)
     if not _allow_guest_ip(f"verify:{visitor}", limit=LOOKUPS_PER_WINDOW, window_sec=WINDOW_SECONDS):
         raise HTTPException(status_code=429, detail="Too many checks. Try again in a few minutes.")
     value = payload.sha256.strip().lower()

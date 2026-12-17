@@ -3,7 +3,18 @@
 
 const MAX_FILE_BYTES = 200 * 1024 * 1024;
 const SHA256 = /^[0-9a-f]{64}$/;
-const KINDS_TEXT = { file: "This exact file was issued by ValuCore.", certificate: "This certificate ID was issued by ValuCore." };
+const RESULT_TEXT = {
+    file: { title: "Genuine and unchanged", sub: "This exact file was issued by ValuCore." },
+    certificate: {
+        title: "Certificate recognised",
+        sub: "ValuCore issued a report with this certificate ID. No file was checked: to confirm a copy is unchanged, drop the file itself above.",
+    },
+};
+const NOTE_TEXT = {
+    file: "This confirms what went into the model and that the file is unchanged. It does not certify the conclusion of value, which is the valuer’s own.",
+    certificate: "This confirms the certificate exists, not that any particular copy is unchanged. It does not certify the conclusion of value, which is the valuer’s own.",
+};
+let currentCheck = 0; // only the latest check may change the page
 
 const form = document.getElementById("verify-form");
 const fileInput = document.getElementById("verify-file");
@@ -29,6 +40,7 @@ function showError(message) {
 }
 
 function setBusy(busy) {
+    drop.classList.toggle("is-busy", busy);
     form.setAttribute("aria-busy", String(busy));
     form.querySelectorAll("button, input").forEach((el) => { el.disabled = busy; });
 }
@@ -53,8 +65,11 @@ function render(data, checked, fileName) {
     card.classList.toggle("is-match", Boolean(data.verified));
     card.classList.toggle("is-miss", !data.verified);
     if (data.verified) {
-        document.getElementById("result-title").textContent = "Genuine and unchanged";
-        document.getElementById("result-sub").textContent = KINDS_TEXT[data.match] ?? "";
+        const text = RESULT_TEXT[data.match] ?? RESULT_TEXT.certificate;
+        document.getElementById("result-title").textContent = text.title;
+        document.getElementById("result-sub").textContent = text.sub;
+        document.getElementById("result-note").textContent = NOTE_TEXT[data.match] ?? NOTE_TEXT.certificate;
+        card.classList.toggle("is-certificate", data.match !== "file");
         if (data.company) row(rows, "Company", data.company);
         if (data.file_kind) row(rows, "File", data.file_kind);
         row(rows, "Issued on", formatDate(data.issued_at));
@@ -78,9 +93,7 @@ function render(data, checked, fileName) {
     result.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
-async function check(hash, fileName) {
-    showError("");
-    setBusy(true);
+async function check(hash, fileName, token) {
     try {
         const response = await fetch("/api/v1/verify/report", {
             method: "POST",
@@ -91,22 +104,36 @@ async function check(hash, fileName) {
             const body = await response.json().catch(() => ({}));
             throw new Error(body.detail || "The check could not run. Try again in a minute.");
         }
-        render(await response.json(), hash, fileName);
+        const data = await response.json();
+        if (token === currentCheck) render(data, hash, fileName);
     } catch (problem) {
-        showError(problem.message);
+        if (token === currentCheck) showError(problem.message);
     } finally {
-        setBusy(false);
+        if (token === currentCheck) setBusy(false);
     }
+}
+
+function startCheck() {
+    currentCheck += 1;
+    showError("");
+    setBusy(true);
+    return currentCheck;
 }
 
 async function checkFile(file) {
     if (!file) return;
-    showError("");
+    const token = startCheck();
+    let hash;
     try {
-        await check(await fingerprint(file), file.name);
+        hash = await fingerprint(file);
     } catch (problem) {
-        showError(problem.message);
+        if (token === currentCheck) {
+            showError(problem.message);
+            setBusy(false);
+        }
+        return;
     }
+    if (token === currentCheck) await check(hash, file.name, token);
 }
 
 fileInput.addEventListener("change", () => checkFile(fileInput.files[0]));
@@ -119,7 +146,7 @@ form.addEventListener("submit", (event) => {
         idInput.focus();
         return;
     }
-    check(value, null);
+    check(value, null, startCheck());
 });
 
 ["dragenter", "dragover"].forEach((type) => drop.addEventListener(type, (event) => {
@@ -129,5 +156,6 @@ form.addEventListener("submit", (event) => {
 ["dragleave", "drop"].forEach((type) => drop.addEventListener(type, () => drop.classList.remove("is-over")));
 drop.addEventListener("drop", (event) => {
     event.preventDefault();
+    if (form.getAttribute("aria-busy") === "true") return;
     checkFile(event.dataTransfer?.files?.[0]);
 });

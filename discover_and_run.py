@@ -211,6 +211,7 @@ def run_discovery_pipeline(
         "audit_passed": audit_passed_val,
         "max_discrepancy": max_disc_val,
         "data_tier": company_data.get("data_tier", ""),
+        "source_label": "Listed-company filings" + (f" ({company_data['data_tier']})" if company_data.get("data_tier") else ""),
         "model_archetype": company_data.get("model_archetype", "corporate"),
     }
 

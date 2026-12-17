@@ -134,6 +134,8 @@ def process_file(
         raw_bytes = path.read_bytes()
     except Exception:
         raw_bytes = str(path).encode("utf-8")
+        # The ledger still needs an input, but this digest is of the path, not the file.
+        metadata["source_hash_unavailable"] = True
 
     model_metrics = {
         "revenue": float(getattr(mo, "is_revenue", [0.0])[-1]) if mo and getattr(mo, "is_revenue", None) else 0.0,

@@ -12,7 +12,7 @@ import re
 from collections.abc import Mapping
 from pathlib import Path
 
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from .database import AuditLedgerEntry, Job, ReportFingerprint
@@ -45,18 +45,39 @@ def sha256_of_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _already_recorded(db: Session, sha256: str) -> bool:
+    return db.query(ReportFingerprint.id).filter(ReportFingerprint.sha256 == sha256).first() is not None
+
+
 def _record(db: Session, *, sha256: str, file_kind: str, job_id: str, certificate_id: str,
-            company_name: str, checks_passed: bool) -> None:
-    if db.query(ReportFingerprint.id).filter(ReportFingerprint.sha256 == sha256).first():
-        return
-    db.add(ReportFingerprint(
-        sha256=sha256,
-        file_kind=file_kind,
-        job_id=job_id,
-        certificate_id=certificate_id,
-        company_name=company_name[:255],
-        checks_passed=checks_passed,
-    ))
+            company_name: str, checks_passed: bool) -> bool:
+    """Add one fingerprint in its own savepoint, so a duplicate only skips itself."""
+    if _already_recorded(db, sha256):
+        return False
+    try:
+        with db.begin_nested():
+            db.add(ReportFingerprint(
+                sha256=sha256,
+                file_kind=file_kind,
+                job_id=job_id,
+                certificate_id=certificate_id,
+                company_name=company_name[:255],
+                checks_passed=checks_passed,
+            ))
+    except IntegrityError:
+        # A parallel job recorded the same bytes first; its row stands.
+        return False
+    return True
+
+
+def _commit(db: Session, job_id: str) -> bool:
+    try:
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        logger.exception("Could not store report fingerprints for job %s", job_id)
+        return False
+    return True
 
 
 def record_report_files(db: Session, job_id: str, result: Mapping) -> int:
@@ -70,19 +91,17 @@ def record_report_files(db: Session, job_id: str, result: Mapping) -> int:
     for key, file_path in (result.get("_private_files") or {}).items():
         if key not in FILE_KINDS or not file_path or not Path(file_path).is_file():
             continue
-        _record(db, sha256=sha256_of_file(Path(file_path)), file_kind=key, job_id=job_id,
-                certificate_id=certificate_id, company_name=company_name, checks_passed=checks_passed)
-        stored += 1
-    try:
-        db.commit()
-    except IntegrityError:
-        # The same bytes were recorded by a parallel request; the existing row stands.
-        db.rollback()
-    return stored
+        stored += _record(db, sha256=sha256_of_file(Path(file_path)), file_kind=key, job_id=job_id,
+                          certificate_id=certificate_id, company_name=company_name, checks_passed=checks_passed)
+    return stored if _commit(db, job_id) else 0
 
 
 def record_report_bytes(db: Session, job_id: str, result: Mapping, file_kind: str, content: bytes) -> None:
-    """Fingerprint a report built on request, such as the Word report."""
+    """Fingerprint a report built on request, such as the Word report.
+
+    Never raises: the download is still served if the fingerprint cannot be stored.
+    That copy then verifies by certificate ID only, which the failure log records.
+    """
     certificate_id = str(result.get("merkle_root_sha256") or "")
     if not is_sha256(certificate_id):
         return
@@ -90,10 +109,7 @@ def record_report_bytes(db: Session, job_id: str, result: Mapping, file_kind: st
             certificate_id=certificate_id,
             company_name=str((result.get("company") or {}).get("name") or ""),
             checks_passed=bool((result.get("accounting_audit") or {}).get("is_valid")))
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
+    _commit(db, job_id)
 
 
 def _public_view(*, match: str, certificate_id: str, company_name: str, checks_passed: bool,
@@ -128,18 +144,27 @@ def look_up(db: Session, sha256: str) -> dict:
         return _public_view(match="file", certificate_id=row.certificate_id, company_name=row.company_name,
                             checks_passed=row.checks_passed, issued_at=row.created_at, file_kind=row.file_kind)
 
-    row = db.query(ReportFingerprint).filter(ReportFingerprint.certificate_id == sha256).first()
-    if row is not None:
-        return _public_view(match="certificate", certificate_id=row.certificate_id, company_name=row.company_name,
-                            checks_passed=row.checks_passed, issued_at=row.created_at)
+    # The same inputs give the same certificate ID, so one ID can belong to several reports.
+    # Name the company only when every report with this ID agrees on it.
+    rows = db.query(ReportFingerprint).filter(ReportFingerprint.certificate_id == sha256).all()
+    if rows:
+        companies = {r.company_name for r in rows}
+        first = min(rows, key=lambda r: r.created_at)
+        return _public_view(match="certificate", certificate_id=first.certificate_id,
+                            company_name=first.company_name if len(companies) == 1 else "",
+                            checks_passed=all(r.checks_passed for r in rows), issued_at=first.created_at)
 
-    entry = db.query(AuditLedgerEntry).filter(AuditLedgerEntry.merkle_root_sha256 == sha256).first()
-    if entry is not None:
+    entries = (db.query(AuditLedgerEntry).filter(AuditLedgerEntry.merkle_root_sha256 == sha256)
+               .order_by(AuditLedgerEntry.created_at).all())
+    if entries:
         import json
 
-        manifest = json.loads(entry.lineage_manifest_json or "{}")
-        status = manifest.get("invariant_status") or {}
-        return _public_view(match="certificate", certificate_id=entry.merkle_root_sha256,
-                            company_name=_company_for_job(db, entry.job_id),
-                            checks_passed=bool(status.get("all_passed")), issued_at=entry.created_at)
+        def passed(entry: AuditLedgerEntry) -> bool:
+            manifest = json.loads(entry.lineage_manifest_json or "{}")
+            return bool((manifest.get("invariant_status") or {}).get("all_passed"))
+
+        companies = {_company_for_job(db, e.job_id) for e in entries}
+        return _public_view(match="certificate", certificate_id=entries[0].merkle_root_sha256,
+                            company_name=companies.pop() if len(companies) == 1 else "",
+                            checks_passed=all(passed(e) for e in entries), issued_at=entries[0].created_at)
     return {"verified": False}

@@ -164,3 +164,69 @@ def test_unknown_and_malformed_fingerprints(client):
     assert client.post("/api/v1/verify/report", json={"sha256": "0" * 64}).json() == {"verified": False}
     assert client.post("/api/v1/verify/report", json={"sha256": "z" * 64}).status_code == 400
     assert client.post("/api/v1/verify/report", json={"sha256": "abc"}).status_code == 422
+
+
+def test_unknown_source_is_never_called_filings():
+    rows = dict(annexure_rows({"name": "X", "merkle_root_sha256": CERT}, "1 January 2027"))
+    assert rows["Source"] == "Not recorded"
+    rows = dict(annexure_rows({"name": "X", "merkle_root_sha256": CERT,
+                               "source_label": "Tally ERP trial balance"}, "1 January 2027"))
+    assert rows["Source"] == "Tally ERP trial balance"
+
+
+def test_unreadable_source_is_not_given_a_fingerprint():
+    rows = dict(annexure_rows({"name": "X", "merkle_root_sha256": CERT, "source_file": "tb.xlsx",
+                               "source_sha256": "cd" * 32, "source_hash_unavailable": True}, "1 January 2027"))
+    assert rows["Source fingerprint (SHA-256)"].startswith("Not available")
+
+
+def test_a_duplicate_file_only_skips_itself(tmp_path, monkeypatch):
+    shared = tmp_path / "shared.xlsx"
+    shared.write_bytes(uuid.uuid4().bytes * 10)
+    own = tmp_path / "own.pdf"
+    own.write_bytes(uuid.uuid4().bytes * 10)
+    with database.SessionLocal() as db:
+        record_report_files(db, str(uuid.uuid4()), _result(files={"xlsx_model": str(shared)}))
+    with database.SessionLocal() as db:
+        # The race: a parallel job stored the shared file after this job's existence check.
+        from src.portal import report_fingerprints as rf
+        monkeypatch.setattr(rf, "_already_recorded", lambda *_: False)
+        stored = rf.record_report_files(db, str(uuid.uuid4()),
+                                        _result(files={"xlsx_model": str(shared), "pdf_tearsheet": str(own)}))
+    assert stored == 1
+    with database.SessionLocal() as db:
+        assert db.query(ReportFingerprint).filter_by(sha256=hashlib.sha256(own.read_bytes()).hexdigest()).count() == 1
+
+
+def test_a_failed_fingerprint_write_does_not_raise(monkeypatch):
+    from sqlalchemy.exc import OperationalError
+
+    with database.SessionLocal() as db:
+        monkeypatch.setattr(db, "commit", lambda: (_ for _ in ()).throw(OperationalError("x", {}, Exception("locked"))))
+        record_report_bytes(db, str(uuid.uuid4()), _result(), "docx_report", uuid.uuid4().bytes)
+
+
+def test_a_shared_certificate_id_names_no_company(client, tmp_path):
+    cert = hashlib.sha256(uuid.uuid4().bytes).hexdigest()
+    with database.SessionLocal() as db:
+        for name in ("Alpha Ltd", "Beta Ltd"):
+            record_report_bytes(db, str(uuid.uuid4()), {**_result(name), "merkle_root_sha256": cert},
+                                "docx_report", uuid.uuid4().bytes)
+    body = client.post("/api/v1/verify/report", json={"sha256": cert}).json()
+    assert body["verified"] is True and body["match"] == "certificate" and body["company"] is None
+
+
+def test_lookup_budget_ignores_client_chosen_forwarded_addresses(monkeypatch):
+    from starlette.requests import Request
+
+    from src.portal.verify_routes import _visitor
+
+    monkeypatch.delenv("TRUST_CLOUDFLARE", raising=False)
+
+    def request(xff):
+        headers = [(b"x-forwarded-for", xff.encode())] if xff else []
+        return Request({"type": "http", "headers": headers, "client": ("10.0.0.9", 1)})
+
+    assert _visitor(request("1.1.1.1, 203.0.113.7")) == "203.0.113.7"
+    assert _visitor(request("9.9.9.9, 203.0.113.7")) == "203.0.113.7"
+    assert _visitor(request("")) == "10.0.0.9"
