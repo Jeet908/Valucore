@@ -67,7 +67,7 @@
 .certificate-card.is-miss .result-stamp, .certificate-card.is-miss .result-note { display: none; }
 .certificate-card.is-match figcaption { color: var(--vermilion-deep); }
 .certificate-card.is-certificate .result-stamp { display: none; }
-.drop.is-busy { pointer-events: none; opacity: 0.6; }
+.drop.is-busy { opacity: 0.6; }
 @keyframes cert-in { from { opacity: 0; transform: translateY(18px) rotate(1.5deg); } }
 @keyframes stamp-down { 0% { opacity: 0; transform: scale(1.6) rotate(-30deg); } 70% { opacity: 1; transform: scale(0.94) rotate(-8deg); } 100% { transform: rotate(-10deg); } }
 .certificate-card.is-shown { animation: cert-in 480ms var(--ease) both; }

@@ -80,19 +80,31 @@ def _commit(db: Session, job_id: str) -> bool:
     return True
 
 
-def record_report_files(db: Session, job_id: str, result: Mapping) -> int:
-    """Fingerprint every client-facing file of a finished job. Returns how many were stored."""
+def record_report_files(db: Session, job_id: str, result: Mapping, *, commit: bool = True) -> int:
+    """Fingerprint every client-facing file of a finished job. Returns how many were stored.
+
+    With commit=False the rows join the caller's transaction and land with its commit,
+    for producers that already hold a write lock (SQLite) and mark the job done in it.
+    """
     certificate_id = str(result.get("merkle_root_sha256") or "")
     if not is_sha256(certificate_id):
         return 0
     company_name = str((result.get("company") or {}).get("name") or "")
     checks_passed = bool((result.get("accounting_audit") or {}).get("is_valid"))
     stored = 0
-    for key, file_path in (result.get("_private_files") or {}).items():
-        if key not in FILE_KINDS or not file_path or not Path(file_path).is_file():
-            continue
-        stored += _record(db, sha256=sha256_of_file(Path(file_path)), file_kind=key, job_id=job_id,
-                          certificate_id=certificate_id, company_name=company_name, checks_passed=checks_passed)
+    try:
+        for key, file_path in (result.get("_private_files") or {}).items():
+            if key not in FILE_KINDS or not file_path or not Path(file_path).is_file():
+                continue
+            stored += _record(db, sha256=sha256_of_file(Path(file_path)), file_kind=key, job_id=job_id,
+                              certificate_id=certificate_id, company_name=company_name, checks_passed=checks_passed)
+    except SQLAlchemyError:
+        logger.exception("Could not record report fingerprints for job %s", job_id)
+        if commit:
+            db.rollback()
+        return 0
+    if not commit:
+        return stored
     return stored if _commit(db, job_id) else 0
 
 
@@ -105,10 +117,15 @@ def record_report_bytes(db: Session, job_id: str, result: Mapping, file_kind: st
     certificate_id = str(result.get("merkle_root_sha256") or "")
     if not is_sha256(certificate_id):
         return
-    _record(db, sha256=hashlib.sha256(content).hexdigest(), file_kind=file_kind, job_id=job_id,
-            certificate_id=certificate_id,
-            company_name=str((result.get("company") or {}).get("name") or ""),
-            checks_passed=bool((result.get("accounting_audit") or {}).get("is_valid")))
+    try:
+        _record(db, sha256=hashlib.sha256(content).hexdigest(), file_kind=file_kind, job_id=job_id,
+                certificate_id=certificate_id,
+                company_name=str((result.get("company") or {}).get("name") or ""),
+                checks_passed=bool((result.get("accounting_audit") or {}).get("is_valid")))
+    except SQLAlchemyError:
+        db.rollback()
+        logger.exception("Could not record the %s fingerprint for job %s", file_kind, job_id)
+        return
     _commit(db, job_id)
 
 

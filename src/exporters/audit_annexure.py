@@ -28,6 +28,15 @@ def _pass_fail(passed: bool | None) -> str:
     return "Passed" if passed else "Failed"
 
 
+def source_label_for(company: Mapping[str, Any]) -> str:
+    """Name a fetched company's source from what the fetcher recorded, never from its type."""
+    source = str(company.get("data_source") or "").strip()
+    tier = str(company.get("data_tier") or "").strip()
+    if not source:
+        return ""
+    return f"{source} ({tier})" if tier else source
+
+
 def _source_line(meta: Mapping[str, Any]) -> str:
     """Say what was hashed, as the producer stated it. Never guess the kind of source."""
     if meta.get("source_file"):

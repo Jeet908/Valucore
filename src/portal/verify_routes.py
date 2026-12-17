@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 import os
 
-from src.runtime_config import client_ip
+from src.runtime_config import client_ip, on_managed_platform
 
 from .dependencies import _allow_guest_ip
 from .database import get_db
@@ -26,13 +26,16 @@ class VerifyRequest(BaseModel):
 def _visitor(request: Request) -> str:
     """An address the client cannot choose, for the lookup budget.
 
-    Behind Cloudflare the shared helper trusts CF-Connecting-IP. Otherwise the last
-    X-Forwarded-For entry is the one our own proxy appended; earlier entries are
-    whatever the client sent, so they are never used here.
+    Behind Cloudflare the shared helper trusts CF-Connecting-IP. Behind a hosting
+    platform's router the last X-Forwarded-For entry is the one that router appended.
+    Anywhere else (a published port, local runs) the header is the caller's own text,
+    so the socket peer is used.
     """
     peer = request.client.host if request.client else "unknown"
     if os.environ.get("TRUST_CLOUDFLARE", "").strip() == "1":
         return client_ip(request.headers, peer)
+    if not on_managed_platform():
+        return peer
     hops = [h.strip() for h in (request.headers.get("x-forwarded-for") or "").split(",") if h.strip()]
     return hops[-1] if hops else peer
 

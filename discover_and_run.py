@@ -23,6 +23,7 @@ from financial_engine.cli import run_pipeline
 from src.cli import process_file
 from src.portal.progress_bus import emit_job_progress
 import time
+from src.exporters.audit_annexure import source_label_for
 
 
 def run_discovery_pipeline(
@@ -211,7 +212,7 @@ def run_discovery_pipeline(
         "audit_passed": audit_passed_val,
         "max_discrepancy": max_disc_val,
         "data_tier": company_data.get("data_tier", ""),
-        "source_label": "Listed-company filings" + (f" ({company_data['data_tier']})" if company_data.get("data_tier") else ""),
+        "source_label": source_label_for(company_data),
         "model_archetype": company_data.get("model_archetype", "corporate"),
     }
 

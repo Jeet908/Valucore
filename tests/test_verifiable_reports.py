@@ -222,6 +222,7 @@ def test_lookup_budget_ignores_client_chosen_forwarded_addresses(monkeypatch):
     from src.portal.verify_routes import _visitor
 
     monkeypatch.delenv("TRUST_CLOUDFLARE", raising=False)
+    monkeypatch.setenv("RENDER", "true")
 
     def request(xff):
         headers = [(b"x-forwarded-for", xff.encode())] if xff else []
@@ -230,3 +231,37 @@ def test_lookup_budget_ignores_client_chosen_forwarded_addresses(monkeypatch):
     assert _visitor(request("1.1.1.1, 203.0.113.7")) == "203.0.113.7"
     assert _visitor(request("9.9.9.9, 203.0.113.7")) == "203.0.113.7"
     assert _visitor(request("")) == "10.0.0.9"
+
+
+def test_without_a_platform_proxy_forwarded_headers_are_ignored(monkeypatch):
+    from starlette.requests import Request
+
+    from src.portal.verify_routes import _visitor
+    from src.runtime_config import PLATFORM_MARKERS
+
+    monkeypatch.delenv("TRUST_CLOUDFLARE", raising=False)
+    for name in PLATFORM_MARKERS:
+        monkeypatch.delenv(name, raising=False)
+    scope = {"type": "http", "headers": [(b"x-forwarded-for", b"1.2.3.4")], "client": ("10.0.0.9", 1)}
+    assert _visitor(Request(scope)) == "10.0.0.9"
+
+
+def test_fetched_sources_are_named_from_the_fetcher():
+    from src.exporters.audit_annexure import source_label_for
+
+    assert source_label_for({"data_source": "Firm disclosures", "data_tier": "Tier 2"}) == "Firm disclosures (Tier 2)"
+    assert source_label_for({"data_tier": "Tier 2"}) == ""
+
+
+def test_a_failed_insert_does_not_raise(monkeypatch):
+    from sqlalchemy.exc import OperationalError
+
+    from src.portal import report_fingerprints as rf
+
+    def locked(*_, **__):
+        raise OperationalError("insert", {}, Exception("database is locked"))
+
+    monkeypatch.setattr(rf, "_already_recorded", locked)
+    with database.SessionLocal() as db:
+        rf.record_report_bytes(db, str(uuid.uuid4()), _result(), "docx_report", uuid.uuid4().bytes)
+        assert rf.record_report_files(db, str(uuid.uuid4()), _result()) == 0

@@ -18,6 +18,7 @@ from src.workers.upload_memo import build_upload_memo
 from src.portal.progress_bus import emit_job_progress
 from src.storage import object_store
 from .celery_app import celery_app
+from src.exporters.audit_annexure import source_label_for
 
 logger = logging.getLogger(__name__)
 
@@ -412,7 +413,7 @@ def live_scrape_task(
             "status": "success",
             "merkle_root_sha256": provenance.stage_4_merkle_root_sha256,
             "audit_annexure": {
-                "source_label": "Listed-company filings" + (f" ({company['data_tier']})" if company.get("data_tier") else ""),
+                "source_label": source_label_for(company),
                 "source_sha256": provenance.stage_1_raw_input_sha256,
                 "formula_scan_clean": (pipeline.get("engine_b_pack") or {}).get("formula_scan_clean"),
                 "max_discrepancy": max_disc,

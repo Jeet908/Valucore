@@ -56,8 +56,12 @@ PLACEHOLDER_EMAIL_DOMAIN = "@enterprise.internal"
 
 
 def _fingerprint_pack(job_id: str, certificate_id: str, company_name: str, checks_passed: bool,
-                      pack: Dict[str, Any]) -> None:
-    """Record the Board Pack files so a delivered copy can be verified. Never fails the sync."""
+                      pack: Dict[str, Any], session=None) -> None:
+    """Record the Board Pack files so a delivered copy can be verified. Never fails the sync.
+
+    Given the caller's session, the rows join its transaction and commit with the job's
+    success, so they never wait on that transaction's own write lock.
+    """
     from src.portal.report_fingerprints import record_report_files
 
     files = {
@@ -73,6 +77,9 @@ def _fingerprint_pack(job_id: str, certificate_id: str, company_name: str, check
         "_private_files": files,
     }
     try:
+        if session is not None:
+            record_report_files(session, job_id, result, commit=False)
+            return
         with database.SessionLocal() as db:
             record_report_files(db, job_id, result)
     except Exception as exc:
@@ -270,7 +277,8 @@ def execute_erp_connection_sync(
                 else:
                     download_links[key] = str(p_obj)
 
-        _fingerprint_pack(job_id, provenance.stage_4_merkle_root_sha256, conn.org_name, inv_passed, pack)
+        _fingerprint_pack(job_id, provenance.stage_4_merkle_root_sha256, conn.org_name, inv_passed, pack,
+                          session=session)
 
         # 9. Update ERP connection timestamp & Job record
         conn.last_synced_at = utc_now()
