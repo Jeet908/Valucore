@@ -167,6 +167,32 @@ if not _static_mounted:
         )
 
 
+ORIGIN_AUTH_HEADER = "x-origin-auth"
+# Render's own health check reaches the app directly, so it never carries the header.
+ORIGIN_LOCK_EXEMPT_PATHS = frozenset({"/api/v1/health"})
+
+
+def origin_lock_allows(path: str, presented: str | None, secret: str) -> bool:
+    """Whether a request may reach the app when the origin lock is on.
+
+    With ORIGIN_AUTH_SECRET set, Cloudflare adds that secret as a request header
+    (a Transform Rule), so only traffic that came through Cloudflare carries it.
+    That is what makes TRUST_CLOUDFLARE safe: a caller who finds the Render address
+    can no longer send a forged CF-Connecting-IP straight to the app.
+    """
+    if not secret or path in ORIGIN_LOCK_EXEMPT_PATHS:
+        return True
+    return hmac.compare_digest((presented or "").encode(), secret.encode())
+
+
+@app.middleware("http")
+async def origin_lock_middleware(request: Request, call_next):
+    secret = os.environ.get("ORIGIN_AUTH_SECRET", "").strip()
+    if not origin_lock_allows(request.url.path, request.headers.get(ORIGIN_AUTH_HEADER), secret):
+        return Response("Not found", status_code=404, media_type="text/plain")
+    return await call_next(request)
+
+
 @app.middleware("http")
 async def public_api_cors_middleware(request: Request, call_next):
     if request.url.path.startswith("/api/v1/public/"):
