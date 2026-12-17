@@ -53,7 +53,8 @@ def _update_job_status(
         job.error_code = error_code
         if result is not None:
             job.result_json = json.dumps(result)
-        if status == "succeeded" and result is not None:
+        # A job its owner deleted never gains new public evidence, even if the task re-runs.
+        if status == "succeeded" and result is not None and job.deleted_at is None:
             # The files become verifiable in the same commit that makes them downloadable:
             # never one without the other. A failed fingerprint only skips that file.
             from src.portal.report_fingerprints import record_report_files

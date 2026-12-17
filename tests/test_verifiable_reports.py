@@ -549,3 +549,28 @@ def test_a_file_that_cannot_be_checked_only_skips_itself(tmp_path, monkeypatch):
         stored = rf.record_report_files(db, str(uuid.uuid4()), _result(
             files={"xlsx_model": str(tmp_path / "hidden.xlsx"), "pdf_tearsheet": str(good)}))
     assert stored == 1
+
+
+def test_a_deleted_job_gains_no_fingerprints_if_it_reruns(tmp_path):
+    from src.portal.database import utc_now
+    from src.workers.tasks import _update_job_status
+
+    report = tmp_path / "late.pdf"
+    report.write_bytes(uuid.uuid4().bytes * 30)
+    with database.SessionLocal() as db:
+        user = User(email=f"gone-{uuid.uuid4().hex[:8]}@example.test")
+        db.add(user)
+        db.flush()
+        job = Job(tenant_id=user.id, user_id=user.id, kind="file_upload", status="running",
+                  input_name="tb.xlsx", workspace_path=str(tmp_path), deleted_at=utc_now())
+        db.add(job)
+        db.commit()
+        job_id = job.id
+    _update_job_status(job_id, status="succeeded", result=_result(files={"pdf_tearsheet": str(report)}))
+    with database.SessionLocal() as db:
+        assert db.query(ReportFingerprint).filter_by(job_id=job_id).count() == 0
+
+
+def test_erp_sample_passes_its_real_verdict():
+    source = Path(__file__).resolve().parents[1].joinpath("src/workers/erp_sync_tasks.py").read_text(encoding="utf-8")
+    assert 'result["company"]["name"], True, pack' not in source
