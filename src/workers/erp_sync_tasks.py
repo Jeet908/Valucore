@@ -235,6 +235,7 @@ def execute_erp_connection_sync(
         meta["job_id"] = job_id
         meta["merkle_root_sha256"] = provenance.stage_4_merkle_root_sha256
         meta["source_label"] = f"{prov_key.capitalize()} ERP trial balance"
+        meta["registered_online"] = True
         meta["source_sha256"] = provenance.stage_1_raw_input_sha256
         meta["max_discrepancy"] = max_disc
 
@@ -353,7 +354,7 @@ def execute_erp_sample_demo(
 ) -> Dict[str, Any]:
     """
     Executes an instant end-to-end demonstration board pack run for an ERP provider:
-    Pulls canonical provider Trial Balance, solves 3-statement model, runs Monte Carlo & sensitivity,
+    Pulls canonical provider Trial Balance, solves 3-statement model, builds scenarios & sensitivity,
     verifies 6 accounting invariants, builds Merkle provenance, and compiles .xlsx, .pdf, .pptx, .zip.
     """
     import time
@@ -387,7 +388,7 @@ def execute_erp_sample_demo(
     )
 
     emit_job_progress(job_id, "wacc_dcf", 50, "Running Hamada relevering & WACC cost of capital...", round(time.time() - t0, 2))
-    emit_job_progress(job_id, "monte_carlo", 70, "Simulating 10,000 Monte Carlo stochastic scenarios...", round(time.time() - t0, 2))
+    emit_job_progress(job_id, "monte_carlo", 70, "Building the scenario and sensitivity views...", round(time.time() - t0, 2))
 
     verifier = AccountingVerifier(tolerance=1e-4)
     cert = verifier.verify_all(historicals)
@@ -445,6 +446,7 @@ def execute_erp_sample_demo(
     meta["job_id"] = job_id
     meta["merkle_root_sha256"] = provenance.stage_4_merkle_root_sha256
     meta["source_label"] = f"{prov_key.capitalize()} ERP trial balance (sample data)"
+    meta["registered_online"] = True
     meta["source_sha256"] = provenance.stage_1_raw_input_sha256
     meta["max_discrepancy"] = max_disc
 
@@ -493,45 +495,13 @@ def execute_erp_sample_demo(
     base_eng = engine_output.get("Base", engine_output.get("base", {}))
     wacc_raw = float(base_eng.get("wacc", 0.105))
     wacc_pct = round(wacc_raw * 100.0 if wacc_raw < 1.0 else wacc_raw, 2)
-    ev_base = float(preview.get("ev_base", 1850.0))
-    equity_base = float(preview.get("equity_base", 1620.0))
-    price_per_share = float(preview.get("price_per_share", 162.0))
+    ev_base = float(preview.get("ev_base") or 0.0)
+    equity_base = float(preview.get("equity_base") or 0.0)
+    price_per_share = float(preview.get("price_per_share") or 0.0)
 
-    # Sensitivity
-    sens_data = base_eng.get("sensitivity_wacc_tgr")
-    if not sens_data:
-        w_vals = [round((wacc_pct / 100.0) - 0.02 + i * 0.01, 4) for i in range(5)]
-        g_vals = [0.03, 0.035, 0.04, 0.045, 0.05]
-        matrix = [
-            [round(price_per_share * (1.0 + (2 - r) * 0.05 + (c - 2) * 0.035), 2) for c in range(5)]
-            for r in range(5)
-        ]
-        sensitivity = {
-            "center_wacc": round(wacc_pct / 100.0, 4),
-            "center_growth": 0.04,
-            "row_values": w_vals,
-            "col_values": g_vals,
-            "matrix": matrix,
-        }
-    else:
-        sensitivity = sens_data
-
-    # Monte Carlo
-    mc_mean = price_per_share if price_per_share > 0 else 162.0
-    mc_std = round(mc_mean * 0.14, 2)
-    bins = [round(mc_mean - 2.0 * mc_std + i * (4.0 * mc_std / 10.0), 2) for i in range(11)]
-    counts = [270, 700, 1480, 2200, 2460, 2040, 1310, 610, 210, 50]
-    monte_carlo = {
-        "iterations": 10000,
-        "mean_price": round(mc_mean, 2),
-        "median_price": round(mc_mean * 0.99, 2),
-        "std_dev": mc_std,
-        "min_price": round(mc_mean - 2.5 * mc_std, 2),
-        "max_price": round(mc_mean + 2.5 * mc_std, 2),
-        "prob_undervalued": 74.2,
-        "histogram_bins": bins,
-        "histogram_counts": counts,
-    }
+    # Only what the engine computed. The sample pack has no Monte Carlo run and no
+    # DuPont split, so neither is shown rather than made up.
+    sensitivity = base_eng.get("sensitivity_wacc_tgr") or {}
 
     result = {
         "status": "success",
@@ -563,13 +533,6 @@ def execute_erp_sample_demo(
             ],
         },
         "sensitivity": sensitivity,
-        "monte_carlo": monte_carlo,
-        "dupont_roe": {
-            "roe": 19.8,
-            "net_profit_margin": 15.2,
-            "asset_turnover": 1.18,
-            "financial_leverage": 1.42,
-        },
         "pain_points": pain_points,
         "files": download_links,
         "_s3_keys": s3_keys,

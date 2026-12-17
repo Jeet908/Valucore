@@ -35,20 +35,6 @@ CONTENT_TYPES = {
 }
 
 
-def _fingerprint_report_files(job_id: str, result: dict[str, Any]) -> None:
-    """Record the SHA-256 of each client-facing file so a copy can be verified later.
-
-    Never fails the job: a valuation that succeeded stays succeeded even if this cannot be written.
-    """
-    from src.portal.report_fingerprints import record_report_files
-
-    try:
-        with database.SessionLocal() as db:
-            record_report_files(db, job_id, result)
-    except Exception as exc:
-        logger.warning("Could not fingerprint report files for job %s: %s", job_id, exc)
-
-
 def _update_job_status(
     job_id: str,
     *,
@@ -67,6 +53,12 @@ def _update_job_status(
         job.error_code = error_code
         if result is not None:
             job.result_json = json.dumps(result)
+        if status == "succeeded" and result is not None:
+            # The files become verifiable in the same commit that makes them downloadable:
+            # never one without the other. A failed fingerprint only skips that file.
+            from src.portal.report_fingerprints import record_report_files
+
+            record_report_files(db, job_id, result, commit=False)
         db.commit()
 
 
@@ -125,6 +117,7 @@ def live_scrape_task(
             job_id=job_id,
             ticker=ticker,
             entity_id=entity_id,
+            registered_online=True,
         )
         model = pipeline["engine_a_model"]
         paths = pipeline["paths"]
@@ -472,7 +465,6 @@ def live_scrape_task(
             "_s3_keys": s3_keys,
             "_private_files": private_files,
         }
-        _fingerprint_report_files(job_id, result)
         _update_job_status(job_id, status="succeeded", result=result)
         emit_job_progress(job_id, "completed", 100, "Valuation pipeline complete.", round(time.time() - t0, 2), data=result, event_type="completed")
         return result
@@ -532,7 +524,8 @@ def generate_pack_task(
         import inspect
         accepted = inspect.signature(process_file).parameters
         optional_kwargs = {
-            "metadata_override": {"name": inferred_name, "job_id": job_id, "source_file": original_input_name},
+            "metadata_override": {"name": inferred_name, "job_id": job_id, "source_file": original_input_name,
+                                  "registered_online": True},
             "assumption_overrides": assumption_overrides,
         }
         pack = process_file(
@@ -978,7 +971,6 @@ def generate_pack_task(
             "_s3_keys": s3_keys,
             "_private_files": private_files,
         }
-        _fingerprint_report_files(job_id, result)
         _update_job_status(job_id, status="succeeded", result=result)
         emit_job_progress(job_id, "completed", 100, "Valuation pipeline complete.", round(time.time() - t0, 2), data=result, event_type="completed")
         return result

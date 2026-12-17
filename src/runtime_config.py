@@ -34,17 +34,22 @@ def public_app_url() -> str:
 
 
 def client_ip(headers, fallback: str) -> str:
-    """Best-effort visitor IP for rate limiting.
+    """Visitor IP for rate limiting, from an address the visitor cannot choose.
 
-    CF-Connecting-IP is trusted only when TRUST_CLOUDFLARE=1 (the app sits behind
-    Cloudflare); otherwise anyone could forge it on a direct request.
+    - CF-Connecting-IP, only when TRUST_CLOUDFLARE=1 (the app sits behind Cloudflare).
+    - Behind a hosting platform's router, the last X-Forwarded-For entry: the one that
+      router appended. Earlier entries are whatever the client sent.
+    - Otherwise the socket peer (`fallback`): with no proxy in front, the header is the
+      caller's own text.
     """
     if os.environ.get("TRUST_CLOUDFLARE", "").strip() == "1":
         cf_ip = (headers.get("cf-connecting-ip") or "").strip()
         if cf_ip:
             return cf_ip
-    forwarded = (headers.get("x-forwarded-for") or "").split(",")[0].strip()
-    return forwarded or fallback
+    if not on_managed_platform():
+        return fallback
+    hops = [hop.strip() for hop in (headers.get("x-forwarded-for") or "").split(",") if hop.strip()]
+    return hops[-1] if hops else fallback
 
 
 def on_managed_platform() -> bool:

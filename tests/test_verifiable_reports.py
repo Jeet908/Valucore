@@ -316,3 +316,100 @@ def test_an_error_during_the_insert_itself_does_not_raise(monkeypatch):
         record_report_bytes(db, str(uuid.uuid4()), _result(), "docx_report", content)
     with database.SessionLocal() as db:
         assert db.query(ReportFingerprint).filter_by(sha256=hashlib.sha256(content).hexdigest()).count() == 0
+
+
+def test_offline_reports_do_not_promise_an_online_check():
+    rows = dict(annexure_rows({"name": "X", "merkle_root_sha256": CERT}, "1 January 2027"))
+    assert "not registered for online checks" in rows["How to check a copy"]
+    rows = dict(annexure_rows({"name": "X", "merkle_root_sha256": CERT, "registered_online": True}, "1 January 2027"))
+    assert "/verify" in rows["How to check a copy"] and "unchanged" in rows["How to check a copy"]
+
+
+def test_fingerprints_commit_with_the_job_success(tmp_path):
+    from src.workers.tasks import _update_job_status
+
+    report = tmp_path / "pack.pdf"
+    report.write_bytes(uuid.uuid4().bytes * 30)
+    with database.SessionLocal() as db:
+        user = User(email=f"done-{uuid.uuid4().hex[:8]}@example.test")
+        db.add(user)
+        db.flush()
+        job = Job(tenant_id=user.id, user_id=user.id, kind="file_upload", status="running",
+                  input_name="tb.xlsx", workspace_path=str(tmp_path))
+        db.add(job)
+        db.commit()
+        job_id = job.id
+    _update_job_status(job_id, status="succeeded", result=_result(files={"pdf_tearsheet": str(report)}))
+    with database.SessionLocal() as db:
+        assert db.get(Job, job_id).status == "succeeded"
+        row = db.query(ReportFingerprint).filter_by(sha256=hashlib.sha256(report.read_bytes()).hexdigest()).one()
+        assert row.job_id == job_id
+
+
+def test_a_failed_job_registers_no_files(tmp_path):
+    from src.workers.tasks import _update_job_status
+
+    report = tmp_path / "half.pdf"
+    report.write_bytes(uuid.uuid4().bytes * 30)
+    with database.SessionLocal() as db:
+        user = User(email=f"fail-{uuid.uuid4().hex[:8]}@example.test")
+        db.add(user)
+        db.flush()
+        job = Job(tenant_id=user.id, user_id=user.id, kind="file_upload", status="running",
+                  input_name="tb.xlsx", workspace_path=str(tmp_path))
+        db.add(job)
+        db.commit()
+        job_id = job.id
+    _update_job_status(job_id, status="failed", result=_result(files={"pdf_tearsheet": str(report)}),
+                       error_code="X")
+    with database.SessionLocal() as db:
+        assert db.query(ReportFingerprint).filter_by(job_id=job_id).count() == 0
+
+
+def test_denied_lookups_are_not_stored_in_redis(monkeypatch):
+    from src.portal import dependencies
+
+    class FakeRedis:
+        def __init__(self):
+            self.members = {}
+
+        def pipeline(self):
+            outer = self
+
+            class Pipe:
+                def __init__(self):
+                    self.ops = []
+
+                def zremrangebyscore(self, *a):
+                    self.ops.append(None)
+
+                def zadd(self, key, mapping):
+                    outer.members.update(mapping)
+                    self.ops.append(None)
+
+                def zcard(self, key):
+                    self.ops.append(len(outer.members))
+
+                def expire(self, *a):
+                    self.ops.append(None)
+
+                def execute(self):
+                    return self.ops
+
+            return Pipe()
+
+        def zrem(self, key, member):
+            outer_members = self.members
+            outer_members.pop(member, None)
+
+    fake = FakeRedis()
+    monkeypatch.setattr(dependencies, "_get_redis_rate_limiter", lambda: fake)
+    results = [dependencies._allow_guest_ip("verify:203.0.113.9", limit=3, window_sec=600) for _ in range(20)]
+    assert results.count(True) == 3
+    assert len(fake.members) == 3
+
+
+def test_erp_sample_result_has_no_invented_figures():
+    source = Path(__file__).resolve().parents[1].joinpath("src/workers/erp_sync_tasks.py").read_text(encoding="utf-8")
+    for invented in ("74.2", '"roe": 19.8', "2460, 2040", "1850.0", "1620.0"):
+        assert invented not in source

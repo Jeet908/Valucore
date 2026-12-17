@@ -250,6 +250,8 @@ def _annexure(doc: Document, result: Mapping[str, Any], generated: str) -> None:
         **(result.get("audit_annexure") or {}),
         "name": (result.get("company") or {}).get("name"),
         "merkle_root_sha256": result.get("merkle_root_sha256"),
+        # Word reports are only built by the hosted service, which records them on download.
+        "registered_online": True,
     }
     rows = annexure_rows(meta, generated)
     if rows is None:

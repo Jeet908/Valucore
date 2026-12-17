@@ -140,8 +140,16 @@ def test_public_url_and_cloudflare_client_ip(monkeypatch):
     assert public_app_url() == "https://valucore.dpdns.org"
 
     headers = {"cf-connecting-ip": "1.2.3.4", "x-forwarded-for": "9.9.9.9, 10.0.0.1"}
+    from src.runtime_config import PLATFORM_MARKERS
+
     monkeypatch.delenv("TRUST_CLOUDFLARE", raising=False)
-    assert client_ip(headers, "fallback") == "9.9.9.9"  # forged CF header ignored
+    for name in PLATFORM_MARKERS:
+        monkeypatch.delenv(name, raising=False)
+    # No proxy in front: forwarded headers are the caller's own text, so the peer is used.
+    assert client_ip(headers, "fallback") == "fallback"
+    # Behind a platform router: the hop that router appended, never the client's first entry.
+    monkeypatch.setenv("RENDER", "true")
+    assert client_ip(headers, "fallback") == "10.0.0.1"
     monkeypatch.setenv("TRUST_CLOUDFLARE", "1")
     assert client_ip(headers, "fallback") == "1.2.3.4"
     assert client_ip({}, "fallback") == "fallback"

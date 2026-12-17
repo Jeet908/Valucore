@@ -844,7 +844,6 @@ def verify_audit_ledger_by_job(
     return {
         "verified": is_verified,
         "job_id": entry.job_id,
-        "tenant_id": entry.tenant_id,
         "merkle_root_sha256": entry.merkle_root_sha256,
         "provenance_stages": {
             "stage_1_raw_input_sha256": entry.stage_1_raw_input_sha256,

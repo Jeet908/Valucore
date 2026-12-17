@@ -35,6 +35,7 @@ def run_discovery_pipeline(
     job_id: str | None = None,
     ticker: str | None = None,
     entity_id: str | None = None,
+    registered_online: bool = False,
 ) -> dict:
     """
     Executes the entire end-to-end zero-touch pipeline:
@@ -213,6 +214,8 @@ def run_discovery_pipeline(
         "max_discrepancy": max_disc_val,
         "data_tier": company_data.get("data_tier", ""),
         "source_label": source_label_for(company_data),
+        # Only the hosted worker records the files; a standalone run must not promise an online check.
+        "registered_online": registered_online,
         "model_archetype": company_data.get("model_archetype", "corporate"),
     }
 

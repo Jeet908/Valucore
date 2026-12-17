@@ -51,11 +51,15 @@ def _already_recorded(db: Session, sha256: str) -> bool:
 
 def _record(db: Session, *, sha256: str, file_kind: str, job_id: str, certificate_id: str,
             company_name: str, checks_passed: bool) -> bool:
-    """Add one fingerprint in its own savepoint, so a duplicate only skips itself."""
-    if _already_recorded(db, sha256):
-        return False
+    """Add one fingerprint in its own savepoint, so a duplicate only skips itself.
+
+    The lookup runs inside the savepoint too: on Postgres a failed statement outside one
+    would abort the caller's whole transaction, job status included.
+    """
     try:
         with db.begin_nested():
+            if _already_recorded(db, sha256):
+                return False
             db.add(ReportFingerprint(
                 sha256=sha256,
                 file_kind=file_kind,
@@ -66,6 +70,9 @@ def _record(db: Session, *, sha256: str, file_kind: str, job_id: str, certificat
             ))
     except IntegrityError:
         # A parallel job recorded the same bytes first; its row stands.
+        return False
+    except SQLAlchemyError:
+        logger.exception("Could not record a report fingerprint for job %s", job_id)
         return False
     return True
 
@@ -98,7 +105,7 @@ def record_report_files(db: Session, job_id: str, result: Mapping, *, commit: bo
                 continue
             stored += _record(db, sha256=sha256_of_file(Path(file_path)), file_kind=key, job_id=job_id,
                               certificate_id=certificate_id, company_name=company_name, checks_passed=checks_passed)
-    except SQLAlchemyError:
+    except (SQLAlchemyError, OSError):
         logger.exception("Could not record report fingerprints for job %s", job_id)
         if commit:
             db.rollback()

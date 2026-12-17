@@ -68,7 +68,16 @@ def annexure_rows(meta: Mapping[str, Any], issued_on: str) -> list[tuple[str, st
         ("Balance sheet balances in every year", _pass_fail(balanced) + largest),
         ("Excel formulas scanned for errors", _pass_fail(meta.get("formula_scan_clean"))),
         ("Audit certificate ID (SHA-256)", certificate_id),
-        ("How to check a copy", f"Upload the file, or enter the certificate ID, at {verify_address()}. "
-                               "The file stays on your computer; only its fingerprint is checked."),
+        ("How to check a copy", _how_to_check(meta)),
     ]
     return rows
+
+
+def _how_to_check(meta: Mapping[str, Any]) -> str:
+    """Promise an online check only for reports the hosted service registers."""
+    if not meta.get("registered_online"):
+        return ("This report was produced outside the hosted service, so it is not registered for "
+                "online checks. Compare the certificate ID with the one the issuer holds.")
+    return (f"Upload the file at {verify_address()} to confirm it is unchanged. The file stays on your "
+            "computer; only its fingerprint is checked. Entering the certificate ID confirms the "
+            "certificate exists, not that a copy is unchanged.")

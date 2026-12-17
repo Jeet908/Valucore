@@ -32,13 +32,19 @@ def _allow_guest_ip(client_ip: str, limit: int = 5, window_sec: int = 3600) -> b
     if r is not None:
         try:
             rkey = f"ml:ratelimit:{key}"
+            member = f"{now}:{secrets.token_hex(4)}"
             pipe = r.pipeline()
             pipe.zremrangebyscore(rkey, 0, now - window_sec)
-            pipe.zadd(rkey, {f"{now}:{secrets.token_hex(4)}": now})
+            pipe.zadd(rkey, {member: now})
             pipe.zcard(rkey)
             pipe.expire(rkey, window_sec + 5)
             _, _, count, _ = pipe.execute()
-            return int(count) <= limit
+            if int(count) <= limit:
+                return True
+            # A denied attempt is not kept, so the set never grows past the limit
+            # (plus requests in flight), however many attempts a visitor makes.
+            r.zrem(rkey, member)
+            return False
         except Exception:
             logger.warning("Redis rate limiter unavailable; using in-process limiter.", exc_info=True)
     with _RATE_LIMIT_LOCK:
