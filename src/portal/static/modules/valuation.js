@@ -1408,11 +1408,11 @@ export function initValuation() {
         const mobileBadge = document.getElementById('mobile-dock-ticker-badge');
         if (labelText) {
             liveBtn.textContent = `Run Valuation · ${labelText}`;
-            if (mobileBtn) mobileBtn.textContent = `⚡ Run · ${labelText}`;
+            if (mobileBtn) mobileBtn.textContent = `Run · ${labelText}`;
             if (mobileBadge) mobileBadge.textContent = labelText;
         } else {
             liveBtn.textContent = 'Run Valuation';
-            if (mobileBtn) mobileBtn.textContent = '⚡ Run Valuation';
+            if (mobileBtn) mobileBtn.textContent = 'Run Valuation';
             if (mobileBadge) mobileBadge.textContent = 'BENCHMARK';
         }
     }

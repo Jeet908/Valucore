@@ -377,9 +377,12 @@ _LEGAL_TEMPLATE = """<!DOCTYPE html>
     <title>{title} | ValuCore</title>
     <link rel="icon" href="/favicon.ico">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&family=Caveat:wght@600&display=swap">
-    <link rel="stylesheet" href="/static/landing.css?v=6">
+    <link rel="stylesheet" href="/static/landing.css?v=7">
+    <link rel="stylesheet" href="/static/buttons.css?v=1">
     <link rel="stylesheet" href="/static/doodles.css?v=4">
     <script src="/static/doodles.js?v=2" defer></script>
+    <link rel="stylesheet" href="/static/site-chrome.css?v=1">
+    <script type="module" src="/static/site-chrome.js?v=1"></script>
 </head>
 <body class="page">
     <header class="topbar">
