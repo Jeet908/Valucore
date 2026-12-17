@@ -530,3 +530,22 @@ def test_the_server_does_not_let_a_local_caller_rewrite_its_address():
         server.should_exit = True
         thread.join(timeout=5)
     assert seen == ["127.0.0.1"]
+
+
+def test_a_file_that_cannot_be_checked_only_skips_itself(tmp_path, monkeypatch):
+    from src.portal import report_fingerprints as rf
+
+    good = tmp_path / "report.pdf"
+    good.write_bytes(uuid.uuid4().bytes * 12)
+    real_is_file = Path.is_file
+
+    def is_file(self):
+        if self.name == "hidden.xlsx":
+            raise PermissionError("parent folder not searchable")
+        return real_is_file(self)
+
+    monkeypatch.setattr(Path, "is_file", is_file)
+    with database.SessionLocal() as db:
+        stored = rf.record_report_files(db, str(uuid.uuid4()), _result(
+            files={"xlsx_model": str(tmp_path / "hidden.xlsx"), "pdf_tearsheet": str(good)}))
+    assert stored == 1

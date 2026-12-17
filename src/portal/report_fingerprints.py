@@ -101,9 +101,11 @@ def record_report_files(db: Session, job_id: str, result: Mapping, *, commit: bo
     stored = 0
     try:
         for key, file_path in (result.get("_private_files") or {}).items():
-            if key not in FILE_KINDS or not file_path or not Path(file_path).is_file():
+            if key not in FILE_KINDS or not file_path:
                 continue
             try:
+                if not Path(file_path).is_file():
+                    continue
                 digest = sha256_of_file(Path(file_path))
             except OSError:
                 # One unreadable file only skips itself; the others are still recorded.
