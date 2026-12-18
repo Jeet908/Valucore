@@ -15,6 +15,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Pt, RGBColor
 
 from .report_purposes import GENERAL, ReportPurpose
+from src.exporters.audit_annexure import SCOPE_NOTE as ANNEXURE_SCOPE_NOTE, TITLE as ANNEXURE_TITLE, annexure_rows
 
 BRAND_GREEN = RGBColor(0x05, 0x96, 0x69)
 MUTED = RGBColor(0x46, 0x57, 0x4F)
@@ -238,9 +239,27 @@ def _checks(doc: Document, audit: Mapping[str, Any] | None, merkle_root: str | N
     _table(doc, rows, header=("Check", "Result"))
     if merkle_root:
         doc.add_paragraph(
-            "Every figure in the accompanying Excel model is traced to its source in the audit certificate. "
-            f"Audit certificate fingerprint (SHA-256): {merkle_root}"
+            "Every figure in the accompanying Excel model is traced to its source. "
+            "The audit certificate is attached as the last annexure to this report."
         )
+
+
+def _annexure(doc: Document, result: Mapping[str, Any], generated: str) -> None:
+    """Last page: the audit certificate, built from what the job recorded."""
+    meta = {
+        **(result.get("audit_annexure") or {}),
+        "name": (result.get("company") or {}).get("name"),
+        "merkle_root_sha256": result.get("merkle_root_sha256"),
+        # Word reports are only built by the hosted service, which records them on download.
+        "registered_online": True,
+    }
+    rows = annexure_rows(meta, generated)
+    if rows is None:
+        return
+    doc.add_page_break()
+    doc.add_heading(ANNEXURE_TITLE, level=1)
+    doc.add_paragraph(ANNEXURE_SCOPE_NOTE).runs[0].italic = True
+    _table(doc, rows, header=("Item", "Record"))
 
 
 def _conditions_and_signature(doc: Document) -> None:
@@ -290,6 +309,7 @@ def build_word_report(
     _range(doc, result.get("monte_carlo"), str(company.get("currency") or ""))
     _checks(doc, result.get("accounting_audit"), result.get("merkle_root_sha256"))
     _conditions_and_signature(doc)
+    _annexure(doc, result, generated)
 
     buffer = io.BytesIO()
     doc.save(buffer)

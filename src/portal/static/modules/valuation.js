@@ -606,14 +606,18 @@ export function renderLiveDashboard(data) {
         }
     } else {
         if (valEv) valEv.textContent = `${symbol}${Number(company.enterprise_value || 0).toLocaleString()} ${unit}`;
-        if (valWaccTgr) valWaccTgr.textContent = `WACC: ${Number(company.wacc || 0).toFixed(2)}% · ${monteCarlo.iterations || 0} Monte Carlo iterations`;
+        if (valWaccTgr) valWaccTgr.textContent = `WACC: ${Number(company.wacc || 0).toFixed(2)}%${monteCarlo.iterations ? ` · ${monteCarlo.iterations} Monte Carlo iterations` : ''}`;
         if (valEquity) valEquity.textContent = `${symbol}${Number(company.equity_value || 0).toLocaleString()} ${unit}`;
         if (valNetDebt) valNetDebt.textContent = 'Enterprise-to-equity bridge included';
     }
 
     if (valAuditRes) valAuditRes.textContent = audit.is_valid ? 'PASS' : 'REVIEW';
     if (valAuditStat) valAuditStat.textContent = `Audit max discrepancy: ${Number(audit.max_discrepancy || 0).toExponential(2)}`;
-    if (valMcUnder) valMcUnder.textContent = `Monte Carlo probability undervalued: ${Number(monteCarlo.prob_undervalued || 0).toFixed(1)}%`;
+    if (valMcUnder) {
+        valMcUnder.textContent = monteCarlo.prob_undervalued != null
+            ? `Monte Carlo probability undervalued: ${Number(monteCarlo.prob_undervalued).toFixed(1)}%`
+            : 'Monte Carlo not run for this pack';
+    }
     if (resBadge) {
         const auditStatusText = audit.is_valid ? 'Accounting checks passed' : 'Accounting checks require review';
         resBadge.textContent = isBankFi ? `Excess Return (Residual Income) · ${auditStatusText}` : auditStatusText;

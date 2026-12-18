@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from src.ingestion.live_web_scraper import DOMAIN_CATALOG
-from src.portal import api_keys, auth, billing, datalake_routes, diagnostics_routes, erp_routes, firm, index_routes, jobs, saml_sso
+from src.portal import api_keys, auth, billing, datalake_routes, diagnostics_routes, erp_routes, firm, index_routes, jobs, saml_sso, verify_routes
 from src.portal.database import database_ready, get_storage_backend, init_database, utc_now
 from src.portal.mailer import email_delivery_configured
 from src.runtime_config import (
@@ -108,6 +108,7 @@ app.include_router(firm.router)
 app.include_router(diagnostics_routes.router)
 app.include_router(datalake_routes.router)
 app.include_router(index_routes.router)
+app.include_router(verify_routes.router)
 
 
 @app.exception_handler(Exception)
@@ -233,6 +234,12 @@ async def serve_portal():
     return _read_page("index.html")
 
 
+@app.get("/verify", response_class=HTMLResponse)
+async def serve_verify():
+    """Public page: check a ValuCore report against its fingerprint."""
+    return _read_page("verify.html")
+
+
 @app.get("/pricing", response_class=HTMLResponse)
 async def serve_pricing():
     """Plans and common questions, kept off the home page."""
@@ -269,6 +276,7 @@ SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/tools/rule-11ua-calculator", "monthly", "0.7"),
     ("/tools/dcf-calculator", "monthly", "0.7"),
     ("/pricing", "monthly", "0.8"),
+    ("/verify", "monthly", "0.6"),
     ("/terms", "monthly", "0.3"),
     ("/privacy", "monthly", "0.3"),
 )
@@ -409,7 +417,7 @@ _LEGAL_TEMPLATE = """<!DOCTYPE html>
     <footer class="site-footer">
         <div class="wrap footer-row">
             <p>ValuCore, valuation software for professionals. Not investment advice.</p>
-            <nav aria-label="Footer"><a href="/pricing">Pricing</a><a href="/tools/rule-11ua-calculator">Rule 11UA calculator</a><a href="/tools/dcf-calculator">DCF calculator</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/app">App</a></nav>
+            <nav aria-label="Footer"><a href="/pricing">Pricing</a><a href="/verify">Verify a report</a><a href="/tools/rule-11ua-calculator">Rule 11UA calculator</a><a href="/tools/dcf-calculator">DCF calculator</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/app">App</a></nav>
         </div>
     </footer>
 </body>
@@ -648,6 +656,14 @@ _start_workspace_ttl_purger()
 start_security_watchdog_daemon(interval_seconds=int(os.environ.get("WATCHDOG_INTERVAL_SECONDS", "900")))
 
 
+def server_options() -> dict:
+    """Uvicorn settings. Proxy headers stay off: Uvicorn would otherwise trust a local peer
+    and rewrite request.client from X-Forwarded-For before the app sees it. The app reads
+    forwarded headers itself, only where a trusted proxy set them (see client_ip).
+    """
+    return {"host": "0.0.0.0", "reload": False, "proxy_headers": False}
+
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))
     workers_env = os.environ.get("WEB_CONCURRENCY")
@@ -657,6 +673,6 @@ if __name__ == "__main__":
         workers = 1
     print(f"[*] Starting ValuCore Analytics on 0.0.0.0:{port} (workers={workers})")
     if workers > 1:
-        uvicorn.run("app:app", host="0.0.0.0", port=port, workers=workers, reload=False, proxy_headers=True)
+        uvicorn.run("app:app", port=port, workers=workers, **server_options())
     else:
-        uvicorn.run(app, host="0.0.0.0", port=port, reload=False, proxy_headers=True)
+        uvicorn.run(app, port=port, **server_options())

@@ -187,6 +187,26 @@ class AuditLedgerEntry(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 
+class ReportFingerprint(Base):
+    """SHA-256 of each report file handed to a client, kept after the job's files are purged.
+
+    Deliberately not tied to jobs by a foreign key: deleting or purging a job must not
+    stop someone holding a copy of the report from checking it. Holds no client figures,
+    only what the public verify page shows.
+    """
+
+    __tablename__ = "report_fingerprints"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    sha256: Mapped[str] = mapped_column(String(64), index=True, unique=True)
+    file_kind: Mapped[str] = mapped_column(String(32))
+    job_id: Mapped[str] = mapped_column(String(36), index=True)
+    certificate_id: Mapped[str] = mapped_column(String(64), index=True)
+    company_name: Mapped[str] = mapped_column(String(255))
+    checks_passed: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
 class SectorBenchmark(Base):
     __tablename__ = "sector_benchmarks"
 

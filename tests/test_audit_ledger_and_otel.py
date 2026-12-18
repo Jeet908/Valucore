@@ -240,6 +240,7 @@ def test_public_audit_verification_endpoints():
     data_job = res_job.json()
     assert data_job["verified"] is True
     assert data_job["merkle_root_sha256"] == test_merkle_root
+    assert "tenant_id" not in data_job  # a public link never names the account
     assert data_job["provenance_stages"]["stage_1_raw_input_sha256"] == test_stage_1
 
     # 2. Verify by hash (Merkle root match)

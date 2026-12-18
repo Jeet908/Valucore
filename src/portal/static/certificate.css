@@ -1,0 +1,91 @@
+/* Hallmark · v2.0.0 · extends landing.css (ink & ledger) · the audit certificate as a thing you can hold: home, pricing and the verify page */
+/* Critique: the certificate was a footer link and a JSON file; set as a ruled card with a vermilion stamp it reads as the document a valuer hands to a tax officer. */
+
+.certificate-card {
+    position: relative; margin: 0; padding: clamp(1.4rem, 3vw, 2rem);
+    background: var(--paper); border: 1.5px solid var(--ink); border-radius: var(--radius);
+    box-shadow: 10px 10px 0 var(--paper-deep), 10px 10px 0 1.5px var(--ink);
+    display: grid; gap: 0.9rem; min-width: 0;
+}
+.certificate-card figcaption { font-family: var(--serif); font-size: clamp(1.5rem, 2.6vw, 2rem); line-height: 1.1; padding-right: 5.5rem; }
+.certificate-card dl { margin: 0; display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr); border-top: 1px solid var(--rule); }
+.certificate-card dt, .certificate-card dd { margin: 0; padding: 0.6rem 0; border-bottom: 1px dashed var(--rule); font-size: 0.95rem; }
+.certificate-card dt { color: var(--ink-soft); padding-right: 1rem; }
+.certificate-card dd { color: var(--ink); overflow-wrap: anywhere; min-width: 0; }
+.certificate-card dd.mono { font-size: 0.82rem; }
+.certificate-card .pass { color: var(--vermilion-deep); font-weight: 600; }
+.certificate-card .doodle { position: absolute; }
+.cert-stamp, .result-stamp { width: 96px; top: 1rem; right: 1rem; --tilt: -10deg; }
+.cert-note { position: absolute; left: 1.2rem; bottom: -2.4rem; --tilt: -3deg; }
+
+/* ---------- Home: the certificate travels with the report ---------- */
+.proof { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: clamp(2rem, 5vw, 4.5rem); align-items: center; }
+.proof-copy { display: grid; gap: 1.4rem; align-content: start; }
+.proof-copy .lede { max-width: 34ch; }
+.proof-points { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.9rem; counter-reset: proof; }
+.proof-points li { counter-increment: proof; position: relative; padding-left: 2.2rem; color: var(--ink-soft); max-width: 40ch; }
+.proof-points li::before { content: counter(proof); position: absolute; left: 0; top: -0.1em; font-family: var(--serif); font-size: 1.5rem; line-height: 1; color: var(--vermilion); }
+.proof-points strong { color: var(--ink); font-weight: 600; }
+.proof-actions { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; }
+.js .proof .certificate-card { transform: rotate(-1deg); }
+
+/* ---------- Pricing: the certificate is the Pro headline ---------- */
+.price-col .headline-feature { color: var(--ink); font-weight: 600; }
+.pricing-proof { margin-top: 3.5rem; display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: clamp(2rem, 5vw, 4rem); align-items: center; }
+.pricing-proof .certificate-card { transform: rotate(0.8deg); }
+
+/* ---------- Verify page ---------- */
+.verify { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(2rem, 5vw, 4rem); padding-block: clamp(3rem, 8vh, 5.5rem) clamp(4rem, 10vh, 6rem); align-items: start; }
+.verify-copy { display: grid; gap: 1.4rem; }
+.verify-privacy { color: var(--ink-soft); max-width: 40ch; padding-left: 1rem; border-left: 3px solid var(--vermilion); }
+.verify-box { display: grid; gap: 1rem; min-width: 0; }
+.drop {
+    position: relative; display: grid; justify-items: center; gap: 0.4rem; text-align: center; cursor: pointer;
+    padding: 3rem 1.5rem 2.4rem; background: var(--paper);
+    border: 1.5px dashed var(--ink); border-radius: 14px 4px 12px 5px / 5px 13px 4px 12px;
+    transition: transform 200ms var(--ease), box-shadow 200ms var(--ease), border-color 200ms var(--ease);
+}
+.drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.drop:focus-within { outline: 2px solid var(--focus); outline-offset: 4px; }
+.drop.is-over { border-style: solid; border-color: var(--vermilion); transform: rotate(-0.6deg) scale(1.01); box-shadow: 6px 6px 0 var(--vermilion); }
+@media (hover: hover) { .drop:hover { transform: translate(-2px, -2px); box-shadow: 5px 5px 0 var(--ink); } }
+.drop-mark { position: static; width: 54px; margin-bottom: 0.4rem; }
+.drop-title { font-family: var(--serif); font-size: 1.35rem; }
+.drop-hint { color: var(--ink-faint); font-size: 0.92rem; }
+.verify-or { color: var(--ink-soft); font-size: 0.95rem; text-align: center; }
+.verify-id { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.8rem; }
+.verify-id input { font: inherit; font-family: var(--mono); font-size: 16px; min-height: 48px; padding: 0.5rem 0.7rem; border: 0; border-bottom: 1.5px solid var(--ink-faint); background: var(--paper-deep); color: var(--ink); min-width: 0; }
+.verify-id input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-bottom-color: var(--vermilion); }
+.verify-box[aria-busy="true"] { cursor: progress; }
+.verify-box[aria-busy="true"] .drop { border-style: solid; }
+.verify-error { color: var(--vermilion-deep); border-left: 3px solid var(--vermilion); background: var(--paper-deep); padding: 0.6rem 0.8rem; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.verify-result { grid-column: 1 / -1; }
+.result-sub { color: var(--ink-soft); max-width: 60ch; }
+.result-note { color: var(--ink-faint); font-size: 0.9rem; }
+.certificate-card.is-miss { border-style: dashed; box-shadow: 10px 10px 0 var(--paper-deep), 10px 10px 0 1.5px var(--ink-faint); }
+.certificate-card.is-miss .result-stamp, .certificate-card.is-miss .result-note { display: none; }
+.certificate-card.is-match figcaption { color: var(--vermilion-deep); }
+.certificate-card.is-certificate .result-stamp { display: none; }
+.drop.is-busy { opacity: 0.6; }
+@keyframes cert-in { from { opacity: 0; transform: translateY(18px) rotate(1.5deg); } }
+@keyframes stamp-down { 0% { opacity: 0; transform: scale(1.6) rotate(-30deg); } 70% { opacity: 1; transform: scale(0.94) rotate(-8deg); } 100% { transform: rotate(-10deg); } }
+.certificate-card.is-shown { animation: cert-in 480ms var(--ease) both; }
+.certificate-card.is-match.is-shown .result-stamp { animation: stamp-down 520ms var(--ease) 260ms both; }
+
+@media (max-width: 960px) {
+    .proof, .pricing-proof, .verify { grid-template-columns: minmax(0, 1fr); }
+    .js .proof .certificate-card, .pricing-proof .certificate-card { transform: none; }
+}
+@media (max-width: 560px) {
+    .certificate-card dl { grid-template-columns: minmax(0, 1fr); }
+    .certificate-card dt { padding-bottom: 0; border-bottom: 0; }
+    .certificate-card figcaption { padding-right: 4.5rem; }
+    .cert-stamp, .result-stamp { width: 70px; }
+    .verify-id { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .drop { transition: none; }
+    .drop.is-over, .drop:hover { transform: none; }
+    .certificate-card.is-shown, .certificate-card.is-match.is-shown .result-stamp { animation: none; }
+}

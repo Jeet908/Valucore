@@ -18,6 +18,7 @@ from src.workers.upload_memo import build_upload_memo
 from src.portal.progress_bus import emit_job_progress
 from src.storage import object_store
 from .celery_app import celery_app
+from src.exporters.audit_annexure import source_label_for
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +53,13 @@ def _update_job_status(
         job.error_code = error_code
         if result is not None:
             job.result_json = json.dumps(result)
+        # A job its owner deleted never gains new public evidence, even if the task re-runs.
+        if status == "succeeded" and result is not None and job.deleted_at is None:
+            # The files become verifiable in the same commit that makes them downloadable:
+            # never one without the other. A failed fingerprint only skips that file.
+            from src.portal.report_fingerprints import record_report_files
+
+            record_report_files(db, job_id, result, commit=False)
         db.commit()
 
 
@@ -110,6 +118,7 @@ def live_scrape_task(
             job_id=job_id,
             ticker=ticker,
             entity_id=entity_id,
+            registered_online=True,
         )
         model = pipeline["engine_a_model"]
         paths = pipeline["paths"]
@@ -397,6 +406,12 @@ def live_scrape_task(
         result = {
             "status": "success",
             "merkle_root_sha256": provenance.stage_4_merkle_root_sha256,
+            "audit_annexure": {
+                "source_label": source_label_for(company),
+                "source_sha256": provenance.stage_1_raw_input_sha256,
+                "formula_scan_clean": (pipeline.get("engine_b_pack") or {}).get("formula_scan_clean"),
+                "max_discrepancy": max_disc,
+            },
             "bank_valuation": bank_valuation_summary,
             "market_check": market_check,
             "company": {
@@ -510,7 +525,8 @@ def generate_pack_task(
         import inspect
         accepted = inspect.signature(process_file).parameters
         optional_kwargs = {
-            "metadata_override": {"name": inferred_name},
+            "metadata_override": {"name": inferred_name, "job_id": job_id, "source_file": original_input_name,
+                                  "registered_online": True},
             "assumption_overrides": assumption_overrides,
         }
         pack = process_file(
@@ -925,6 +941,13 @@ def generate_pack_task(
         result = {
             "status": "success",
             "merkle_root_sha256": provenance.stage_4_merkle_root_sha256,
+            "audit_annexure": {
+                "source_file": original_input_name,
+                "source_sha256": provenance.stage_1_raw_input_sha256,
+                "source_hash_unavailable": bool((pack.get("metadata") or {}).get("source_hash_unavailable")),
+                "formula_scan_clean": pack.get("formula_scan_clean"),
+                "max_discrepancy": max_disc,
+            },
             "company": {
                 "name": company_name,
                 "ticker": str(meta.get("ticker", company_name[:4].upper())),
