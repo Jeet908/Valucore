@@ -593,7 +593,7 @@ export function renderLiveDashboard(data) {
         }
         if (valWaccTgr) {
             const pbPart = impliedPb != null ? `Implied P/B: ${Number(impliedPb).toFixed(2)}x` : 'Residual Income';
-            const kePart = kePct != null ? `Ke: ${Number(kePct).toFixed(2)}%` : `Ke: ${Number(company.wacc || 0).toFixed(2)}%`;
+            const kePart = kePct != null ? `Ke: ${Number(kePct).toFixed(2)}%` : (company.wacc != null ? `Ke: ${Number(company.wacc).toFixed(2)}%` : 'Ke: --');
             valWaccTgr.textContent = `Excess Return · ${pbPart} · ${kePart}`;
         }
         if (valEquity) valEquity.textContent = `${symbol}${Number(company.equity_value || 0).toLocaleString()} ${unit}`;
@@ -606,7 +606,7 @@ export function renderLiveDashboard(data) {
         }
     } else {
         if (valEv) valEv.textContent = `${symbol}${Number(company.enterprise_value || 0).toLocaleString()} ${unit}`;
-        if (valWaccTgr) valWaccTgr.textContent = `WACC: ${Number(company.wacc || 0).toFixed(2)}%${monteCarlo.iterations ? ` · ${monteCarlo.iterations} Monte Carlo iterations` : ''}`;
+        if (valWaccTgr) valWaccTgr.textContent = `WACC: ${company.wacc != null ? `${Number(company.wacc).toFixed(2)}%` : '--'}${monteCarlo.iterations ? ` · ${monteCarlo.iterations} Monte Carlo iterations` : ''}`;
         if (valEquity) valEquity.textContent = `${symbol}${Number(company.equity_value || 0).toLocaleString()} ${unit}`;
         if (valNetDebt) valNetDebt.textContent = 'Enterprise-to-equity bridge included';
     }
