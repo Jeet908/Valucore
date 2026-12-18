@@ -24,6 +24,15 @@ def canonical_json_hash(obj: Any) -> str:
     return sha256_bytes(serialized.encode("utf-8"))
 
 
+def certificate_leaves(job_id: str, stage_hashes: Sequence[str], node_hashes: Sequence[str]) -> List[str]:
+    """Leaves of a certificate root: the job, its three stage hashes and its lineage nodes.
+
+    Binding the job and the stages makes each root unique to one run of one dataset, even
+    when two runs share the same (or default) lineage nodes.
+    """
+    return [sha256_bytes(f"job:{job_id}".encode("utf-8")), *stage_hashes, *node_hashes]
+
+
 def compute_merkle_root(leaf_hashes: Sequence[str]) -> str:
     """
     Computes a deterministic binary Merkle root from an arbitrary sequence of leaf hashes.
@@ -145,8 +154,12 @@ class ProvenanceChain:
         nodes_valid = all(node.node_sha256 == node.compute_hash() for node in self.lineage_nodes)
 
         # Verify Merkle root matches computed root from nodes
-        computed_root = compute_merkle_root([node.node_sha256 for node in self.lineage_nodes])
-        merkle_root_valid = (computed_root == self.stage_4_merkle_root_sha256)
+        node_hashes = [node.node_sha256 for node in self.lineage_nodes]
+        stages = (self.stage_1_raw_input_sha256, self.stage_2_coa_mapping_sha256, self.stage_3_model_solve_sha256)
+        computed_root = compute_merkle_root(certificate_leaves(self.job_id, stages, node_hashes))
+        # Certificates issued before the job and stages were bound still verify.
+        legacy_root = compute_merkle_root(node_hashes)
+        merkle_root_valid = self.stage_4_merkle_root_sha256 in (computed_root, legacy_root)
 
         # Verify 6-gate invariant verification status
         invariants_passed = self.invariant_status.get("all_passed", False) or (
@@ -244,7 +257,8 @@ def build_provenance_ledger(
 
     # Stage 4: Merkle Root SHA-256
     node_hashes = [n.node_sha256 for n in nodes]
-    stage_4_root = compute_merkle_root(node_hashes)
+    stage_4_root = compute_merkle_root(
+        certificate_leaves(job_id, (stage_1_hash, stage_2_hash, stage_3_hash), node_hashes))
 
     inv_summary = invariant_status or {
         "all_passed": True,
