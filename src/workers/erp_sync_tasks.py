@@ -55,6 +55,22 @@ def _task_decorator(*task_args, **task_kwargs):
 PLACEHOLDER_EMAIL_DOMAIN = "@enterprise.internal"
 
 
+def _engine_wacc(engine_output: dict) -> float | None:
+    """The Base scenario's WACC as the engine computed it, or None if it computed none."""
+    base = (engine_output or {}).get("Base") or (engine_output or {}).get("base") or {}
+    value = base.get("wacc") if isinstance(base, dict) else None
+    return float(value) if isinstance(value, (int, float)) and value > 0 else None
+
+
+def _diagnose_from_ledger(historicals: dict, engine_output: dict) -> list:
+    """Pain points from the ledger's own figures and the engine's WACC; nothing filled in."""
+    wacc = _engine_wacc(engine_output)
+    data = dict(historicals)
+    if wacc is None:
+        return diagnose_pain_points(data)
+    return diagnose_pain_points(data, wacc=wacc)
+
+
 def _fingerprint_pack(job_id: str, certificate_id: str, company_name: str, checks_passed: bool,
                       pack: Dict[str, Any], session=None) -> None:
     """Record the Board Pack files so a delivered copy can be verified. Never fails the sync.
@@ -171,15 +187,7 @@ def execute_erp_connection_sync(
         max_disc = max((c.max_discrepancy for c in cert.checks), default=0.0)
 
         # 5. C-Suite Pain Points Diagnostic
-        model_adapter = type("ModelAdapter", (), {
-            "config": type("Cfg", (), {"historicals": type("Hist", (), historicals)()})(),
-            "income_statement": type("IS", (), {"ebitda_margin": [0.22, 0.23, 0.25]})(),
-            "working_capital": type("WC", (), {"dso": [45.0, 48.0, 52.0], "dii": [30.0, 32.0, 35.0], "dpo": [40.0, 38.0, 35.0], "ccc": [35.0, 42.0, 52.0]})(),
-            "fixed_assets": type("FA", (), {"closing_net_block": [500.0, 550.0, 600.0]})(),
-            "debt_schedule": type("DS", (), {"closing_debt": historicals.get("debt", [100.0])})(),
-            "dcf_result": type("DCF", (), {"wacc": 0.105, "value_per_share": 150.0})(),
-        })()
-        pain_points = diagnose_pain_points(model_adapter)
+        pain_points = _diagnose_from_ledger(historicals, engine_output)
 
         # 6. Build 4-Stage Merkle Provenance Ledger
         job_id = str(uuid4())
@@ -398,15 +406,7 @@ def execute_erp_sample_demo(
     emit_job_progress(job_id, "invariants", 88, "Verifying 6 structural accounting invariant gates (0.000000e+00 error)...", round(time.time() - t0, 2))
 
     # C-Suite Pain Points
-    model_adapter = type("ModelAdapter", (), {
-        "config": type("Cfg", (), {"historicals": type("Hist", (), historicals)()})(),
-        "income_statement": type("IS", (), {"ebitda_margin": [0.22, 0.23, 0.25]})(),
-        "working_capital": type("WC", (), {"dso": [45.0, 48.0, 52.0], "dii": [30.0, 32.0, 35.0], "dpo": [40.0, 38.0, 35.0], "ccc": [35.0, 42.0, 52.0]})(),
-        "fixed_assets": type("FA", (), {"closing_net_block": [500.0, 550.0, 600.0]})(),
-        "debt_schedule": type("DS", (), {"closing_debt": historicals.get("debt", [100.0])})(),
-        "dcf_result": type("DCF", (), {"wacc": 0.105, "value_per_share": 150.0})(),
-    })()
-    pain_points = diagnose_pain_points(model_adapter)
+    pain_points = _diagnose_from_ledger(historicals, engine_output)
 
     # Cryptographic Provenance Ledger
     provenance = build_provenance_ledger(
@@ -493,8 +493,8 @@ def execute_erp_sample_demo(
 
     preview = pack.get("preview") or {}
     base_eng = engine_output.get("Base", engine_output.get("base", {}))
-    wacc_raw = float(base_eng.get("wacc", 0.105))
-    wacc_pct = round(wacc_raw * 100.0 if wacc_raw < 1.0 else wacc_raw, 2)
+    wacc_raw = _engine_wacc(engine_output)
+    wacc_pct = round(wacc_raw * 100.0 if wacc_raw < 1.0 else wacc_raw, 2) if wacc_raw is not None else None
     ev_base = float(preview.get("ev_base") or 0.0)
     equity_base = float(preview.get("equity_base") or 0.0)
     price_per_share = float(preview.get("price_per_share") or 0.0)
@@ -512,9 +512,10 @@ def execute_erp_sample_demo(
             "exchange": f"{prov_key.capitalize()} Ledger Sync",
             "industry": str(meta.get("display_standard", f"{prov_key.capitalize()} ERP Board Pack")),
             "currency": str(meta.get("currency", "INR")),
-            "current_market_price": round(price_per_share, 2),
+            # A ledger has no market price, so there is no upside to compare against.
+            "current_market_price": None,
             "fair_value_per_share": round(price_per_share, 2),
-            "upside_pct": round(float(preview.get("cagr", 0.09)) * 100.0, 2),
+            "upside_pct": None,
             "wacc": wacc_pct,
             "enterprise_value": round(ev_base, 2),
             "equity_value": round(equity_base, 2),
