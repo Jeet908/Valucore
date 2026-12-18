@@ -30,11 +30,13 @@ export const sensState = {
     centerWacc: 0.112,
     centerGrowth: 0.040,
     stepBps: 50,
-    fcffList: [250.0, 280.0, 310.0, 345.0, 380.0],
-    baseDebt: 240.0,
-    baseCash: 269.5,
-    shares: 50.0,
-    marketPrice: 298.5,
+    // Filled from each result. Nothing here is a sample figure: with no data the
+    // heatmap says it is not available rather than drawing made-up prices.
+    fcffList: [],
+    baseDebt: 0,
+    baseCash: 0,
+    shares: 0,
+    marketPrice: 0,
     currencySymbol: '$',
     currencyUnit: 'B'
 };
@@ -44,7 +46,13 @@ export function initSensitivityHeatmap(data) {
     const sens = (data && data.sensitivity) || {};
     sensState.currencySymbol = getCurrencySymbol(comp.currency);
     sensState.currencyUnit = getCurrencyUnit(comp.currency, comp.unit);
-    sensState.marketPrice = Number(comp.current_market_price || 298.5);
+    // No market price means no upside: the heatmap shows values only.
+    sensState.marketPrice = Number(comp.current_market_price) > 0 ? Number(comp.current_market_price) : 0;
+    // Start from nothing each time, so one company's figures never carry into the next.
+    sensState.fcffList = [];
+    sensState.baseDebt = 0;
+    sensState.baseCash = 0;
+    sensState.shares = 0;
 
     if (sens.center_wacc) {
         sensState.centerWacc = sens.center_wacc;
@@ -90,6 +98,16 @@ export function initSensitivityHeatmap(data) {
     renderSensitivityHeatmap();
 }
 
+function hasSensitivityData() {
+    const direct = Array.isArray(sensState.directMatrix) && sensState.directMatrix.length === 5;
+    return direct || (sensState.fcffList.length > 0 && sensState.shares > 0);
+}
+
+function upsideLabel(upside) {
+    if (sensState.marketPrice <= 0) return 'No market price';
+    return `${upside >= 0 ? '+' : ''}${upside.toFixed(1)}%`;
+}
+
 export function calculateSensitivityCell(w, g) {
     if (w <= g + 0.001) {
         return { w, g, ev: 0, equity: 0, price: 0, upside: -100, invalid: true };
@@ -112,6 +130,14 @@ export function calculateSensitivityCell(w, g) {
 export function renderSensitivityHeatmap() {
     const table = document.getElementById('sensitivity-heatmap-table');
     if (!table) return;
+    if (!hasSensitivityData()) {
+        table.innerHTML = '<tbody><tr><td class="heat-cell cell-neutral" colspan="6">Sensitivity is not available for this result.</td></tr></tbody>';
+        ['prec-price', 'prec-ev', 'prec-upside'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) { el.textContent = '--'; el.style.color = ''; }
+        });
+        return;
+    }
 
     const step = sensState.stepBps / 10000;
     const gStep = step * 0.5;
@@ -163,12 +189,14 @@ export function renderSensitivityHeatmap() {
                 cellClass += ' cell-neutral';
                 html += `<td class="${cellClass}" data-row="${i}" data-col="${j}" data-invalid="true"><span class="cell-price font-mono" style="opacity:0.4;">N/A</span><span class="cell-upside font-mono" style="opacity:0.4;">w ≤ g</span></td>`;
             } else {
-                if (cell.price >= sensState.marketPrice) {
+                if (sensState.marketPrice <= 0) {
+                    cellClass += ' cell-neutral';
+                } else if (cell.price >= sensState.marketPrice) {
                     cellClass += ' cell-undervalued';
                 } else {
                     cellClass += ' cell-overvalued';
                 }
-                const upsideText = `${cell.upside >= 0 ? '+' : ''}${cell.upside.toFixed(1)}%`;
+                const upsideText = upsideLabel(cell.upside);
                 html += `<td class="${cellClass}" data-row="${i}" data-col="${j}" data-w="${(w*100).toFixed(2)}" data-g="${(g*100).toFixed(2)}" data-price="${cell.price.toFixed(2)}" data-ev="${Math.round(cell.ev)}" data-upside="${cell.upside.toFixed(1)}" data-center="${isCenter}">
                     <span class="cell-price font-mono">${sensState.currencySymbol}${cell.price.toFixed(2)}</span>
                     <span class="cell-upside font-mono">${upsideText}</span>
@@ -250,15 +278,20 @@ export function updateHeatmapPrecisionBar(w, g, price, ev, upside, isCenter) {
     coords.textContent = `WACC: ${(w*100).toFixed(2)}% · g: ${(g*100).toFixed(2)}% ${isCenter ? '(Center Scenario)' : ''}`;
     if (priceEl) {
         priceEl.textContent = `${sensState.currencySymbol}${price.toFixed(2)}`;
-        priceEl.style.color = price >= sensState.marketPrice ? 'var(--status-pass)' : 'var(--accent-odd)';
+        priceEl.style.color = sensState.marketPrice <= 0 ? ''
+            : (price >= sensState.marketPrice ? 'var(--status-pass)' : 'var(--accent-odd)');
     }
     if (evEl) {
         evEl.textContent = `${sensState.currencySymbol}${Math.round(ev).toLocaleString()} ${sensState.currencyUnit}`;
     }
     if (upsideEl) {
-        const upText = `${upside >= 0 ? '+' : ''}${upside.toFixed(1)}% (${upside >= 0 ? 'Undervalued' : 'Overvalued'})`;
-        upsideEl.textContent = upText;
-        upsideEl.style.color = upside >= 0 ? 'var(--status-pass)' : 'var(--accent-odd)';
+        if (sensState.marketPrice <= 0) {
+            upsideEl.textContent = 'No market price to compare';
+            upsideEl.style.color = '';
+        } else {
+            upsideEl.textContent = `${upside >= 0 ? '+' : ''}${upside.toFixed(1)}% (${upside >= 0 ? 'Undervalued' : 'Overvalued'})`;
+            upsideEl.style.color = upside >= 0 ? 'var(--status-pass)' : 'var(--accent-odd)';
+        }
     }
 }
 

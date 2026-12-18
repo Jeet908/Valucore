@@ -43,6 +43,13 @@ GitHub Actions free cron → pings /api/v1/health every 10 min (no cold starts)
    - `TRUST_CLOUDFLARE=1`
 
    Canonical links, CORS, SEO tags, email links and SAML URLs all follow automatically.
+
+7a. **Lock the origin to Cloudflare.** Without this, anyone who finds `valucore.onrender.com` can skip Cloudflare and send a forged `CF-Connecting-IP`, which `TRUST_CLOUDFLARE=1` would believe.
+   - Make a long random value yourself (for example `py -c "import secrets; print(secrets.token_urlsafe(48))"`). Keep it out of the repository.
+   - In Cloudflare, go to Rules → Transform Rules → Modify Request Header, create a rule for all incoming requests, and **Set static** header `X-Origin-Auth` to that value.
+   - In Render, add the environment variable `ORIGIN_AUTH_SECRET` with the same value, then redeploy.
+   - Check: `https://valucore.dpdns.org` still loads, and `https://valucore.onrender.com` now answers 404. Render's health check (`/api/v1/health`) is exempt, so deploys keep working.
+   - To change the value, update Cloudflare first, then Render. To turn the lock off, delete `ORIGIN_AUTH_SECRET`.
 8. **Keep it warm:** in GitHub, go to Settings → Secrets and variables → Actions → Variables and add `PUBLIC_APP_URL=https://valucore.dpdns.org`. The `keep-warm` workflow then pings it every 10 minutes. One free service gets 750 hours a month, which covers running 24/7.
 
 ## Limits to know
