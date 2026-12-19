@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from financial_engine.core.config import ModelConfiguration
 from financial_engine.engine import FinancialEngine
-from financial_engine.reporting.pain_points import DEFAULT_QUARTILES, diagnose, diagnose_pain_points
+from financial_engine.reporting.pain_points import DEFAULT_QUARTILES, diagnose_pain_points
 from src.mesh.regulatory_mesh import get_live_benchmark_multiples
 
 from .database import (
@@ -121,13 +121,16 @@ def get_job_diagnostics(
 
     wacc = model.wacc
     pain_points = diagnose_pain_points(model, wacc=wacc, peer_benchmark=benchmark)
-    report = diagnose(model.pain_points, wacc=wacc)
 
     # Compute ROIC-vs-WACC spread in basis points
-    roic_wacc_spread_bps = round((report.roic.spread_pct) * 100.0, 1)
+    # The model's own report saw the full inputs; a second diagnosis of its summary cannot.
+    model_report = model.pain_points or {}
+    model_roic = model_report.get("roic") or {}
+    roic_wacc_spread_bps = (round(model_roic["spread_pct"] * 100.0, 1)
+                            if model_roic.get("available") and model_roic.get("spread_pct") is not None else None)
 
     # Total alpha unlock: sum of potential upside across top-quartile gaps
-    total_alpha_unlock_pct = round(sum(p.get("valuation_alpha_pct", 0.0) for p in pain_points), 2)
+    total_alpha_unlock_pct = round(sum(p.get("valuation_alpha_pct") or 0.0 for p in pain_points), 2)
 
     compute_ms = (time.time() - t0) * 1000.0
     record_api_usage(
@@ -145,7 +148,7 @@ def get_job_diagnostics(
         "job_id": job.id,
         "tenant_id": auth.tenant_id,
         "company_name": company.get("name", config.metadata.name),
-        "overall_health_score": round(report.overall_health_score, 1),
+        "overall_health_score": round(float(model_report.get("overall_health_score", 0.0)), 1),
         "peer_benchmark_context": {
             "region": benchmark.get("region", region),
             "sector": benchmark.get("sector", sector),
@@ -157,7 +160,7 @@ def get_job_diagnostics(
         "roic_vs_wacc_spread_bps": roic_wacc_spread_bps,
         "total_alpha_unlock_pct": total_alpha_unlock_pct,
         "pain_points": pain_points,
-        "top_recommendation": report.top_recommendation,
+        "top_recommendation": model_report.get("top_recommendation", ""),
         "as_of": utc_now().isoformat(),
     }
 

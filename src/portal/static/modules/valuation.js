@@ -694,46 +694,79 @@ export function updateScrolltideDeck(preview, labelPrefix = 'Daily Benchmark') {
         titleEl.innerHTML = `<span class="pulse-dot" style="background:#10b981;"></span> 3-Tier Stochastic Preview · ${labelPrefix}: ${escapeHtml(preview.ticker)}`;
     }
 
-    const applyCard = (sel, tier, subText) => {
-        const card = deck.querySelector(sel);
-        if (!card || !tier) return;
-        const valEl = card.querySelector('.scrolltide-card-val');
-        const subEl = card.querySelector('.scrolltide-card-sub');
-        const footEl = card.querySelector('.scrolltide-card-footer');
-        if (valEl && tier.price !== undefined) valEl.textContent = `${sym}${Number(tier.price).toFixed(2)}`;
-        if (subEl) subEl.textContent = subText;
+    const card = (sel) => deck.querySelector(sel);
+    const fill = (sel, tier, subText) => {
+        const el = card(sel);
+        if (!el) return;
+        const valEl = el.querySelector('.scrolltide-card-val');
+        const subEl = el.querySelector('.scrolltide-card-sub');
+        const footEl = el.querySelector('.scrolltide-card-footer');
+        const price = tier ? finiteOrNull(tier.price) : null;
+        if (valEl) valEl.textContent = price == null ? '--' : `${sym}${price.toFixed(2)}`;
+        if (subEl) subEl.textContent = price == null ? 'Not run for this result' : subText;
         if (footEl) {
-            footEl.innerHTML = `<span>Rev Growth: ${Number(tier.rev_growth_pct || 0).toFixed(1)}%</span><span>EBITDA Margin: ${Number(tier.ebitda_margin_pct || 0).toFixed(1)}%</span>`;
+            footEl.innerHTML = price == null ? '' : `<span>Rev Growth: ${pctOrDash(tier.rev_growth_pct)}</span><span>EBITDA Margin: ${pctOrDash(tier.ebitda_margin_pct)}</span>`;
         }
     };
+    const basePrice = preview.base ? finiteOrNull(preview.base.price) : null;
+    const change = (tier) => {
+        if (!tier) return null;
+        const given = finiteOrNull(tier.vs_base_pct);
+        if (given != null) return given;
+        const price = finiteOrNull(tier.price);
+        return price != null && basePrice ? ((price / basePrice) - 1) * 100 : null;
+    };
+    const wacc = (tier) => `WACC ${pctOrDash(tier && tier.wacc_pct)}`;
+    const bearChange = change(preview.bear);
+    const bullChange = change(preview.bull);
+    fill('.scrolltide-card-bear', preview.bear,
+        `${bearChange == null ? '--' : `${bearChange.toFixed(1)}%`} vs base · ${wacc(preview.bear)}`);
+    fill('.scrolltide-card-base', preview.base, `Base case · ${wacc(preview.base)}`);
+    fill('.scrolltide-card-bull', preview.bull,
+        `${bullChange == null ? '--' : `${bullChange >= 0 ? '+' : ''}${bullChange.toFixed(1)}%`} vs base · ${wacc(preview.bull)}`);
+}
 
-    if (preview.bear) {
-        applyCard('.scrolltide-card-bear', preview.bear, `${Number(preview.bear.vs_base_pct || -18).toFixed(1)}% Downside · WACC ${Number(preview.bear.wacc_pct || 0).toFixed(1)}%`);
-    }
-    if (preview.base) {
-        applyCard('.scrolltide-card-base', preview.base, `Benchmark Anchor · WACC ${Number(preview.base.wacc_pct || 0).toFixed(1)}%`);
-    }
-    if (preview.bull) {
-        applyCard('.scrolltide-card-bull', preview.bull, `+${Math.abs(Number(preview.bull.vs_base_pct || 22)).toFixed(1)}% Upside · WACC ${Number(preview.bull.wacc_pct || 0).toFixed(1)}%`);
-    }
+/** A finite number, or null when the value is missing or not a number. */
+function finiteOrNull(value) {
+    if (value === null || value === undefined || value === '') return null;
+    const num = Number(value);
+    return Number.isFinite(num) ? num : null;
+}
+
+function pctOrDash(value) {
+    const num = finiteOrNull(value);
+    return num == null ? '--' : `${num.toFixed(1)}%`;
+}
+
+/** Each scenario shows only what the model produced for it; nothing is derived or assumed. */
+function scenarioTier(src) {
+    if (!src) return null;
+    return {
+        price: src.price ?? src.value_per_share ?? src.fair_value_per_share,
+        vs_base_pct: src.vs_base_pct,
+        wacc_pct: src.wacc_pct ?? src.wacc,
+        rev_growth_pct: src.rev_growth_pct ?? src.revenue_cagr,
+        ebitda_margin_pct: src.ebitda_margin_pct ?? src.ebitda_margin,
+    };
 }
 
 function updateScrolltideDeckFromValuation(data) {
     const c = (data && data.company) || {};
-    const basePrice = Number(c.fair_value_per_share || 0);
-    if (!basePrice) return;
-    const baseWacc = Number(c.wacc || 9.0);
-    const revG = Number(c.revenue_cagr || 10.0);
-    const ebitdaM = Number(c.ebitda_margin || 25.0);
-    const sc = data.scenarios || {};
-    const bullPrice = Number((sc.bull && sc.bull.price) || basePrice * 1.22);
-    const bearPrice = Number((sc.bear && sc.bear.price) || basePrice * 0.82);
+    // Private and advisory results carry 0.0 because there is no share price; that is not a valuation.
+    const fair = finiteOrNull(c.fair_value_per_share);
+    if (fair == null || fair <= 0) return;
+    const sc = (data && data.scenarios) || {};
     updateScrolltideDeck({
         ticker: c.ticker || 'LIVE',
         currency: c.currency || 'USD',
-        bear: { price: bearPrice, vs_base_pct: ((bearPrice / basePrice) - 1) * 100, wacc_pct: baseWacc + 0.5, rev_growth_pct: Math.max(2, revG - 4), ebitda_margin_pct: Math.max(5, ebitdaM - 4) },
-        base: { price: basePrice, wacc_pct: baseWacc, rev_growth_pct: revG, ebitda_margin_pct: ebitdaM },
-        bull: { price: bullPrice, vs_base_pct: ((bullPrice / basePrice) - 1) * 100, wacc_pct: Math.max(3, baseWacc - 0.5), rev_growth_pct: revG + 4, ebitda_margin_pct: Math.min(85, ebitdaM + 3.5) },
+        bear: scenarioTier(sc.bear),
+        base: {
+            price: c.fair_value_per_share,
+            wacc_pct: c.wacc,
+            rev_growth_pct: c.revenue_cagr,
+            ebitda_margin_pct: c.ebitda_margin,
+        },
+        bull: scenarioTier(sc.bull),
     }, 'Live Model');
 }
 
@@ -1123,45 +1156,48 @@ export function renderPainPoints(data) {
         badge.style.color = pts.overall_health_score >= 75 ? 'var(--status-pass)' : (pts.overall_health_score >= 50 ? '#f59e0b' : 'var(--accent-odd)');
     }
 
+    const NOT_AVAILABLE = 'Not available for this result';
+    // Older results have no "available" flag; they always carried a computed ROIC section.
+    const roicReady = Boolean(pts.roic) && pts.roic.available !== false;
     const cards = [
         {
             icon: '📦',
             title: 'Cash Conversion Cycle (CCC)',
-            detail: pts.ccc ? `DSO: ${pts.ccc.dso}d · DIO: ${pts.ccc.dio}d · DPO: ${pts.ccc.dpo}d (CCC: ${pts.ccc.ccc_days} days)` : 'Working capital balanced',
-            impact: pts.ccc && pts.ccc.cash_trapped_cr ? `Cash trapped: ${pts.ccc.cash_trapped_cr} · FCF unlock: +${pts.ccc.fcf_unlock_pct}% with 8-day compression` : 'Optimal liquidity cycle',
+            detail: pts.ccc ? `DSO: ${pts.ccc.dso}d · DIO: ${pts.ccc.dio}d · DPO: ${pts.ccc.dpo}d (CCC: ${pts.ccc.ccc_days} days)` : NOT_AVAILABLE,
+            impact: pts.ccc && pts.ccc.cash_trapped_cr ? `Cash trapped: ${pts.ccc.cash_trapped_cr} · FCF unlock: +${pts.ccc.fcf_unlock_pct}% with 8-day compression` : '',
             severity: pts.ccc ? pts.ccc.severity : 'low',
-            clientVal: pts.ccc ? `${pts.ccc.ccc_days}d` : '38d',
+            clientVal: pts.ccc ? `${pts.ccc.ccc_days}d` : '--',
             medianVal: '50d',
             topQuartile: '25d',
-            gap: pts.ccc ? `${Math.max(0, pts.ccc.ccc_days - 25).toFixed(1)}d` : '13d',
-            alpha: pts.ccc ? `+${pts.ccc.ev_unlock_pct}% EV` : '+8.5% EV',
-            gaugePct: pts.ccc ? Math.min(100, Math.max(15, (pts.ccc.ccc_days / 100) * 100)) : 45
+            gap: pts.ccc ? `${Math.max(0, pts.ccc.ccc_days - 25).toFixed(1)}d` : '--',
+            alpha: pts.ccc && pts.ccc.ev_unlock_pct != null ? `+${pts.ccc.ev_unlock_pct}% EV` : '--',
+            gaugePct: pts.ccc ? Math.min(100, Math.max(15, (pts.ccc.ccc_days / 100) * 100)) : 0
         },
         {
             icon: '📉',
             title: 'Operating Margin & Cost Bridge',
-            detail: pts.margin ? `EBITDA Margin: ${pts.margin.ebitda_margin}% (COGS: ${pts.margin.cogs_pct}% · SG&A: ${pts.margin.sga_pct}%)` : 'Normal cost profile',
-            impact: pts.margin ? `Target EBITDA: ${pts.margin.target_ebitda_margin}% (+250 bps uplift: +${pts.margin.uplift_potential})` : 'Stable margin structure',
+            detail: pts.margin ? `EBITDA Margin: ${pts.margin.ebitda_margin}% (COGS: ${pts.margin.cogs_pct}% · SG&A: ${pts.margin.sga_pct}%)` : NOT_AVAILABLE,
+            impact: pts.margin ? `Target EBITDA: ${pts.margin.target_ebitda_margin}% (+250 bps uplift: +${pts.margin.uplift_potential})` : '',
             severity: pts.margin ? pts.margin.severity : 'low',
-            clientVal: pts.margin ? `${pts.margin.ebitda_margin}%` : '18.5%',
+            clientVal: pts.margin ? `${pts.margin.ebitda_margin}%` : '--',
             medianVal: '18.0%',
             topQuartile: '26.0%',
-            gap: pts.margin ? `${Math.max(0, 26.0 - pts.margin.ebitda_margin).toFixed(1)}%` : '7.5%',
-            alpha: '+250 bps Uplift',
-            gaugePct: pts.margin ? Math.min(100, Math.max(15, (pts.margin.ebitda_margin / 35) * 100)) : 52
+            gap: pts.margin ? `${Math.max(0, 26.0 - pts.margin.ebitda_margin).toFixed(1)}%` : '--',
+            alpha: pts.margin ? '+250 bps Uplift' : '--',
+            gaugePct: pts.margin ? Math.min(100, Math.max(15, (pts.margin.ebitda_margin / 35) * 100)) : 0
         },
         {
             icon: '⚖️',
             title: 'Capital Allocation & ROIC Spread',
-            detail: pts.roic ? `ROIC: ${pts.roic.roic_pct}% vs Blended WACC: ${pts.roic.wacc_pct}% (Spread: ${pts.roic.spread_pct}%)` : 'ROIC aligns with WACC',
-            impact: pts.roic ? (pts.roic.value_destruction ? `⚠ Value Destruction: ${pts.roic.optimal_capex_reallocation}` : `✓ Value Creation: ${pts.roic.optimal_capex_reallocation}`) : 'Balanced capital spread',
-            severity: pts.roic ? pts.roic.severity : 'low',
-            clientVal: pts.roic ? `${pts.roic.roic_pct}%` : '16.2%',
+            detail: roicReady ? `ROIC: ${pts.roic.roic_pct}% vs Blended WACC: ${pts.roic.wacc_pct}% (Spread: ${pts.roic.spread_pct}%)` : NOT_AVAILABLE,
+            impact: roicReady ? (pts.roic.value_destruction ? `⚠ Value Destruction: ${pts.roic.optimal_capex_reallocation}` : `✓ Value Creation: ${pts.roic.optimal_capex_reallocation}`) : '',
+            severity: roicReady ? pts.roic.severity : 'low',
+            clientVal: roicReady ? `${pts.roic.roic_pct}%` : '--',
             medianVal: '15.0%',
             topQuartile: '22.0%',
-            gap: pts.roic ? `${Math.max(0, 22.0 - pts.roic.roic_pct).toFixed(1)}%` : '5.8%',
-            alpha: pts.roic && pts.roic.value_destruction ? 'Eliminate Drag' : 'Reinvest FCF',
-            gaugePct: pts.roic ? Math.min(100, Math.max(15, (pts.roic.roic_pct / 30) * 100)) : 55
+            gap: roicReady ? `${Math.max(0, 22.0 - pts.roic.roic_pct).toFixed(1)}%` : '--',
+            alpha: roicReady ? (pts.roic.value_destruction ? 'Eliminate Drag' : 'Reinvest FCF') : '--',
+            gaugePct: roicReady ? Math.min(100, Math.max(15, (pts.roic.roic_pct / 30) * 100)) : 0
         }
     ];
 

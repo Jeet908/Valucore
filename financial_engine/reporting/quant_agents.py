@@ -173,6 +173,18 @@ def review_quant_anomalies(
             )
         )
 
+    elif roic_info.get("available") is False:
+        # Not evaluated is not the same as passed: say so, so a clean verdict is never implied.
+        anomalies.append(
+            QuantAnomaly(
+                code="ROIC_SPREAD_NOT_EVALUATED",
+                severity="LOW",
+                title="ROIC vs WACC Not Evaluated",
+                metric="Missing EBIT, tax rate, invested capital or WACC",
+                recommendation="Supply the missing inputs before relying on the capital-allocation check.",
+            )
+        )
+
     # 6. Tier-3 / Fallback Data Granularity Check
     data_tier = str(meta.get("data_tier", "")).lower()
     if meta.get("fallback_used") or "tier_3" in data_tier or "tier 3" in data_tier:
