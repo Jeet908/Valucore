@@ -22,7 +22,7 @@ class CCCDiagnostic:
     ccc: float = 0.0          # Cash Conversion Cycle = DSO + DIO - DPO
     cash_trapped_cr: float = 0.0   # Cash trapped in AR + Inventory (in millions / crores)
     fcf_unlock_pct: float = 0.0    # % FCF unlock if DSO/DIO reduced by 7-10 days
-    ev_unlock_pct: float = 0.0     # % EV unlock from CCC compression
+    ev_unlock_pct: Optional[float] = None  # % EV unlock; None without a WACC and a real EV
     severity: str = "low"     # "low" | "medium" | "high"
 
     @property
@@ -51,6 +51,7 @@ class ROICDiagnostic:
     invested_capital: float = 0.0
     optimal_capex_reallocation: str = ""
     severity: str = "low"
+    available: bool = False        # False when EBIT, tax rate, capital or WACC is missing
 
 
 @dataclass
@@ -72,7 +73,7 @@ class PainPointReport:
                 "ccc_days": round(self.ccc.ccc, 2),
                 "cash_trapped_cr": round(self.ccc.cash_trapped_cr, 2),
                 "fcf_unlock_pct": round(self.ccc.fcf_unlock_pct, 2),
-                "ev_unlock_pct": round(self.ccc.ev_unlock_pct, 2),
+                "ev_unlock_pct": _round_or_none(self.ccc.ev_unlock_pct),
                 "severity": self.ccc.severity,
             },
             "margin": {
@@ -93,12 +94,30 @@ class PainPointReport:
                 "invested_capital": round(self.roic.invested_capital, 2),
                 "optimal_capex_reallocation": self.roic.optimal_capex_reallocation,
                 "severity": self.roic.severity,
+                "available": self.roic.available,
             },
             "overall_health_score": round(self.overall_health_score, 1),
             "top_recommendation": self.top_recommendation,
             "peer_benchmark_context": self.peer_benchmark_context,
             "total_alpha_unlock_pct": round(self.total_alpha_unlock_pct, 2),
         }
+
+
+def _round_or_none(value: Optional[float], digits: int = 2) -> Optional[float]:
+    return None if value is None else round(value, digits)
+
+
+def _positive_or_none(value: Any) -> Optional[float]:
+    """A real positive number, or None. Used where a missing figure must not be guessed."""
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0 else None
+
+
+def _tax_rate_or_none(tax_rate: Any) -> Optional[float]:
+    """The latest given tax rate as a decimal, or None when the model gives none."""
+    value = _safe_last(tax_rate, -1.0) if isinstance(tax_rate, (list, tuple)) else tax_rate
+    if not isinstance(value, (int, float)) or isinstance(value, bool) or value < 0:
+        return None
+    return value / 100.0 if value > 1.0 else float(value)
 
 
 def _safe_avg(lst: List[float], default: float = 0.0) -> float:
@@ -115,7 +134,7 @@ def _safe_last(lst: List[float], default: float = 0.0) -> float:
     return default
 
 
-def diagnose(model_data: Dict[str, Any], wacc: float = 0.10) -> PainPointReport:
+def diagnose(model_data: Dict[str, Any], wacc: Optional[float] = None) -> PainPointReport:
     """
     Runs the full C-Suite Pain Point diagnostic against model_data dict.
 
@@ -123,7 +142,8 @@ def diagnose(model_data: Dict[str, Any], wacc: float = 0.10) -> PainPointReport:
         model_data: dict with keys like revenue, cogs, ebitda, net_income,
                     total_assets, total_debt, accounts_receivable, inventory,
                     accounts_payable, capex, depreciation, etc.
-        wacc: blended WACC decimal (e.g. 0.10 for 10%).
+        wacc: blended WACC decimal (e.g. 0.10 for 10%), or None when the model has none.
+              Figures that need a WACC, an EV or a tax rate are left out rather than assumed.
 
     Returns:
         PainPointReport with structured diagnostics.
@@ -161,11 +181,9 @@ def diagnose(model_data: Dict[str, Any], wacc: float = 0.10) -> PainPointReport:
         fcf_unlock_pct = (fcf_unlock / last_rev * 100.0) if last_rev > 0 else 0.0
 
         # EV unlock: FCF improvement capitalized at WACC
-        ev_unlock = (fcf_unlock / wacc) if wacc > 0 else 0.0
-        ev_base = model_data.get("enterprise_value", last_rev * 2.0)
-        if not isinstance(ev_base, (int, float)) or ev_base <= 0:
-            ev_base = max(last_rev * 2.0, 1.0)
-        ev_unlock_pct = (ev_unlock / ev_base * 100.0) if ev_base > 0 else 0.0
+        wacc_rate = _positive_or_none(wacc)
+        ev_base = _positive_or_none(model_data.get("enterprise_value"))
+        ev_unlock_pct = (fcf_unlock / wacc_rate / ev_base * 100.0) if (wacc_rate and ev_base) else None
 
         severity = "high" if ccc > 90.0 else ("medium" if ccc > 50.0 else "low")
 
@@ -176,7 +194,7 @@ def diagnose(model_data: Dict[str, Any], wacc: float = 0.10) -> PainPointReport:
             ccc=round(ccc, 1),
             cash_trapped_cr=round(cash_trapped, 2),
             fcf_unlock_pct=round(fcf_unlock_pct, 2),
-            ev_unlock_pct=round(ev_unlock_pct, 2),
+            ev_unlock_pct=_round_or_none(ev_unlock_pct),
             severity=severity,
         )
 
@@ -213,21 +231,19 @@ def diagnose(model_data: Dict[str, Any], wacc: float = 0.10) -> PainPointReport:
 
     # ---- 3. ROIC vs WACC Spread -----------------------------------------
     ebit = model_data.get("ebit", model_data.get("is_ebit", []))
-    tax_rate = model_data.get("tax_rate", [0.25])
+    tax_rate = model_data.get("tax_rate")
     total_debt = model_data.get("total_debt", model_data.get("bs_total_debt", []))
     total_equity = model_data.get("total_equity", model_data.get("bs_total_equity", []))
 
-    if ebit:
+    last_tax = _tax_rate_or_none(tax_rate)
+    invested_capital = _safe_last(total_debt) + _safe_last(total_equity)
+    wacc_rate = _positive_or_none(wacc)
+    # ROIC vs WACC needs all four real inputs; without one the section is left out, not guessed.
+    if ebit and last_tax is not None and invested_capital > 0 and wacc_rate:
         last_ebit = _safe_last(ebit)
-        last_tax = _safe_last(tax_rate, 0.25)
         nopat = last_ebit * (1.0 - last_tax)
-
-        last_debt = _safe_last(total_debt)
-        last_equity = _safe_last(total_equity)
-        invested_capital = (last_debt + last_equity) if (last_debt + last_equity) > 0 else 1.0
-
-        roic_pct = (nopat / invested_capital * 100.0) if invested_capital > 0 else 0.0
-        wacc_pct = wacc * 100.0
+        roic_pct = nopat / invested_capital * 100.0
+        wacc_pct = wacc_rate * 100.0
         spread = roic_pct - wacc_pct
         value_destruction = spread < 0.0
 
@@ -247,6 +263,7 @@ def diagnose(model_data: Dict[str, Any], wacc: float = 0.10) -> PainPointReport:
             invested_capital=round(invested_capital, 2),
             optimal_capex_reallocation=realloc,
             severity=severity,
+            available=True,
         )
 
     # ---- Overall Health Score (0–100) ----------------------------------
@@ -283,7 +300,7 @@ DEFAULT_QUARTILES: Dict[str, Dict[str, float]] = {
 
 def diagnose_pain_points(
     model_or_data: Any,
-    wacc: float = 0.10,
+    wacc: Optional[float] = None,
     peer_benchmark: Optional[Dict[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
     """
@@ -305,6 +322,9 @@ def diagnose_pain_points(
             ):
                 if hasattr(hist, k):
                     model_data[k] = getattr(hist, k)
+        assumptions = getattr(cfg, "assumptions", None)
+        if getattr(assumptions, "tax_rate", None) is not None:
+            model_data["tax_rate"] = assumptions.tax_rate  # the model's own rate, never a guess
         inc_stmt = getattr(model_or_data, "income_statement", None)
         if inc_stmt:
             for k in ("revenue", "cogs", "ebitda", "ebit", "sga"):
@@ -326,8 +346,10 @@ def diagnose_pain_points(
             model_data["total_equity"] = eq_sched.closing_retained_earnings
         dcf_res = getattr(model_or_data, "dcf_result", None)
         if dcf_res:
-            wacc = getattr(dcf_res, "wacc", wacc)
-            model_data["enterprise_value"] = getattr(dcf_res, "enterprise_value", 0.0)
+            wacc = getattr(dcf_res, "wacc", None) or wacc
+            dcf_ev = getattr(dcf_res, "enterprise_value", None)
+            if dcf_ev is not None:
+                model_data["enterprise_value"] = dcf_ev
 
     report = diagnose(model_data, wacc=wacc)
 
@@ -348,38 +370,49 @@ def diagnose_pain_points(
 
     # Base figures for financial capitalization
     revenue = model_data.get("revenue", model_data.get("is_revenue", []))
-    last_rev = _safe_last(revenue) if revenue else 100.0
-    ev_base = model_data.get("enterprise_value", last_rev * 2.0)
-    if not isinstance(ev_base, (int, float)) or ev_base <= 0:
-        ev_base = max(last_rev * 2.0, 1.0)
-    tax_rate = model_data.get("tax_rate", [0.25])
-    last_tax = _safe_last(tax_rate, 0.25)
+    # Only real figures: a missing revenue, EV, tax rate or WACC leaves its result empty.
+    last_rev = _positive_or_none(_safe_last(revenue)) if revenue else None
+    ev_base = _positive_or_none(model_data.get("enterprise_value"))
+    last_tax = _tax_rate_or_none(model_data.get("tax_rate"))
+    wacc_rate = _positive_or_none(wacc)
+
+    def share_of_ev(amount: Optional[float]) -> Optional[float]:
+        return round(amount / ev_base * 100.0, 2) if (amount is not None and ev_base) else None
 
     # 1. Working Capital & CCC
     ccc_val = report.ccc.ccc
     ccc_top = ccc_q.get("top_quartile", ccc_q.get("p25", 25.0))
     ccc_median = ccc_q.get("p50", 50.0)
     ccc_gap = round(max(0.0, ccc_val - ccc_top), 1)
-    ccc_ev_unlock = round((report.ccc.ev_unlock_pct / 100.0) * ev_base, 2)
-    ccc_alpha_pct = round(report.ccc.ev_unlock_pct, 2)
+    ccc_alpha_pct = _round_or_none(report.ccc.ev_unlock_pct)
+    ccc_ev_unlock = round(ccc_alpha_pct / 100.0 * ev_base, 2) if (ccc_alpha_pct is not None and ev_base) else None
 
     # 2. Operating Margins
     margin_val = report.margin.ebitda_margin
     margin_top = ebitda_q.get("top_quartile", ebitda_q.get("p75", 26.0))
     margin_median = ebitda_q.get("p50", 18.0)
     margin_gap = round(max(0.0, margin_top - margin_val), 2)
-    margin_ebitda_opp = round((margin_gap / 100.0) * last_rev, 2) if margin_gap > 0 else round(report.margin.uplift_potential, 2)
-    margin_ev_unlock = round(((margin_ebitda_opp * (1.0 - last_tax)) / wacc) if wacc > 0 else (margin_ebitda_opp * 8.0), 2)
-    margin_alpha_pct = round((margin_ev_unlock / ev_base * 100.0), 2) if ev_base > 0 else 0.0
+    if margin_gap > 0 and last_rev:
+        margin_ebitda_opp = round((margin_gap / 100.0) * last_rev, 2)
+    else:
+        margin_ebitda_opp = round(report.margin.uplift_potential, 2)
+    margin_ev_unlock = (round(margin_ebitda_opp * (1.0 - last_tax) / wacc_rate, 2)
+                        if (last_tax is not None and wacc_rate) else None)
+    margin_alpha_pct = share_of_ev(margin_ev_unlock)
 
     # 3. Capital Allocation / ROIC vs WACC
     roic_val = report.roic.roic_pct
     roic_top = roic_q.get("top_quartile", roic_q.get("p75", 22.0))
     roic_median = roic_q.get("p50", 15.0)
-    roic_gap = round(max(0.0, roic_top - roic_val), 2)
-    roic_ebitda_opp = round(max(0.0, (wacc * 100.0 - roic_val) / 100.0 * report.roic.invested_capital), 2) if report.roic.value_destruction else 0.0
-    roic_ev_unlock = round(report.roic.invested_capital * (roic_gap / 100.0), 2)
-    roic_alpha_pct = round((roic_ev_unlock / ev_base * 100.0), 2) if ev_base > 0 else 0.0
+    roic_ready = report.roic.available
+    roic_gap = round(max(0.0, roic_top - roic_val), 2) if roic_ready else None
+    if roic_ready and report.roic.value_destruction:
+        roic_ebitda_opp = round(max(0.0, (report.roic.wacc_pct - roic_val) / 100.0 * report.roic.invested_capital), 2)
+    else:
+        roic_ebitda_opp = 0.0 if roic_ready else None
+    roic_ev_unlock = round(report.roic.invested_capital * (roic_gap / 100.0), 2) if roic_ready else None
+    roic_alpha_pct = share_of_ev(roic_ev_unlock)
+    roic_missing = "Not available: the model has no EBIT, tax rate, invested capital or WACC to compare."
 
     items = [
         {
@@ -436,11 +469,12 @@ def diagnose_pain_points(
         },
         {
             "category": "Capital Allocation",
-            "summary": f"ROIC is {report.roic.roic_pct:.1f}% vs WACC of {report.roic.wacc_pct:.1f}% (Spread: {report.roic.spread_pct:+.1f}%).",
-            "growth_prescription": report.roic.optimal_capex_reallocation,
+            "summary": (f"ROIC is {report.roic.roic_pct:.1f}% vs WACC of {report.roic.wacc_pct:.1f}% "
+                        f"(Spread: {report.roic.spread_pct:+.1f}%).") if roic_ready else roic_missing,
+            "growth_prescription": report.roic.optimal_capex_reallocation if roic_ready else roic_missing,
             "severity": report.roic.severity,
-            "metric_value": report.roic.roic_pct,
-            "client_value": round(roic_val, 2),
+            "metric_value": report.roic.roic_pct if roic_ready else None,
+            "client_value": round(roic_val, 2) if roic_ready else None,
             "peer_median": round(roic_median, 2),
             "peer_top_quartile": round(roic_top, 2),
             "gap_to_top_quartile": roic_gap,
@@ -454,7 +488,7 @@ def diagnose_pain_points(
     ]
 
     severity_order = {"high": 0, "medium": 1, "low": 2}
-    items.sort(key=lambda x: (severity_order.get(x["severity"], 3), -x.get("implied_ev_unlock", 0.0)))
+    items.sort(key=lambda x: (severity_order.get(x["severity"], 3), -(x.get("implied_ev_unlock") or 0.0)))
     for rank, item in enumerate(items, start=1):
         item["priority_rank"] = rank
 

@@ -124,10 +124,10 @@ def get_job_diagnostics(
     report = diagnose(model.pain_points, wacc=wacc)
 
     # Compute ROIC-vs-WACC spread in basis points
-    roic_wacc_spread_bps = round((report.roic.spread_pct) * 100.0, 1)
+    roic_wacc_spread_bps = round(report.roic.spread_pct * 100.0, 1) if report.roic.available else None
 
     # Total alpha unlock: sum of potential upside across top-quartile gaps
-    total_alpha_unlock_pct = round(sum(p.get("valuation_alpha_pct", 0.0) for p in pain_points), 2)
+    total_alpha_unlock_pct = round(sum(p.get("valuation_alpha_pct") or 0.0 for p in pain_points), 2)
 
     compute_ms = (time.time() - t0) * 1000.0
     record_api_usage(

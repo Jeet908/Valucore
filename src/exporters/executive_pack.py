@@ -229,8 +229,8 @@ class ExecutivePackCompiler:
                     normalized_financials if isinstance(normalized_financials, dict) else {}
                 )
                 if nf_dict.get("revenue") and nf_dict.get("cogs"):
-                    wacc_val = float(base_scenario.get("wacc", 0.10))
-                    pp_data = diagnose(nf_dict, wacc=wacc_val).to_dict()
+                    wacc_val = base_scenario.get("wacc")  # None leaves WACC-based figures out
+                    pp_data = diagnose(nf_dict, wacc=float(wacc_val) if wacc_val else None).to_dict()
             except Exception:
                 pp_data = None
         quant_review = review_quant_anomalies(prepared_output, meta, pp_data)
