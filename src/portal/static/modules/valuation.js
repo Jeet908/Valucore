@@ -752,7 +752,9 @@ function scenarioTier(src) {
 
 function updateScrolltideDeckFromValuation(data) {
     const c = (data && data.company) || {};
-    if (finiteOrNull(c.fair_value_per_share) == null) return;
+    // Private and advisory results carry 0.0 because there is no share price; that is not a valuation.
+    const fair = finiteOrNull(c.fair_value_per_share);
+    if (fair == null || fair <= 0) return;
     const sc = (data && data.scenarios) || {};
     updateScrolltideDeck({
         ticker: c.ticker || 'LIVE',

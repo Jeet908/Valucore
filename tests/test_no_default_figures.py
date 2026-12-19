@@ -60,3 +60,24 @@ def test_the_app_has_no_made_up_fallbacks_left():
                      "basePrice * 0.82", "vs_base_pct || -18", "vs_base_pct || 22", "'+8.5% EV'", "'38d'",
                      "'18.5%'", "'16.2%'"):
         assert invented not in js, invented
+
+
+def test_a_missing_ebit_or_capital_is_not_read_as_zero():
+    assert diagnose({**FULL, "ebit": [None]}, wacc=0.11).roic.available is False
+    assert diagnose({**FULL, "total_debt": [None]}, wacc=0.11).roic.available is False
+    reported_zero = diagnose({**FULL, "ebit": [0.0]}, wacc=0.11)
+    assert reported_zero.roic.available is True and reported_zero.roic.roic_pct == 0.0
+
+
+def test_quant_review_never_calls_an_unchecked_roic_clean():
+    from financial_engine.reporting.quant_agents import review_quant_anomalies
+
+    pp = diagnose(LEDGER_ONLY).to_dict()
+    review = review_quant_anomalies({"Base": {}}, {}, pain_points=pp)
+    assert review["status"] != "clean"
+    assert any(a["code"] == "ROIC_SPREAD_NOT_EVALUATED" for a in review["anomalies"])
+
+
+def test_the_deck_ignores_the_private_price_placeholder():
+    js = Path(__file__).resolve().parents[1].joinpath("src/portal/static/modules/valuation.js").read_text(encoding="utf-8")
+    assert "fair == null || fair <= 0" in js

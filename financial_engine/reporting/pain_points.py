@@ -112,6 +112,15 @@ def _positive_or_none(value: Any) -> Optional[float]:
     return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0 else None
 
 
+def _last_observed(values: Any) -> Optional[float]:
+    """The latest real number in a series (or a single number), or None if there is none."""
+    seq = values if isinstance(values, (list, tuple)) else [values]
+    for v in reversed(seq):
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v:
+            return float(v)
+    return None
+
+
 def _tax_rate_or_none(tax_rate: Any) -> Optional[float]:
     """The latest given tax rate as a decimal, or None when the model gives none."""
     value = _safe_last(tax_rate, -1.0) if isinstance(tax_rate, (list, tuple)) else tax_rate
@@ -236,11 +245,14 @@ def diagnose(model_data: Dict[str, Any], wacc: Optional[float] = None) -> PainPo
     total_equity = model_data.get("total_equity", model_data.get("bs_total_equity", []))
 
     last_tax = _tax_rate_or_none(tax_rate)
-    invested_capital = _safe_last(total_debt) + _safe_last(total_equity)
+    last_ebit = _last_observed(ebit)
+    last_debt = _last_observed(total_debt)
+    last_equity = _last_observed(total_equity)
+    invested_capital = (last_debt + last_equity) if (last_debt is not None and last_equity is not None) else 0.0
     wacc_rate = _positive_or_none(wacc)
     # ROIC vs WACC needs all four real inputs; without one the section is left out, not guessed.
-    if ebit and last_tax is not None and invested_capital > 0 and wacc_rate:
-        last_ebit = _safe_last(ebit)
+    # A missing observation is never read as zero; an explicitly reported zero still counts.
+    if last_ebit is not None and last_tax is not None and invested_capital > 0 and wacc_rate:
         nopat = last_ebit * (1.0 - last_tax)
         roic_pct = nopat / invested_capital * 100.0
         wacc_pct = wacc_rate * 100.0
