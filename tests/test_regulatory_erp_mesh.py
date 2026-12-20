@@ -19,20 +19,18 @@ from fastapi.testclient import TestClient
 from app import app
 from financial_engine.core.accounting import AccountingVerifier
 from src.erp import ERP_ADAPTERS, NetSuiteAdapter, QuickBooksAdapter, TallyAdapter, XeroAdapter, ZohoBooksAdapter
+from financial_engine.benchmarks import dataset
 from src.mesh.regulatory_mesh import RegulatoryDataMesh, get_live_benchmark_multiples
 from src.portal import database
 from src.portal.database import (
     ERPConnection,
-    SectorBenchmark,
     User,
     decrypt_token,
     delete_tenant_erp_connection,
     encrypt_token,
-    get_sector_benchmark,
     get_tenant_erp_connection,
     init_database,
     list_tenant_erp_connections,
-    save_sector_benchmark,
 )
 from src.workers.erp_sync_tasks import execute_erp_connection_sync, monthly_erp_board_pack_sync_task
 
@@ -55,27 +53,25 @@ def test_regulatory_mesh_multi_region_polling_and_benchmarks():
     assert uk_data["source_system"] == "UK_COMPANIES_HOUSE"
     assert uk_data["accounting_standard"] == "UK_IFRS"
 
-    # 2. Test full multi-region synchronization
+    # 2. The daily sync reports the Damodaran dataset in use, per region
     sync_res = mesh.sync_all_regions(as_of_date="2026-11-19")
     assert sync_res["status"] == "success"
-    assert sync_res["total_benchmarks_synced"] >= 8
+    assert {b["region"] for b in sync_res["benchmarks"]} == {"US", "INDIA", "UK_EU", "APAC"}
+    assert all(len(b["source_sha256"]["vebitda"]) == 64 for b in sync_res["benchmarks"])
+    assert sync_res["total_benchmarks_synced"] > 300
 
-    # 3. Verify database query for SectorBenchmark
-    with database.SessionLocal() as session:
-        us_tech = get_sector_benchmark(session, region="US", sector="Technology")
-        assert us_tech is not None
-        assert us_tech.median_ev_ebitda > 20.0
-        assert us_tech.risk_free_rate > 0.04
-
-        ind_def = get_sector_benchmark(session, region="INDIA", sector="Aerospace & Defence")
-        assert ind_def is not None
-        assert ind_def.median_ev_ebitda > 25.0
-        assert ind_def.risk_free_rate > 0.06
-
-    # 4. Verify helper live benchmark lookup
+    # 3. Live lookups return Damodaran's own figures with their source
+    published = dataset()["regions"]["US"]["industries"]["Software (System & Application)"]
     live_bench = get_live_benchmark_multiples(region="US", sector="Technology")
-    assert live_bench["median_ev_ebitda"] > 20.0
-    assert len(live_bench["peers"]) > 0
+    assert live_bench["available"] is True
+    assert live_bench["industry"] == "Software (System & Application)"
+    assert live_bench["industry_ev_ebitda"] == published["ev_ebitda"]
+    assert live_bench["peers"] == []
+    assert live_bench["files"]["vebitda"]["url"].endswith("/vebitda.xls")
+
+    ind_def = get_live_benchmark_multiples(region="India", sector="Aerospace & Defence")
+    assert ind_def["industry"] == "Aerospace/Defense"
+    assert ind_def["industry_ev_ebitda"] == dataset()["regions"]["INDIA"]["industries"]["Aerospace/Defense"]["ev_ebitda"]
 
 
 def test_fernet_token_encryption_and_tenant_isolation():

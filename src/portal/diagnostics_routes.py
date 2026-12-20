@@ -17,7 +17,8 @@ from sqlalchemy.orm import Session
 
 from financial_engine.core.config import ModelConfiguration
 from financial_engine.engine import FinancialEngine
-from financial_engine.reporting.pain_points import DEFAULT_QUARTILES, diagnose_pain_points
+from financial_engine.benchmarks import region_for_currency
+from financial_engine.reporting.pain_points import diagnose_pain_points
 from src.mesh.regulatory_mesh import get_live_benchmark_multiples
 
 from .database import (
@@ -93,7 +94,7 @@ def get_job_diagnostics(
     """
     Machine-readable Decision & Alpha payload.
     Enforces strict tenant row isolation (or scoped API key with diagnostics:read).
-    Returns overall health score, top-quartile peer benchmark context, and ranked alpha prescriptions.
+    Returns overall health score, the sourced industry benchmark context, and ranked alpha prescriptions.
     """
     t0 = time.time()
     job = get_tenant_job(db, job_id, auth.tenant_id)
@@ -102,18 +103,11 @@ def get_job_diagnostics(
 
     res = json.loads(job.result_json) if job.result_json else {}
     company = res.get("company", {})
-    curr_up = str(company.get("currency", "USD")).upper()
-    if curr_up == "INR":
-        region = "INDIA"
-    elif curr_up == "USD":
-        region = "US"
-    elif curr_up in {"GBP", "EUR", "CHF", "DKK", "SEK"}:
-        region = "UK_EU"
-    else:
-        region = "APAC"
-    sector = company.get("industry", "Consumer & Food Processing")
+    region = region_for_currency(company.get("currency", "USD"))
+    # No industry on the job means no benchmark, never a guessed one.
+    sector = company.get("industry")
 
-    # Pull live morning sector benchmarks
+    # Damodaran industry figures for the company's region and sector
     benchmark = get_live_benchmark_multiples(region=region, sector=sector)
     config = _resolve_base_config_for_job(job)
     engine = FinancialEngine(config)
@@ -129,7 +123,7 @@ def get_job_diagnostics(
     roic_wacc_spread_bps = (round(model_roic["spread_pct"] * 100.0, 1)
                             if model_roic.get("available") and model_roic.get("spread_pct") is not None else None)
 
-    # Total alpha unlock: sum of potential upside across top-quartile gaps
+    # Total alpha unlock: sum of potential upside across gaps to the industry benchmark
     total_alpha_unlock_pct = round(sum(p.get("valuation_alpha_pct") or 0.0 for p in pain_points), 2)
 
     compute_ms = (time.time() - t0) * 1000.0
@@ -150,12 +144,18 @@ def get_job_diagnostics(
         "company_name": company.get("name", config.metadata.name),
         "overall_health_score": round(float(model_report.get("overall_health_score", 0.0)), 1),
         "peer_benchmark_context": {
+            "available": benchmark.get("available", False),
             "region": benchmark.get("region", region),
-            "sector": benchmark.get("sector", sector),
+            "sector": sector,
+            "industry": benchmark.get("industry"),
+            "firms": benchmark.get("firms"),
             "as_of_date": benchmark.get("as_of_date"),
-            "peer_tickers": benchmark.get("peers", []),
-            "median_ev_ebitda": benchmark.get("median_ev_ebitda"),
-            "quartiles": benchmark.get("quartiles", DEFAULT_QUARTILES),
+            "source": benchmark.get("source"),
+            "source_page": benchmark.get("source_page"),
+            "method": benchmark.get("method"),
+            "files": benchmark.get("files"),
+            "industry_ev_ebitda": benchmark.get("industry_ev_ebitda"),
+            "benchmarks": benchmark.get("benchmarks", {}),
         },
         "roic_vs_wacc_spread_bps": roic_wacc_spread_bps,
         "total_alpha_unlock_pct": total_alpha_unlock_pct,

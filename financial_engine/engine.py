@@ -42,6 +42,7 @@ from financial_engine.statements.balance_sheet import (
 )
 from financial_engine.valuation.dcf import DCFResult, run_dcf_valuation
 from financial_engine.valuation.wacc import calculate_wacc, WACCResult
+from financial_engine.benchmarks import region_for_currency
 from financial_engine.valuation.comps import CompsResult, run_comps_analysis
 from financial_engine.valuation.lbo import LBOResult, run_lbo_screening
 from financial_engine.simulation.sensitivity import (
@@ -115,7 +116,16 @@ class FinancialModel:
             "tax_rate": self.config.assumptions.tax_rate,
             "enterprise_value": self.enterprise_value,
         }
-        return diagnose(model_data, wacc=self.wacc).to_dict()
+        report = diagnose(model_data, wacc=self.wacc).to_dict()
+        report["benchmark"] = self.industry_benchmark
+        return report
+
+    @property
+    def industry_benchmark(self) -> Optional[Dict[str, Any]]:
+        """Damodaran's figures for this company's industry, with their source; None if unmatched."""
+        from financial_engine.benchmarks import industry_benchmark, region_for_currency
+        meta = self.config.metadata
+        return industry_benchmark(region_for_currency(meta.currency.value), meta.industry)
 
     @property
     def dupont_roe(self) -> Dict[str, Any]:
@@ -311,15 +321,7 @@ class FinancialEngine:
         # 12. Run Comps Analysis
         target_ebitda_base = hist.revenue[-1] - hist.cogs[-1] - hist.employee_costs[-1] - hist.other_expenses[-1]
         target_pat_base = hist.revenue[-1] - hist.cogs[-1] - hist.employee_costs[-1] - hist.other_expenses[-1] - hist.depreciation[-1] - hist.interest[-1] - hist.tax[-1]
-        curr_up = str(cfg.metadata.currency.value).upper()
-        if curr_up == "USD":
-            comps_region = "US"
-        elif curr_up == "INR":
-            comps_region = "India"
-        elif curr_up in {"GBP", "EUR", "CHF", "DKK", "SEK"}:
-            comps_region = "UK_EU"
-        else:
-            comps_region = "APAC"
+        comps_region = region_for_currency(cfg.metadata.currency.value)
         comps_res = run_comps_analysis(
             target_ebitda=target_ebitda_base,
             target_net_income=target_pat_base,

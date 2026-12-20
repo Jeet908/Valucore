@@ -17,8 +17,14 @@ def test_full_data_still_gives_every_figure():
     assert report.roic.available is True
     assert report.roic.wacc_pct == 11.0
     assert report.ccc.ev_unlock_pct is not None
-    items = diagnose_pain_points(FULL, wacc=0.11)
+    from src.mesh.regulatory_mesh import get_live_benchmark_multiples
+
+    bench = get_live_benchmark_multiples(region="US", sector="Food Processing")
+    items = diagnose_pain_points(FULL, wacc=0.11, peer_benchmark=bench)
     assert all(i["implied_ev_unlock"] is not None for i in items)
+    # Without a sourced industry figure there is no ROIC gap, so no ROIC unlock either.
+    roic = next(i for i in diagnose_pain_points(FULL, wacc=0.11) if i["category"] == "Capital Allocation")
+    assert roic["industry_benchmark"] is None and roic["implied_ev_unlock"] is None
 
 
 def test_no_wacc_means_no_wacc_based_figures():
@@ -81,3 +87,26 @@ def test_quant_review_never_calls_an_unchecked_roic_clean():
 def test_the_deck_ignores_the_private_price_placeholder():
     js = Path(__file__).resolve().parents[1].joinpath("src/portal/static/modules/valuation.js").read_text(encoding="utf-8")
     assert "fair == null || fair <= 0" in js
+
+
+def test_comps_without_peers_or_industry_is_unavailable_not_invented():
+    from financial_engine.valuation.comps import run_comps_analysis
+
+    res = run_comps_analysis(100.0, 50.0, 400.0, 20.0, 10.0, region="US", sector="Artisanal pottery")
+    assert res.basis == "unavailable"
+    assert res.peers == [] and res.implied_price_per_share == 0.0
+    assert "pottery" in res.basis_note
+
+
+def test_wacc_fallback_only_borrows_damodaran_usd_rates_for_us():
+    from financial_engine.benchmarks import usd_cost_of_capital_inputs
+    from financial_engine.core.types import ValuationInputs
+    from financial_engine.valuation.wacc import calculate_wacc
+
+    inputs = ValuationInputs(risk_free_rate=0.0, equity_risk_premium=0.0)
+    us = calculate_wacc(inputs, 0.25, region="US", sector="Technology")
+    usd = usd_cost_of_capital_inputs()
+    assert us.risk_free_rate == usd["risk_free_rate"]
+    assert us.equity_risk_premium == usd["equity_risk_premium"]
+    india = calculate_wacc(inputs, 0.25, region="INDIA", sector="Technology")
+    assert india.risk_free_rate == 0.0 and india.equity_risk_premium == 0.0

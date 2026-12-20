@@ -32,22 +32,23 @@ def calculate_wacc(
     Ke = Rf + Beta * ERP
     Kd_after = Kd * (1 - t)
     WACC = We * Ke + Wd * Kd_after
-    Optionally enriches baseline inputs from the live SectorBenchmark store.
+    A missing US risk-free rate or equity risk premium (region "US") is taken from
+    Damodaran's published US-dollar inputs; other regions get no fallback, since a
+    US-dollar rate would be wrong for their currency.
     """
     rf = inputs.risk_free_rate
     beta = inputs.beta
     erp = inputs.equity_risk_premium
 
-    if region and sector and (rf <= 0 or erp <= 0):
-        try:
-            from src.mesh.regulatory_mesh import get_live_benchmark_multiples
-            bench = get_live_benchmark_multiples(region, sector)
-            if rf <= 0:
-                rf = bench.get("risk_free_rate", rf)
-            if erp <= 0:
-                erp = bench.get("equity_risk_premium", erp)
-        except Exception:
-            pass
+    if region and (rf <= 0 or erp <= 0):
+        from financial_engine.benchmarks import region_key, usd_cost_of_capital_inputs
+
+        if region_key(region) == "US":
+            usd = usd_cost_of_capital_inputs()
+            if rf <= 0 and usd["risk_free_rate"]:
+                rf = usd["risk_free_rate"]
+            if erp <= 0 and usd["equity_risk_premium"]:
+                erp = usd["equity_risk_premium"]
 
     ke = rf + beta * erp
 
