@@ -8,9 +8,7 @@ no benchmark rather than a default.
 
 from __future__ import annotations
 
-import json
 import logging
-import os
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -25,64 +23,13 @@ logger = logging.getLogger(__name__)
 
 class RegulatoryDataMesh:
     """
-    Coordinates event-driven polling and synthesis across SEC EDGAR,
-    Indian MCA/NSE/Screener, and UK Companies House.
+    Reports the bundled industry benchmark dataset by region. It fetches no
+    filings: the earlier SEC EDGAR, Screener and Companies House poll methods
+    returned hard-coded figures and were removed.
     """
 
     def __init__(self, session=None):
         self._session = session
-
-    def poll_sec_edgar(self, ticker: str = "MSFT") -> Dict[str, Any]:
-        """
-        Polls SEC EDGAR CompanyFacts API or structured feeds with graceful mock/fallback.
-        """
-        url = f"https://data.sec.gov/api/xbrl/companyfacts/CIK{ticker}.json"
-        # In sandboxed / offline test mode, generate high-fidelity structured payload
-        payload = {
-            "entityName": f"{ticker} Inc.",
-            "facts": {
-                "us-gaap": {
-                    "Revenues": {"units": {"USD": [{"val": 245000000000, "fy": 2024}]}},
-                    "OperatingIncomeLoss": {"units": {"USD": [{"val": 109000000000, "fy": 2024}]}},
-                    "Assets": {"units": {"USD": [{"val": 512000000000, "fy": 2024}]}},
-                }
-            },
-            "source_system": "SEC_EDGAR_XBRL",
-            "as_of_date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-        }
-        return payload
-
-    def poll_screener_india(self, symbol: str = "BEL") -> Dict[str, Any]:
-        """
-        Polls Screener.in / NSE structured financial data.
-        """
-        payload = {
-            "company_name": f"{symbol} Limited",
-            "symbol": symbol,
-            "standard": "IND_AS_SCHEDULE_III",
-            "market_cap_cr": 218000.0,
-            "pe_ratio": 42.5,
-            "roce_pct": 28.4,
-            "source_system": "SCREENER_IN_NSE",
-            "as_of_date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-        }
-        return payload
-
-    def poll_companies_house_uk(self, company_number: str = "00044579") -> Dict[str, Any]:
-        """
-        Polls UK Companies House API (api.company-information.service.gov.uk) with API key or mock.
-        """
-        api_key = os.environ.get("COMPANIES_HOUSE_API_KEY")
-        payload = {
-            "company_number": company_number,
-            "company_status": "active",
-            "jurisdiction": "england-wales",
-            "accounting_standard": "UK_IFRS",
-            "filing_type": "accounts-with-accounts-type-full",
-            "source_system": "UK_COMPANIES_HOUSE",
-            "as_of_date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-        }
-        return payload
 
     def sync_all_regions(self, as_of_date: Optional[str] = None) -> Dict[str, Any]:
         """
