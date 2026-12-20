@@ -71,6 +71,17 @@ def test_football_field_bands():
     assert len(bands) == 5
     for b in bands:
         assert b.min_val <= b.median_val <= b.max_val
+    # Only the Monte Carlo band is a measured percentile range; the others are fixed
+    # spreads and must not claim percentiles, a 52-week range or a hurdle IRR.
+    for b in bands[:-1]:
+        text = (b.method + " " + b.notes).lower()
+        assert "percentile" not in text or "not a" in text
+        assert "52-week" not in text or "not a" in text
+        assert "irr" not in text
+    comps = bands[2]
+    assert comps.min_val == 245.0 * 0.80 and comps.max_val == 245.0 * 1.25
+    assert "-20% / +25%" in comps.method
+    assert "5th to 95th percentile" in bands[-1].method
 
 
 def test_pain_points_diagnostic():
