@@ -153,42 +153,47 @@ def build_football_field(
     mc_pct_5: float,
     mc_pct_95: float,
 ) -> List[FootballFieldRange]:
-    """Generates institutional valuation bands across methodologies."""
+    """Valuation bands across methodologies.
+
+    Only the Monte Carlo band is a measured range (its 5th and 95th percentiles).
+    Every other band is a fixed percentage spread around one point estimate, and
+    its label and notes say so: none is a percentile or a trading range.
+    """
     bands = [
         FootballFieldRange(
-            method="52-Week Market Range",
+            method="Current Market Price (-15% / +20%)",
             min_val=current_market_price * 0.85,
             median_val=current_market_price,
             max_val=current_market_price * 1.20,
-            notes="Secondary market liquidity and trading history",
+            notes="Fixed spread around the current price; not a 52-week trading range",
         ),
         FootballFieldRange(
-            method="DCF: Gordon Perpetuity (FCFF)",
+            method="DCF: Gordon Perpetuity (FCFF) (-12% / +15%)",
             min_val=dcf_base_price * 0.88,
             median_val=dcf_base_price,
             max_val=dcf_base_price * 1.15,
-            notes="Intrinsic unlevered DCF baseline with Gordon growth",
+            notes="Fixed spread around the base-case DCF value",
         ),
         FootballFieldRange(
-            method="Trading Multiples (Comps EV/EBITDA)",
+            method="Trading Multiples (Comps EV/EBITDA) (-20% / +25%)",
             min_val=comps_median_price * 0.80,
             median_val=comps_median_price,
             max_val=comps_median_price * 1.25,
-            notes="Peer comps multiple 25th-75th percentile band",
+            notes="Fixed spread around the comps value; not a peer percentile band",
         ),
         FootballFieldRange(
-            method="PE Sponsor LBO Floor (IRR > 18%)",
+            method="LBO Implied Price (-10% / +10%)",
             min_val=lbo_price * 0.90,
             median_val=lbo_price,
             max_val=lbo_price * 1.10,
-            notes="Financial sponsor maximum acquisition purchase price",
+            notes="Fixed spread around the LBO implied price",
         ),
         FootballFieldRange(
-            method="Monte Carlo Stochastic Range (90% CI)",
+            method="Monte Carlo (5th to 95th percentile)",
             min_val=mc_pct_5,
             median_val=(mc_pct_5 + mc_pct_95) / 2.0,
             max_val=mc_pct_95,
-            notes="10,000-path stochastic parameter simulation confidence band",
+            notes="Simulated 5th and 95th percentiles; the centre mark is their midpoint, not the median",
         ),
     ]
     return bands
