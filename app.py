@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import functools
 import hashlib
+from concurrent.futures import ThreadPoolExecutor
 import hmac
 import html
 import logging
@@ -111,13 +112,18 @@ app.include_router(index_routes.router)
 app.include_router(verify_routes.router)
 
 
+# One dedicated thread for watchdog alerts: incidents are captured in the order they
+# happened, and a burst of slow alerts can't starve the shared default executor.
+_ALERT_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="watchdog-alert")
+
+
 @app.exception_handler(Exception)
 async def unhandled_global_exception_handler(request: Request, exc: Exception):
     logger.exception("Unhandled server exception on %s %s: %s", request.method, request.url.path, exc)
     # Alerting may call a webhook and the mail provider; run it off the event loop and
     # don't wait for it, so a slow provider never delays this or any other request.
     asyncio.get_running_loop().run_in_executor(
-        None,
+        _ALERT_EXECUTOR,
         functools.partial(
             watchdog.capture_runtime_incident,
             category="unhandled_500",
