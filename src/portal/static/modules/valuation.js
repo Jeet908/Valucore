@@ -1176,7 +1176,7 @@ export function renderPainPoints(data) {
         ? '--'
         : `${Math.max(0, lowerIsBetter ? client - ref : ref - client).toFixed(1)}${unit}`);
     const benchSource = bench
-        ? `Industry: Damodaran ${bench.industry} (${bench.sample}, ${bench.firms} firms, ${bench.as_of_date})`
+        ? `Industry: Damodaran ${bench.industry} (${bench.sample}, ${bench.firms} firms in the margin sample, data as of ${bench.as_of_date})`
         : 'Industry: no matching Damodaran industry for this sector';
     const cards = [
         {

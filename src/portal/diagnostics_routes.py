@@ -150,7 +150,10 @@ def get_job_diagnostics(
             "region": benchmark.get("region", region),
             "sector": sector,
             "industry": benchmark.get("industry"),
-            "firms": benchmark.get("firms"),
+            # Firm counts and dates differ by source file.
+            "margin_sample_firms": benchmark.get("firms"),
+            "ev_ebitda_sample_firms": benchmark.get("ev_ebitda_firms"),
+            "file_dates": benchmark.get("file_dates"),
             "as_of_date": benchmark.get("as_of_date"),
             "source": benchmark.get("source"),
             "source_page": benchmark.get("source_page"),

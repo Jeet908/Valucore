@@ -136,7 +136,7 @@ def build_region(folder: Path, suffix: str) -> Dict[str, Any]:
         "ap_to_sales": _column(wc, "Acc Pay"),
     })
     # First EV/EBITDA column is the "only positive EBITDA firms" sample.
-    v = _rows(veb, {"ev_ebitda": _column(veb, "EV/EBITDA", 0)})
+    v = _rows(veb, {"firms": 1, "ev_ebitda": _column(veb, "EV/EBITDA", 0)})
     p = _rows(ps, {"ev_sales": _column(ps, "EV/Sales")})
 
     industries: Dict[str, Dict[str, Any]] = {}
@@ -150,7 +150,10 @@ def build_region(folder: Path, suffix: str) -> Dict[str, Any]:
         dpo = _days(wrow.get("ap_to_sales"), cogs)
         ccc = round(dso + dio - dpo, 1) if None not in (dso, dio, dpo) else None
         industries[name] = {
+            # Firm counts differ by file; "firms" is the margin file's sample and
+            # "ev_ebitda_firms" the EV/EBITDA file's.
             "firms": int(mrow["firms"]) if mrow.get("firms") else None,
+            "ev_ebitda_firms": int(v[name]["firms"]) if v.get(name, {}).get("firms") else None,
             "ebitda_margin_pct": _pct(mrow.get("ebitda_to_sales")),
             "dso_days": dso,
             "dio_days": dio,

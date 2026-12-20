@@ -140,7 +140,9 @@ def get_live_benchmark_multiples(region: str, sector: str) -> Dict[str, Any]:
         "sector": sector,
         "industry": bench["industry"],
         "sample": bench["sample"],
-        "firms": bench["firms"],
+        "firms": bench["firms"],  # the margin file's sample
+        "ev_ebitda_firms": bench["ev_ebitda_firms"],
+        "file_dates": {k: f["updated"] for k, f in bench["files"].items()},
         "as_of_date": bench["as_of_date"],
         "source": bench["source"],
         "source_page": bench["source_page"],

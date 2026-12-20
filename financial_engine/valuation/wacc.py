@@ -58,8 +58,15 @@ def calculate_wacc(
                 erp = usd["equity_risk_premium"]
 
     missing = tuple(name for name, value in (("risk_free_rate", rf), ("equity_risk_premium", erp)) if value <= 0)
+    if missing and region:
+        # The caller asked for the regional fallback and none is sourced: refuse rather
+        # than return a discount rate built on a missing input.
+        raise ValueError(
+            f"Cannot compute WACC for region {region!r}: missing {', '.join(missing)} "
+            "and no sourced fallback outside US. Supply these inputs."
+        )
     if missing:
-        logger.warning("WACC computed with missing inputs %s (region %r): no sourced fallback outside US", missing, region)
+        logger.warning("WACC computed with missing inputs %s; supply them for a usable rate", missing)
 
     ke = rf + beta * erp
 

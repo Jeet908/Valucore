@@ -165,6 +165,7 @@ def _industry_comps(
         basis="industry",
         basis_note=(
             f"Damodaran {bench['industry']} EV/EBITDA {multiple:.2f}x "
-            f"({bench['sample']}, {bench['firms']} firms, updated {bench['as_of_date']}): {bench['files']['vebitda']['url']}"
+            f"({bench['sample']}, {bench['ev_ebitda_firms']} firms in its EV/EBITDA file, "
+            f"file updated {bench['files']['vebitda']['updated']}): {bench['files']['vebitda']['url']}"
         ),
     )

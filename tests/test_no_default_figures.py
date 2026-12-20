@@ -109,10 +109,13 @@ def test_wacc_fallback_only_borrows_damodaran_usd_rates_for_us():
     assert us.risk_free_rate == usd["risk_free_rate"]
     assert us.equity_risk_premium == usd["equity_risk_premium"]
     assert us.missing_inputs == ()
-    india = calculate_wacc(inputs, 0.25, region="INDIA", sector="Technology")
-    assert india.risk_free_rate == 0.0 and india.equity_risk_premium == 0.0
-    # No sourced fallback outside US: the result says its inputs are incomplete.
-    assert india.missing_inputs == ("risk_free_rate", "equity_risk_premium")
+    # No sourced fallback outside US: a regional request with missing inputs is refused.
+    import pytest
+
+    with pytest.raises(ValueError, match="missing risk_free_rate, equity_risk_premium"):
+        calculate_wacc(inputs, 0.25, region="INDIA", sector="Technology")
+    # Without a region the caller gets the result flagged as incomplete.
+    assert calculate_wacc(inputs, 0.25).missing_inputs == ("risk_free_rate", "equity_risk_premium")
 
 
 def test_benchmark_matching_review_cases():
