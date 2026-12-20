@@ -6,6 +6,7 @@ setup(
     description="Production-ready, 100% zero-touch Automated Financial Modeling & Valuation Engine",
     author="Principal Financial Architect & Quantitative Engineer",
     packages=find_packages(),
+    package_data={"financial_engine.benchmarks": ["damodaran.json"]},
     python_requires=">=3.9",
     install_requires=[
         "openpyxl>=3.1.0",

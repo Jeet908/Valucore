@@ -1159,6 +1159,25 @@ export function renderPainPoints(data) {
     const NOT_AVAILABLE = 'Not available for this result';
     // Older results have no "available" flag; they always carried a computed ROIC section.
     const roicReady = Boolean(pts.roic) && pts.roic.available !== false;
+    // Damodaran's published industry figures for this company; absent when no industry matches.
+    const bench = pts.benchmark || null;
+    // null means "not published": keep it null, since Number(null) would read as 0.
+    const benchNum = (key) => {
+        const raw = bench ? bench[key] : null;
+        if (raw === null || raw === undefined || raw === '') return null;
+        const n = Number(raw);
+        return Number.isFinite(n) ? n : null;
+    };
+    const benchCcc = benchNum('ccc_days');
+    const benchMargin = benchNum('ebitda_margin_pct');
+    const benchRoic = benchNum('roic_pct');
+    const fmtBench = (v, unit) => (v === null ? '--' : `${v.toFixed(1)}${unit}`);
+    const gapText = (client, ref, lowerIsBetter, unit) => (client === null || ref === null
+        ? '--'
+        : `${Math.max(0, lowerIsBetter ? client - ref : ref - client).toFixed(1)}${unit}`);
+    const benchSource = bench
+        ? `Industry: Damodaran ${bench.industry} (${bench.sample}, ${bench.firms} firms in the margin sample, data as of ${bench.as_of_date})`
+        : 'Industry: no matching Damodaran industry for this sector';
     const cards = [
         {
             icon: '📦',
@@ -1167,9 +1186,8 @@ export function renderPainPoints(data) {
             impact: pts.ccc && pts.ccc.cash_trapped_cr ? `Cash trapped: ${pts.ccc.cash_trapped_cr} · FCF unlock: +${pts.ccc.fcf_unlock_pct}% with 8-day compression` : '',
             severity: pts.ccc ? pts.ccc.severity : 'low',
             clientVal: pts.ccc ? `${pts.ccc.ccc_days}d` : '--',
-            medianVal: '50d',
-            topQuartile: '25d',
-            gap: pts.ccc ? `${Math.max(0, pts.ccc.ccc_days - 25).toFixed(1)}d` : '--',
+            benchVal: fmtBench(benchCcc, 'd'),
+            gap: gapText(pts.ccc ? Number(pts.ccc.ccc_days) : null, benchCcc, true, 'd'),
             alpha: pts.ccc && pts.ccc.ev_unlock_pct != null ? `+${pts.ccc.ev_unlock_pct}% EV` : '--',
             gaugePct: pts.ccc ? Math.min(100, Math.max(15, (pts.ccc.ccc_days / 100) * 100)) : 0
         },
@@ -1180,9 +1198,8 @@ export function renderPainPoints(data) {
             impact: pts.margin ? `Target EBITDA: ${pts.margin.target_ebitda_margin}% (+250 bps uplift: +${pts.margin.uplift_potential})` : '',
             severity: pts.margin ? pts.margin.severity : 'low',
             clientVal: pts.margin ? `${pts.margin.ebitda_margin}%` : '--',
-            medianVal: '18.0%',
-            topQuartile: '26.0%',
-            gap: pts.margin ? `${Math.max(0, 26.0 - pts.margin.ebitda_margin).toFixed(1)}%` : '--',
+            benchVal: fmtBench(benchMargin, '%'),
+            gap: gapText(pts.margin ? Number(pts.margin.ebitda_margin) : null, benchMargin, false, '%'),
             alpha: pts.margin ? '+250 bps Uplift' : '--',
             gaugePct: pts.margin ? Math.min(100, Math.max(15, (pts.margin.ebitda_margin / 35) * 100)) : 0
         },
@@ -1193,9 +1210,8 @@ export function renderPainPoints(data) {
             impact: roicReady ? (pts.roic.value_destruction ? `⚠ Value Destruction: ${pts.roic.optimal_capex_reallocation}` : `✓ Value Creation: ${pts.roic.optimal_capex_reallocation}`) : '',
             severity: roicReady ? pts.roic.severity : 'low',
             clientVal: roicReady ? `${pts.roic.roic_pct}%` : '--',
-            medianVal: '15.0%',
-            topQuartile: '22.0%',
-            gap: roicReady ? `${Math.max(0, 22.0 - pts.roic.roic_pct).toFixed(1)}%` : '--',
+            benchVal: fmtBench(benchRoic, '%'),
+            gap: gapText(roicReady ? Number(pts.roic.roic_pct) : null, benchRoic, false, '%'),
             alpha: roicReady ? (pts.roic.value_destruction ? 'Eliminate Drag' : 'Reinvest FCF') : '--',
             gaugePct: roicReady ? Math.min(100, Math.max(15, (pts.roic.roic_pct / 30) * 100)) : 0
         }
@@ -1213,8 +1229,7 @@ export function renderPainPoints(data) {
             <div style="background:var(--bg-canvas); border:1px solid var(--border-hairline); border-radius:8px; padding:var(--space-2) var(--space-3); margin:var(--space-3) 0;">
                 <div style="display:flex; justify-content:space-between; align-items:center; font-size:var(--font-xs); color:var(--text-dim); margin-bottom:var(--space-1); font-family:'JetBrains Mono', monospace;">
                     <span>Client: <strong style="color:var(--text-primary);">${c.clientVal}</strong></span>
-                    <span>Median: <strong style="color:var(--text-secondary);">${c.medianVal}</strong></span>
-                    <span>Top Quartile: <strong style="color:var(--accent-odd);">${c.topQuartile}</strong></span>
+                    <span>Industry: <strong style="color:var(--text-secondary);">${c.benchVal}</strong></span>
                 </div>
                 <div style="position:relative; height:6px; background:rgba(255,255,255,0.08); border-radius:3px; overflow:hidden;">
                     <div style="position:absolute; top:0; left:0; height:100%; width:${c.gaugePct}%; background:${c.severity === 'high' ? 'var(--accent-odd)' : '#10b981'}; border-radius:3px;"></div>
@@ -1226,6 +1241,7 @@ export function renderPainPoints(data) {
             </div>
 
             <div style="font-size:var(--font-sm); color:var(--accent-odd); font-weight:600; line-height:1.4;">${c.impact}</div>
+            <div style="font-size:var(--font-xs); color:var(--text-dim); margin-top:var(--space-2);">${escapeHtml(benchSource)}</div>
         </div>
     `).join('');
     panel.style.display = 'block';

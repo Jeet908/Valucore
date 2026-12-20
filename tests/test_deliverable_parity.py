@@ -129,7 +129,7 @@ def test_unified_kernel_parity_nvda():
 
 
 def test_peer_comps_not_defaulting_to_indian_food():
-    """Verify semiconductor companies receive tech comps instead of Indian food companies."""
+    """Semiconductor companies are valued on Damodaran's Semiconductor multiple, not invented peers."""
     res_us = run_comps_analysis(
         target_ebitda=30.0,
         target_net_income=25.0,
@@ -139,12 +139,14 @@ def test_peer_comps_not_defaulting_to_indian_food():
         sector="US AI & Cloud Semiconductors",
         region="US",
     )
-    tickers = [p.ticker for p in res_us.peers]
-    assert "BRITANNIA.NS" not in tickers, "Semiconductor comps must NOT include Britannia"
-    assert "BIKAJI.NS" not in tickers, "Semiconductor comps must NOT include Bikaji"
-    assert any(t in tickers for t in ["AMD", "AVGO", "QCOM", "INTC", "TSM"]), (
-        f"Semiconductor comps must include real semiconductor peers, got: {tickers}"
-    )
+    from financial_engine.benchmarks import dataset
+
+    multiple = dataset()["regions"]["US"]["industries"]["Semiconductor"]["ev_ebitda"]
+    assert res_us.basis == "industry"
+    assert res_us.peers == []
+    assert "Damodaran Semiconductor" in res_us.basis_note
+    assert res_us.ev_ebitda_stats.median == multiple
+    assert abs(res_us.implied_ev_median - 30.0 * multiple) < 1e-9
 
 
 def test_closed_loop_cash_roll_forward():

@@ -3,6 +3,7 @@ Interactive Standalone HTML5/CSS3/JavaScript Financial Dashboard Generator.
 Renders interactive financial statements, waterfall charts, 2D sensitivity heatmaps, and Monte Carlo distributions.
 """
 
+import html as html_lib
 import json
 from typing import Dict, Any
 from financial_engine.engine import FinancialModel
@@ -525,10 +526,11 @@ tr.highlight-row td {{ background: rgba(56, 189, 248, 0.08); font-weight: 600; }
         <h3 style="margin-bottom: 12px; font-size: 15px;">Alternative Valuation Methodologies</h3>
         <table>
           <tbody>
-            <tr class="header-row"><th colspan="2" style="text-align:left;">TRADING COMPS (INDUSTRY PEERS)</th></tr>
-            <tr><td>Peer Median EV/EBITDA Multiple</td><td>{comps.ev_ebitda_stats.median:.1f}x</td></tr>
-            <tr><td>Peer Median P/E Multiple</td><td>{comps.p_e_stats.median:.1f}x</td></tr>
-            <tr><td>Comps Implied Share Price</td><td style="font-weight:700; color:var(--accent-blue);">{meta.currency.value} {comps.implied_price_per_share:.0f}</td></tr>
+            <tr class="header-row"><th colspan="2" style="text-align:left;">{"TRADING COMPS (INDUSTRY MULTIPLE)" if comps.basis == "industry" else "TRADING COMPS (PEERS)"}</th></tr>
+            <tr><td>EV/EBITDA Multiple</td><td>{(f"{comps.ev_ebitda_stats.median:.1f}x" if comps.ev_ebitda_stats.median else "—")}</td></tr>
+            <tr><td>P/E Multiple</td><td>{(f"{comps.p_e_stats.median:.1f}x" if comps.p_e_stats.median else "—")}</td></tr>
+            <tr><td>Comps Implied Share Price</td><td style="font-weight:700; color:var(--accent-blue);">{(f"{meta.currency.value} {comps.implied_price_per_share:.0f}" if comps.basis != "unavailable" else "—")}</td></tr>
+            <tr><td>Multiple Source</td><td>{html_lib.escape(comps.basis_note) if comps.basis_note else "Supplied peer set"}</td></tr>
             <tr class="header-row"><th colspan="2" style="text-align:left;">LBO SPONSOR SCREENING (5-YR HOLD)</th></tr>
             <tr><td>Entry / Exit Multiple</td><td>{lbo.entry_enterprise_value / (m.income_statement.ebitda[2] if len(m.income_statement.ebitda)>2 else 1):.1f}x</td></tr>
             <tr><td>Sponsor Equity Invested</td><td>{lbo.sponsor_equity_invested:,.1f}</td></tr>

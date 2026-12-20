@@ -24,6 +24,8 @@ class ExecutiveMemoGenerator:
         scenarios = m.scenarios
         comps = m.comps_result
         lbo = m.lbo_result
+        comps_ok = comps.basis != "unavailable"
+        comps_label = "Industry Multiple" if comps.basis == "industry" else "Peer Comps"
 
         curr_p = cfg.valuation_inputs.current_market_price or dcf.value_per_share
         upside = ((dcf.value_per_share / curr_p) - 1.0) * 100.0 if curr_p > 0 else 0.0
@@ -103,14 +105,15 @@ The Automated Financial Modeling & Valuation Engine has completed a 100% zero-to
 * **Accounting Model Integrity:** **100% VERIFIED** (Assets == Liabilities + Equity with 0.00 discrepancy across all historical and 5 forecast years).
 * **Source / Mapping:** {meta.description}
 
-| Metric | Base DCF | Peer Comps | Sponsor LBO (5-Yr) | Monte Carlo Median | Prob-Weighted Scenario |
+| Metric | Base DCF | {comps_label} | Sponsor LBO (5-Yr) | Monte Carlo Median | Prob-Weighted Scenario |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Implied Price** | **{meta.currency.value} {dcf.value_per_share:.0f}** | {meta.currency.value} {comps.implied_price_per_share:.0f} | — | {meta.currency.value} {mc.median_price:.0f} | {meta.currency.value} {scenarios.expected_value_per_share:.0f} |
-| **Enterprise Value** | {dcf.enterprise_value:,.1f} | {comps.implied_ev_median:,.1f} | {lbo.entry_enterprise_value:,.1f} | — | — |
-| **Key Multiple** | {(f"{dcf.enterprise_value / ebitda_last:.1f}x" if ebitda_last else "N/A")} EV/EBITDA | {comps.ev_ebitda_stats.median:.1f}x EV/EBITDA | {lbo.moic:.2f}x MoIC | — | — |
-| **Implied Return** | {upside:+.1f}% | {(f"{((comps.implied_price_per_share/curr_p)-1)*100:+.1f}%" if curr_p else "N/A")} | {lbo.irr*100:.1f}% IRR | — | {(f"{((scenarios.expected_value_per_share/curr_p)-1)*100:+.1f}%" if curr_p else "N/A")} |
+| **Implied Price** | **{meta.currency.value} {dcf.value_per_share:.0f}** | {(f"{meta.currency.value} {comps.implied_price_per_share:.0f}" if comps_ok else "—")} | — | {meta.currency.value} {mc.median_price:.0f} | {meta.currency.value} {scenarios.expected_value_per_share:.0f} |
+| **Enterprise Value** | {dcf.enterprise_value:,.1f} | {(f"{comps.implied_ev_median:,.1f}" if comps_ok else "—")} | {lbo.entry_enterprise_value:,.1f} | — | — |
+| **Key Multiple** | {(f"{dcf.enterprise_value / ebitda_last:.1f}x" if ebitda_last else "N/A")} EV/EBITDA | {(f"{comps.ev_ebitda_stats.median:.1f}x EV/EBITDA" if comps_ok else "—")} | {lbo.moic:.2f}x MoIC | — | — |
+| **Implied Return** | {upside:+.1f}% | {(f"{((comps.implied_price_per_share/curr_p)-1)*100:+.1f}%" if (curr_p and comps_ok) else "N/A")} | {lbo.irr*100:.1f}% IRR | — | {(f"{((scenarios.expected_value_per_share/curr_p)-1)*100:+.1f}%" if curr_p else "N/A")} |
 
 The LBO column reports sponsor returns and enterprise value, not a per-share valuation.
+{(f"Multiple source: {comps.basis_note}" if comps.basis_note else "")}
 
 ---
 

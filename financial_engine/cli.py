@@ -83,7 +83,10 @@ def run_pipeline(
         print(f" ENTERPRISE VALUE:  {meta.currency.value} {dcf.enterprise_value:,.2f} {meta.currency_unit.split()[-1]}")
         print(f" EQUITY VALUE:      {meta.currency.value} {dcf.equity_value:,.2f} {meta.currency_unit.split()[-1]}")
         print(f" WACC:              {dcf.wacc*100:.2f}% (Discount Rate)")
-        print(f" PEER COMPS PRICE:  {meta.currency.value} {model.comps_result.implied_price_per_share:.2f} (Median EV/EBITDA)")
+        if model.comps_result.basis == "unavailable":
+            print(f" COMPS PRICE:       not available ({model.comps_result.basis_note})")
+        else:
+            print(f" COMPS PRICE:       {meta.currency.value} {model.comps_result.implied_price_per_share:.2f} ({model.comps_result.basis} EV/EBITDA)")
         print(f" SPONSOR LBO IRR:   {model.lbo_result.irr*100:.1f}% (5-Year Holding Period)")
         print(f" MONTE CARLO MEDIAN:{meta.currency.value} {mc.median_price:.2f} (95% VaR: {meta.currency.value} {mc.pct_5:.2f})")
         print(f" PROB UNDERVALUED:  {mc.prob_undervalued:.1f}%")
@@ -138,9 +141,14 @@ def run_pipeline(
                 "terminal_value": dcf.terminal_value_gordon,
                 "pv_terminal_value": dcf.pv_terminal_value_gordon,
             },
+            # An unavailable comps value is null, never a computed-looking 0.
             "comps": {
-                "implied_price_per_share": model.comps_result.implied_price_per_share,
-                "median_ev_ebitda": model.comps_result.ev_ebitda_stats.median,
+                "implied_price_per_share": (None if model.comps_result.basis == "unavailable"
+                                            else model.comps_result.implied_price_per_share),
+                "median_ev_ebitda": (None if model.comps_result.basis == "unavailable"
+                                     else model.comps_result.ev_ebitda_stats.median),
+                "basis": model.comps_result.basis,
+                "basis_note": model.comps_result.basis_note,
             },
             "lbo": {
                 "moic": model.lbo_result.moic,

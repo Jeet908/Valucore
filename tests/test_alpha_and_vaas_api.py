@@ -1,7 +1,7 @@
 """
 Verification Suite for C-Suite Decision & Alpha API and Metered VaaS Platform.
 Tests:
-1. Top-Quartile peer benchmarking math across DSO, DIO, DPO, EBITDA margin, and ROIC-vs-WACC spread.
+1. Industry benchmarking against Damodaran's published figures across DSO, DIO, DPO, EBITDA margin and ROIC.
 2. POST /api/v1/diagnostics/what-if simulation preserving Max Err: 0.000000e+00 across all 6 invariants.
 3. Scoped API Key lifecycle: creation, X-API-Key authentication, scope enforcement (403), rate limiting (429), revocation (401), and APIUsageEvent metering.
 """
@@ -18,7 +18,8 @@ from fastapi.testclient import TestClient
 
 from app import app
 from financial_engine.engine import FinancialEngine
-from financial_engine.reporting.pain_points import DEFAULT_QUARTILES, diagnose_pain_points
+from financial_engine.benchmarks import dataset
+from financial_engine.reporting.pain_points import diagnose_pain_points
 from src.mesh.regulatory_mesh import get_live_benchmark_multiples
 from src.portal import database
 from src.portal.database import (
@@ -34,60 +35,62 @@ from src.portal.database import (
 )
 
 
-def test_top_quartile_peer_benchmarking_math():
+def test_industry_benchmarking_math():
     """
-    Verify top-quartile peer benchmarking math across DSO, DIO, DPO, EBITDA margin,
-    and ROIC-vs-WACC spread with quantified operational prescriptions.
+    Pain points compare the client with Damodaran's published industry figures, and
+    every benchmark value is the dataset's own number with its source attached.
     """
     engine = FinancialEngine.from_template("kaveri_foods")
     model = engine.solve(run_mc=False, run_scenarios=False)
 
-    # Fetch live top-quartile distributions
     benchmark = get_live_benchmark_multiples(region="INDIA", sector="Consumer & Food Processing")
-    assert "quartiles" in benchmark
-    assert "dso" in benchmark["quartiles"]
-    assert "ebitda_margin" in benchmark["quartiles"]
+    assert benchmark["available"] is True
+    assert benchmark["industry"] == "Food Processing"
+    published = dataset()["regions"]["INDIA"]["industries"]["Food Processing"]
+    assert benchmark["benchmarks"]["ccc"] == published["ccc_days"]
+    assert benchmark["benchmarks"]["ebitda_margin"] == published["ebitda_margin_pct"]
+    assert "Damodaran" in benchmark["source"]
+    assert benchmark["files"]["wcdata"]["url"].endswith("wcdataIndia.xls")
 
     pain_points = diagnose_pain_points(model, wacc=model.wacc, peer_benchmark=benchmark)
-    assert len(pain_points) == 3
-
-    # Check that items have priority ranks 1, 2, 3
-    ranks = [p["priority_rank"] for p in pain_points]
-    assert ranks == [1, 2, 3]
-
+    assert [p["priority_rank"] for p in pain_points] == [1, 2, 3]
     for p in pain_points:
-        assert "category" in p
-        assert "summary" in p
-        assert "client_value" in p
-        assert "peer_median" in p
-        assert "peer_top_quartile" in p
-        assert "gap_to_top_quartile" in p
-        assert "implied_ev_unlock" in p
-        assert "valuation_alpha_pct" in p
-        assert "owner_role" in p
-        assert "action_playbook" in p
+        for key in ("category", "summary", "client_value", "industry_benchmark", "gap_to_benchmark",
+                    "benchmark_source", "implied_ev_unlock", "valuation_alpha_pct", "owner_role"):
+            assert key in p
         assert len(p["action_playbook"]) > 10
-        assert p["gap_to_top_quartile"] >= 0.0
+        assert p["benchmark_source"] == benchmark["source"]
+        assert "peer_top_quartile" not in p
 
-    # Specifically verify Working Capital & CCC item
     ccc_item = next(p for p in pain_points if p["category"] == "Working Capital & CCC")
-    assert "dso_breakdown" in ccc_item
-    assert "dio_breakdown" in ccc_item
-    assert "dpo_breakdown" in ccc_item
-    assert ccc_item["dso_breakdown"]["client_value"] > 0
-    assert ccc_item["dso_breakdown"]["peer_top_quartile"] > 0
-    assert ccc_item["cash_trapped"] >= 0.0
+    assert ccc_item["industry_benchmark"] == published["ccc_days"]
+    assert ccc_item["gap_to_benchmark"] == round(max(0.0, ccc_item["metric_value"] - published["ccc_days"]), 2)
+    assert ccc_item["dso_breakdown"]["industry_benchmark"] == published["dso_days"]
+    assert ccc_item["dpo_breakdown"]["industry_benchmark"] == published["dpo_days"]
 
-    # Specifically verify Operating Margins item
     margin_item = next(p for p in pain_points if p["category"] == "Operating Margins")
-    assert margin_item["client_value"] > 0.0
-    assert margin_item["peer_top_quartile"] >= margin_item["peer_median"]
+    assert margin_item["industry_benchmark"] == published["ebitda_margin_pct"]
     assert margin_item["annual_ebitda_opportunity"] >= 0.0
 
-    # Specifically verify Capital Allocation item
     roic_item = next(p for p in pain_points if p["category"] == "Capital Allocation")
-    assert roic_item["client_value"] > 0.0
-    assert roic_item["peer_top_quartile"] > 0.0
+    assert roic_item["industry_benchmark"] == published["roic_pct"]
+
+
+def test_unmatched_sector_gets_no_benchmark():
+    """A sector with no Damodaran industry gets None, never a default figure."""
+    engine = FinancialEngine.from_template("kaveri_foods")
+    model = engine.solve(run_mc=False, run_scenarios=False)
+
+    benchmark = get_live_benchmark_multiples(region="INDIA", sector="Artisanal pottery")
+    assert benchmark["available"] is False
+    assert benchmark["benchmarks"] == {}
+
+    for p in diagnose_pain_points(model, wacc=model.wacc, peer_benchmark=benchmark):
+        assert p["industry_benchmark"] is None
+        assert p["gap_to_benchmark"] is None
+        assert p["benchmark_source"] is None
+    for p in diagnose_pain_points(model, wacc=model.wacc):
+        assert p["industry_benchmark"] is None
 
 
 def test_diagnostics_what_if_and_invariants():

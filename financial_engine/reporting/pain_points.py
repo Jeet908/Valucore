@@ -299,15 +299,17 @@ def diagnose(model_data: Dict[str, Any], wacc: Optional[float] = None) -> PainPo
     return report
 
 
-DEFAULT_QUARTILES: Dict[str, Dict[str, float]] = {
-    "dso": {"p25": 35.0, "p50": 52.0, "p75": 75.0, "top_quartile": 35.0},
-    "dio": {"p25": 25.0, "p50": 45.0, "p75": 70.0, "top_quartile": 25.0},
-    "dpo": {"p25": 30.0, "p50": 45.0, "p75": 65.0, "top_quartile": 65.0},
-    "ccc": {"p25": 25.0, "p50": 50.0, "p75": 85.0, "top_quartile": 25.0},
-    "ebitda_margin": {"p25": 12.0, "p50": 18.0, "p75": 26.0, "top_quartile": 26.0},
-    "roic": {"p25": 9.0, "p50": 15.0, "p75": 22.0, "top_quartile": 22.0},
-    "roic_wacc_spread_bps": {"p25": 150.0, "p50": 550.0, "p75": 1250.0, "top_quartile": 1250.0},
-}
+def _benchmarks(peer_benchmark: Optional[Dict[str, Any]]) -> Dict[str, Optional[float]]:
+    """Sourced industry figures from get_live_benchmark_multiples; empty when there are none."""
+    if not peer_benchmark or not peer_benchmark.get("available"):
+        return {}
+    return dict(peer_benchmark.get("benchmarks") or {})
+
+
+def _gap(value: Optional[float], benchmark: Optional[float], lower_is_better: bool) -> Optional[float]:
+    if value is None or benchmark is None:
+        return None
+    return round(max(0.0, (value - benchmark) if lower_is_better else (benchmark - value)), 2)
 
 
 def diagnose_pain_points(
@@ -317,7 +319,8 @@ def diagnose_pain_points(
 ) -> List[Dict[str, Any]]:
     """
     Runs diagnostic and returns a ranked list of C-Suite pain point dictionaries
-    benchmarked against top-quartile global peers with quantified operational prescriptions.
+    compared with Damodaran's published industry figures when peer_benchmark carries them
+    (see get_live_benchmark_multiples); with none, the comparison fields are None.
     """
     if isinstance(model_or_data, dict):
         model_data = model_or_data
@@ -365,20 +368,9 @@ def diagnose_pain_points(
 
     report = diagnose(model_data, wacc=wacc)
 
-    # Resolve peer benchmarks & quartile distributions
-    q_bench = DEFAULT_QUARTILES.copy()
-    if peer_benchmark and "quartiles" in peer_benchmark:
-        q_bench.update(peer_benchmark["quartiles"])
-    elif isinstance(model_data.get("peer_benchmark"), dict) and "quartiles" in model_data["peer_benchmark"]:
-        q_bench.update(model_data["peer_benchmark"]["quartiles"])
-
-    dso_q = q_bench.get("dso", DEFAULT_QUARTILES["dso"])
-    dio_q = q_bench.get("dio", DEFAULT_QUARTILES["dio"])
-    dpo_q = q_bench.get("dpo", DEFAULT_QUARTILES["dpo"])
-    ccc_q = q_bench.get("ccc", DEFAULT_QUARTILES["ccc"])
-    ebitda_q = q_bench.get("ebitda_margin", DEFAULT_QUARTILES["ebitda_margin"])
-    roic_q = q_bench.get("roic", DEFAULT_QUARTILES["roic"])
-    spread_q = q_bench.get("roic_wacc_spread_bps", DEFAULT_QUARTILES["roic_wacc_spread_bps"])
+    bench = _benchmarks(peer_benchmark)
+    bench_source = peer_benchmark.get("source") if bench else None
+    bench_industry = peer_benchmark.get("industry") if bench else None
 
     # Base figures for financial capitalization
     revenue = model_data.get("revenue", model_data.get("is_revenue", []))
@@ -393,18 +385,18 @@ def diagnose_pain_points(
 
     # 1. Working Capital & CCC
     ccc_val = report.ccc.ccc
-    ccc_top = ccc_q.get("top_quartile", ccc_q.get("p25", 25.0))
-    ccc_median = ccc_q.get("p50", 50.0)
-    ccc_gap = round(max(0.0, ccc_val - ccc_top), 1)
+    ccc_bench = bench.get("ccc")
+    ccc_gap = _gap(ccc_val, ccc_bench, lower_is_better=True)
     ccc_alpha_pct = _round_or_none(report.ccc.ev_unlock_pct)
     ccc_ev_unlock = round(ccc_alpha_pct / 100.0 * ev_base, 2) if (ccc_alpha_pct is not None and ev_base) else None
 
     # 2. Operating Margins
     margin_val = report.margin.ebitda_margin
-    margin_top = ebitda_q.get("top_quartile", ebitda_q.get("p75", 26.0))
-    margin_median = ebitda_q.get("p50", 18.0)
-    margin_gap = round(max(0.0, margin_top - margin_val), 2)
-    if margin_gap > 0 and last_rev:
+    margin_bench = bench.get("ebitda_margin")
+    margin_gap = _gap(margin_val, margin_bench, lower_is_better=False)
+    # A supplied benchmark decides the opportunity, including a zero gap; the model's
+    # own uplift scenario is used only when there is no benchmark to compare with.
+    if margin_gap is not None and last_rev:
         margin_ebitda_opp = round((margin_gap / 100.0) * last_rev, 2)
     else:
         margin_ebitda_opp = round(report.margin.uplift_potential, 2)
@@ -414,15 +406,14 @@ def diagnose_pain_points(
 
     # 3. Capital Allocation / ROIC vs WACC
     roic_val = report.roic.roic_pct
-    roic_top = roic_q.get("top_quartile", roic_q.get("p75", 22.0))
-    roic_median = roic_q.get("p50", 15.0)
+    roic_bench = bench.get("roic")
     roic_ready = report.roic.available
-    roic_gap = round(max(0.0, roic_top - roic_val), 2) if roic_ready else None
+    roic_gap = _gap(roic_val, roic_bench, lower_is_better=False) if roic_ready else None
     if roic_ready and report.roic.value_destruction:
         roic_ebitda_opp = round(max(0.0, (report.roic.wacc_pct - roic_val) / 100.0 * report.roic.invested_capital), 2)
     else:
         roic_ebitda_opp = 0.0 if roic_ready else None
-    roic_ev_unlock = round(report.roic.invested_capital * (roic_gap / 100.0), 2) if roic_ready else None
+    roic_ev_unlock = round(report.roic.invested_capital * (roic_gap / 100.0), 2) if roic_gap is not None else None
     roic_alpha_pct = share_of_ev(roic_ev_unlock)
     roic_missing = "Not available: the model has no EBIT, tax rate, invested capital or WACC to compare."
 
@@ -430,13 +421,19 @@ def diagnose_pain_points(
         {
             "category": "Working Capital & CCC",
             "summary": f"Cash Conversion Cycle is {report.ccc.ccc:.1f} days with {report.ccc.cash_trapped_cr:,.1f} trapped in working capital.",
-            "growth_prescription": f"Compress receivable DSO & inventory DIO to reach top-quartile {ccc_top:.1f} days, unlocking ~{report.ccc.fcf_unlock_pct:.1f}% incremental FCF.",
+            "growth_prescription": (
+                (f"Compress receivable DSO & inventory DIO toward the {bench_industry} industry figure of {ccc_bench:.1f} days. "
+                 if ccc_gap else
+                 (f"Cash cycle is already at or below the {bench_industry} industry figure of {ccc_bench:.1f} days. "
+                  if ccc_bench is not None else ""))
+                + f"Separately, an 8-day cycle compression scenario would add ~{report.ccc.fcf_unlock_pct:.1f}% FCF."
+            ),
             "severity": report.ccc.severity,
             "metric_value": report.ccc.ccc,
             "client_value": round(ccc_val, 1),
-            "peer_median": round(ccc_median, 1),
-            "peer_top_quartile": round(ccc_top, 1),
-            "gap_to_top_quartile": ccc_gap,
+            "industry_benchmark": ccc_bench,
+            "gap_to_benchmark": ccc_gap,
+            "benchmark_source": bench_source,
             "cash_trapped": round(report.ccc.cash_trapped_cr, 2),
             "annual_ebitda_opportunity": 0.0,
             "implied_ev_unlock": ccc_ev_unlock,
@@ -445,33 +442,31 @@ def diagnose_pain_points(
             "action_playbook": "Shorten customer credit terms from net-60 to net-30, deploy automated dunning, and shift supplier purchases to dynamic discounting.",
             "dso_breakdown": {
                 "client_value": report.ccc.dso,
-                "peer_median": dso_q.get("p50", 52.0),
-                "peer_top_quartile": dso_q.get("top_quartile", 35.0),
-                "gap": round(max(0.0, report.ccc.dso - dso_q.get("top_quartile", 35.0)), 1),
+                "industry_benchmark": bench.get("dso"),
+                "gap": _gap(report.ccc.dso, bench.get("dso"), lower_is_better=True),
             },
             "dio_breakdown": {
                 "client_value": report.ccc.dio,
-                "peer_median": dio_q.get("p50", 45.0),
-                "peer_top_quartile": dio_q.get("top_quartile", 25.0),
-                "gap": round(max(0.0, report.ccc.dio - dio_q.get("top_quartile", 25.0)), 1),
+                "industry_benchmark": bench.get("dio"),
+                "gap": _gap(report.ccc.dio, bench.get("dio"), lower_is_better=True),
             },
             "dpo_breakdown": {
                 "client_value": report.ccc.dpo,
-                "peer_median": dpo_q.get("p50", 45.0),
-                "peer_top_quartile": dpo_q.get("top_quartile", 65.0),
-                "gap": round(max(0.0, dpo_q.get("top_quartile", 65.0) - report.ccc.dpo), 1),
+                "industry_benchmark": bench.get("dpo"),
+                "gap": _gap(report.ccc.dpo, bench.get("dpo"), lower_is_better=False),
             },
         },
         {
             "category": "Operating Margins",
             "summary": f"EBITDA margin currently at {report.margin.ebitda_margin:.1f}% (COGS: {report.margin.cogs_pct:.1f}%, SG&A: {report.margin.sga_pct:.1f}%).",
-            "growth_prescription": f"Implement procurement discipline to reach peer top-quartile EBITDA margin of {margin_top:.1f}% (+{margin_ebitda_opp:,.1f} annual opportunity).",
+            "growth_prescription": (f"Implement procurement discipline to reach the {bench_industry} industry EBITDA margin of {margin_bench:.1f}% (+{margin_ebitda_opp:,.1f} annual opportunity)."
+                                    if margin_bench is not None else f"Implement procurement discipline (+{margin_ebitda_opp:,.1f} annual opportunity)."),
             "severity": report.margin.severity,
             "metric_value": report.margin.ebitda_margin,
             "client_value": round(margin_val, 2),
-            "peer_median": round(margin_median, 2),
-            "peer_top_quartile": round(margin_top, 2),
-            "gap_to_top_quartile": margin_gap,
+            "industry_benchmark": margin_bench,
+            "gap_to_benchmark": margin_gap,
+            "benchmark_source": bench_source,
             "cash_trapped": 0.0,
             "annual_ebitda_opportunity": margin_ebitda_opp,
             "implied_ev_unlock": margin_ev_unlock,
@@ -487,9 +482,9 @@ def diagnose_pain_points(
             "severity": report.roic.severity,
             "metric_value": report.roic.roic_pct if roic_ready else None,
             "client_value": round(roic_val, 2) if roic_ready else None,
-            "peer_median": round(roic_median, 2),
-            "peer_top_quartile": round(roic_top, 2),
-            "gap_to_top_quartile": roic_gap,
+            "industry_benchmark": roic_bench,
+            "gap_to_benchmark": roic_gap,
+            "benchmark_source": bench_source,
             "cash_trapped": 0.0,
             "annual_ebitda_opportunity": roic_ebitda_opp,
             "implied_ev_unlock": roic_ev_unlock,

@@ -3,7 +3,11 @@ WACC and CAPM Cost of Capital calculation engine with Hamada unlevering/releveri
 """
 
 from dataclasses import dataclass
+import logging
+
 from financial_engine.core.types import ValuationInputs
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -19,6 +23,9 @@ class WACCResult:
     debt_weight: float
     equity_weight: float
     wacc: float
+    # Inputs that were missing (zero or negative) and could not be filled from a
+    # sourced figure; a non-empty tuple means this WACC rests on incomplete inputs.
+    missing_inputs: tuple = ()
 
 
 def calculate_wacc(
@@ -32,22 +39,34 @@ def calculate_wacc(
     Ke = Rf + Beta * ERP
     Kd_after = Kd * (1 - t)
     WACC = We * Ke + Wd * Kd_after
-    Optionally enriches baseline inputs from the live SectorBenchmark store.
+    A missing US risk-free rate or equity risk premium (region "US") is taken from
+    Damodaran's published US-dollar inputs; other regions get no fallback, since a
+    US-dollar rate would be wrong for their currency.
     """
     rf = inputs.risk_free_rate
     beta = inputs.beta
     erp = inputs.equity_risk_premium
 
-    if region and sector and (rf <= 0 or erp <= 0):
-        try:
-            from src.mesh.regulatory_mesh import get_live_benchmark_multiples
-            bench = get_live_benchmark_multiples(region, sector)
-            if rf <= 0:
-                rf = bench.get("risk_free_rate", rf)
-            if erp <= 0:
-                erp = bench.get("equity_risk_premium", erp)
-        except Exception:
-            pass
+    if region and (rf <= 0 or erp <= 0):
+        from financial_engine.benchmarks import region_key, usd_cost_of_capital_inputs
+
+        if region_key(region) == "US":
+            usd = usd_cost_of_capital_inputs()
+            if rf <= 0 and usd["risk_free_rate"]:
+                rf = usd["risk_free_rate"]
+            if erp <= 0 and usd["equity_risk_premium"]:
+                erp = usd["equity_risk_premium"]
+
+    missing = tuple(name for name, value in (("risk_free_rate", rf), ("equity_risk_premium", erp)) if value <= 0)
+    if missing and region:
+        # The caller asked for the regional fallback and none is sourced: refuse rather
+        # than return a discount rate built on a missing input.
+        raise ValueError(
+            f"Cannot compute WACC for region {region!r}: missing {', '.join(missing)} "
+            "and no sourced fallback outside US. Supply these inputs."
+        )
+    if missing:
+        logger.warning("WACC computed with missing inputs %s; supply them for a usable rate", missing)
 
     ke = rf + beta * erp
 
@@ -70,6 +89,7 @@ def calculate_wacc(
         debt_weight=wd,
         equity_weight=we,
         wacc=wacc,
+        missing_inputs=missing,
     )
 
 
