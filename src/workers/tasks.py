@@ -1012,6 +1012,8 @@ def daily_benchmark_refresh_task(self) -> dict[str, Any]:
             "source": result.get("source"),
             # Every source file's date, since Damodaran does not refresh all files together.
             "dataset_dates": sorted({d for b in result.get("benchmarks", []) for d in b.get("file_dates", {}).values()}),
+            # Which file carries which date, per region (EVAGlobal.xls can lag the rest).
+            "file_dates": {b["region"]: b.get("file_dates", {}) for b in result.get("benchmarks", [])},
             "industries": result.get("total_benchmarks_synced", 0),
             "timestamp": utc_now().isoformat(),
         }

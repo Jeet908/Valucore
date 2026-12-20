@@ -44,9 +44,10 @@ class CompsResult:
     ev_ebitda_stats: MultiplesSummary
     p_e_stats: MultiplesSummary
     ev_revenue_stats: MultiplesSummary
-    implied_ev_median: float
-    implied_equity_median: float
-    implied_price_per_share: float
+    # None when basis is "unavailable": no sourced multiple means no valuation, not 0.
+    implied_ev_median: Optional[float]
+    implied_equity_median: Optional[float]
+    implied_price_per_share: Optional[float]
     # Where the multiples came from: "peers" (supplied peer set), "industry" (Damodaran
     # industry aggregate) or "unavailable" (no sourced multiple, so no comps value).
     basis: str = "peers"
@@ -122,7 +123,7 @@ def _empty_comps(note: str) -> CompsResult:
     empty = MultiplesSummary(0, 0, 0, 0, 0, 0)
     return CompsResult(
         peers=[], ev_ebitda_stats=empty, p_e_stats=empty, ev_revenue_stats=empty,
-        implied_ev_median=0.0, implied_equity_median=0.0, implied_price_per_share=0.0,
+        implied_ev_median=None, implied_equity_median=None, implied_price_per_share=None,
         basis="unavailable", basis_note=note,
     )
 

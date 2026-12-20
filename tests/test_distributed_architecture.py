@@ -174,6 +174,8 @@ def test_celery_daily_benchmark_refresh_task():
     # The task reports the bundled Damodaran dataset; it no longer claims a refresh.
     assert result["status"] == "dataset_reported"
     assert result["dataset_dates"] == ["2025-01-05", "2026-01-05"]
+    assert result["file_dates"]["APAC"]["EVA"] == "2025-01-05"
+    assert result["file_dates"]["APAC"]["margin"] == "2026-01-05"
     assert result["industries"] > 300
     assert "timestamp" in result
 

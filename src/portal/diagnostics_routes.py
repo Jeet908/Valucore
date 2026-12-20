@@ -158,6 +158,12 @@ def get_job_diagnostics(
             "files": benchmark.get("files"),
             "industry_ev_ebitda": benchmark.get("industry_ev_ebitda"),
             "benchmarks": benchmark.get("benchmarks", {}),
+            # Earlier response fields, kept so existing clients still parse the response.
+            # The industry figures above replace them: Damodaran publishes aggregates,
+            # not a peer list or quartiles, so these stay empty.
+            "peer_tickers": [],
+            "median_ev_ebitda": None,
+            "quartiles": {},
         },
         "roic_vs_wacc_spread_bps": roic_wacc_spread_bps,
         "total_alpha_unlock_pct": total_alpha_unlock_pct,

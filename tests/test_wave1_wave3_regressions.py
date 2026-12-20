@@ -100,7 +100,7 @@ def test_wave1_bank_clean_surplus_fcfe_and_dcf_ufcf_and_comps():
     # Damodaran publishes no EV/EBITDA for banks (the multiple does not apply to them),
     # so a bank gets no comps value rather than another industry's multiple.
     assert comps_fin.basis == "unavailable"
-    assert comps_fin.peers == [] and comps_fin.implied_price_per_share == 0.0
+    assert comps_fin.peers == [] and comps_fin.implied_price_per_share is None
 
 
 def test_wave1_excel_sensitivity_and_exec_summary_links():

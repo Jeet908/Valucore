@@ -94,7 +94,7 @@ def test_comps_without_peers_or_industry_is_unavailable_not_invented():
 
     res = run_comps_analysis(100.0, 50.0, 400.0, 20.0, 10.0, region="US", sector="Artisanal pottery")
     assert res.basis == "unavailable"
-    assert res.peers == [] and res.implied_price_per_share == 0.0
+    assert res.peers == [] and res.implied_price_per_share is None
     assert "pottery" in res.basis_note
 
 
