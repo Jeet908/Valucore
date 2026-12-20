@@ -1915,13 +1915,14 @@ class ExecutivePackCompiler:
             # Startup cohort / burn / runway view
             self._add_card(slide, 0.8, 1.8, 5.6, 4.8)
             sm = base.get("startup_metrics")
-            arr = getattr(sm, "arr", 14.4)
-            mrr = getattr(sm, "mrr", arr / 12.0)
-            ndr = getattr(sm, "net_dollar_retention", 122.0)
-            cac = getattr(sm, "cac", 0.03)
-            ltv = getattr(sm, "ltv", 0.80)
-            burn = getattr(sm, "burn_rate", 1.5)
-            runway = getattr(sm, "runway_months", 24.0)
+            # A metric the model lacks shows as "—"; never a stand-in figure.
+            arr = getattr(sm, "arr", None)
+            mrr = getattr(sm, "mrr", None)
+            ndr = getattr(sm, "net_dollar_retention", None)
+            cac = getattr(sm, "cac", None)
+            ltv = getattr(sm, "ltv", None)
+            burn = getattr(sm, "burn_rate", None)
+            runway = getattr(sm, "runway_months", None)
 
             saas_rows = [
                 ["ARR Run Rate", _fmt_currency(arr, 2)],
@@ -1929,9 +1930,9 @@ class ExecutivePackCompiler:
                 ["Net Dollar Retention (NDR)", _fmt_pct(ndr, 1)],
                 ["CAC Acquisition Cost", _fmt_currency(cac, 2)],
                 ["Customer Lifetime Value", _fmt_currency(ltv, 2)],
-                ["LTV / CAC Ratio", f"{ltv/cac:.1f}x" if cac else "—"],
+                ["LTV / CAC Ratio", f"{ltv/cac:.1f}x" if (ltv is not None and cac) else "—"],
                 ["Monthly Net Cash Burn", _fmt_currency(burn, 2)],
-                ["Capital Runway", f"{runway:.0f} Months"],
+                ["Capital Runway", f"{runway:.0f} Months" if runway is not None else "—"],
             ]
             self._add_pptx_table(slide, 1.0, 2.4, 5.2, 4.0, ["SaaS Metric", "Value"], saas_rows, [3.2, 2.0])
         else:
@@ -1972,21 +1973,21 @@ class ExecutivePackCompiler:
         ff_rows = [
             [
                 "Bear Case",
-                _fmt_currency(dcf_bear.get("enterprise_value", 0.0), 1),
-                _fmt_currency(dcf_bear.get("equity_value", 0.0), 1),
-                _fmt_currency(dcf_bear.get("price_per_share", 0.0), 2),
+                _fmt_currency(dcf_bear.get("enterprise_value"), 1),
+                _fmt_currency(dcf_bear.get("equity_value"), 1),
+                _fmt_currency(dcf_bear.get("price_per_share"), 2),
             ],
             [
                 "Base Case",
-                _fmt_currency(dcf_base.get("enterprise_value", 0.0), 1),
-                _fmt_currency(dcf_base.get("equity_value", 0.0), 1),
-                _fmt_currency(dcf_base.get("price_per_share", 0.0), 2),
+                _fmt_currency(dcf_base.get("enterprise_value"), 1),
+                _fmt_currency(dcf_base.get("equity_value"), 1),
+                _fmt_currency(dcf_base.get("price_per_share"), 2),
             ],
             [
                 "Bull Case",
-                _fmt_currency(dcf_bull.get("enterprise_value", 0.0), 1),
-                _fmt_currency(dcf_bull.get("equity_value", 0.0), 1),
-                _fmt_currency(dcf_bull.get("price_per_share", 0.0), 2),
+                _fmt_currency(dcf_bull.get("enterprise_value"), 1),
+                _fmt_currency(dcf_bull.get("equity_value"), 1),
+                _fmt_currency(dcf_bull.get("price_per_share"), 2),
             ],
         ]
         self._add_pptx_table(slide, 7.3, 2.4, 5.0, 3.8, ff_headers, ff_rows, [1.4, 1.2, 1.2, 1.2])
