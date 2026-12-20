@@ -418,6 +418,7 @@ async def upgrade_subscription_plan(
     stripe_key = os.environ.get("STRIPE_SECRET_KEY")
     stripe_live = subscription.provider == "stripe" and bool(stripe_key) and stripe is not None
     stripe_cancel: Any = None
+    snapshot_sub_id = subscription.provider_subscription_id
 
     # For live Stripe, Stripe's price is the source of truth: only short-circuit
     # when Stripe already bills the requested tier, so a retry can repair drift.
@@ -440,6 +441,11 @@ async def upgrade_subscription_plan(
                 stripe_plan = _plan_for_stripe_price(_stripe_item_price_id(stripe_sub))
                 if stripe_plan == payload.plan_key:
                     if subscription.plan_key == payload.plan_key:
+                        # A retry on the billed tier still repairs a drifted cancel flag.
+                        _reload_if_current(db, subscription, snapshot_sub_id)
+                        subscription.cancel_at_period_end = bool(stripe_sub.get("cancel_at_period_end"))
+                        subscription.updated_at = utc_now()
+                        db.commit()
                         return {
                             "status": "unchanged",
                             "plan_key": payload.plan_key,
@@ -480,6 +486,8 @@ async def upgrade_subscription_plan(
     elif subscription.provider not in {"sandbox", "razorpay_demo", "trial", "saml_sso"}:
         raise HTTPException(status_code=409, detail="Current subscription provider does not support self-serve upgrades.")
 
+    if stripe_live:
+        _reload_if_current(db, subscription, snapshot_sub_id)
     subscription.plan_key = payload.plan_key
     if stripe_live:
         if stripe_cancel is not None:
@@ -494,6 +502,20 @@ async def upgrade_subscription_plan(
         "account": account_summary(db, user),
         "message": f"Successfully upgraded to {payload.plan_key.title()}!",
     }
+
+
+def _reload_if_current(db: Session, subscription: Subscription, snapshot_sub_id: str | None) -> None:
+    """Re-read the row under a lock; refuse the write if a webhook or checkout changed it meanwhile."""
+    db.refresh(subscription, with_for_update=True)
+    if (
+        subscription.provider_subscription_id != snapshot_sub_id
+        or subscription.status not in {"active", "trialing", "authenticated"}
+    ):
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Your subscription changed while this request ran. Reload billing and try again.",
+        )
 
 
 @router.post("/cancel")
