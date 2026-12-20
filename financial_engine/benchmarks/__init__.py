@@ -61,6 +61,12 @@ _REGION_ALIASES = {
     "INDIA": "INDIA", "IN": "INDIA",
     "UK_EU": "UK_EU", "UK": "UK_EU", "EU": "UK_EU", "EUROPE": "UK_EU",
     "APAC": "APAC", "GLOBAL": "APAC",
+    # Country and area codes the earlier mesh lookup accepted.
+    "NORTH_AMERICA": "US", "IND": "INDIA",
+    "GB": "UK_EU", "EUR": "UK_EU", "DE": "UK_EU", "FR": "UK_EU", "CH": "UK_EU", "NL": "UK_EU",
+    "ASIA": "APAC", "JP": "APAC", "JAPAN": "APAC", "HK": "APAC", "HONG KONG": "APAC",
+    "CN": "APAC", "CHINA": "APAC", "HK_CN": "APAC", "SG": "APAC", "SINGAPORE": "APAC",
+    "AU": "APAC", "AUS": "APAC", "AUSTRALIA": "APAC",
 }
 
 

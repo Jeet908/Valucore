@@ -119,6 +119,8 @@ def test_benchmark_matching_review_cases():
     from financial_engine.benchmarks import dataset, industry_benchmark, region_key
 
     assert region_key("United States") == "US" and region_key("united  states") == "US"
+    for code, key in (("JP", "APAC"), ("Hong Kong", "APAC"), ("AU", "APAC"), ("DE", "UK_EU"), ("GB", "UK_EU"), ("IND", "INDIA")):
+        assert region_key(code) == key
     for aggregate in ("Total Market", "Total Market (without financials)", "Grand Total"):
         assert industry_benchmark("UK_EU", aggregate) is None
         assert industry_benchmark("US", aggregate) is None
