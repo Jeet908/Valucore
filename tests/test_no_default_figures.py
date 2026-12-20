@@ -173,3 +173,29 @@ def test_bank_comps_explains_missing_multiple():
     res = run_comps_analysis(100.0, 50.0, 400.0, 0.0, 10.0, region="US", sector="Regional bank")
     assert res.basis == "unavailable"
     assert "Banks (Regional)" in res.basis_note and "no EV/EBITDA" in res.basis_note
+
+
+def test_pptx_startup_slide_shows_dash_for_missing_metrics():
+    from types import SimpleNamespace
+
+    from pptx import Presentation
+
+    from src.exporters.executive_pack import ExecutivePackCompiler
+
+    exporter = ExecutivePackCompiler.__new__(ExecutivePackCompiler)
+    prs = Presentation()
+    base = {"startup_metrics": SimpleNamespace(arr=12.0)}  # every other metric missing
+    exporter._slide_7_sensitivity_football_field(
+        prs, {"currency": "USD"}, base, {"enterprise_value": 100.0}, {}, {}, True, None
+    )
+    cells = [
+        cell.text
+        for shape in prs.slides[-1].shapes
+        if shape.has_table
+        for row in shape.table.rows
+        for cell in row.cells
+    ]
+    for stand_in in ("14.4", "122", "0.03", "0.8", "1.5", "24 Months"):
+        assert not any(stand_in in c for c in cells), stand_in
+    assert "12.0" in " ".join(cells)
+    assert cells.count("—") >= 6 + 8  # 6 missing metrics + LTV/CAC; 8 missing scenario cells
