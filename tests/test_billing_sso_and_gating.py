@@ -467,6 +467,7 @@ def test_tier_gating_feature_matrix_and_403_rejection():
     assert has_plan_feature("business", "api_keys") is True
     assert has_plan_feature("enterprise", "white_label_export") is True
 
+    import pytest
     from fastapi import HTTPException
 
     with database.SessionLocal() as db:
@@ -877,3 +878,96 @@ def test_stripe_upgrade_keeps_scheduled_cancellation(monkeypatch):
         asyncio.run(upgrade_subscription_plan(UpgradePlanRequest(plan_key="business"), req, user=user, db=db))
         db.refresh(sub)
         assert sub.cancel_at_period_end is True
+
+
+def _stripe_upgrade_setup(monkeypatch, stripe_state, modify=None):
+    from types import SimpleNamespace
+
+    from src.portal import billing as billing_module
+
+    fake_stripe = SimpleNamespace(
+        api_key=None,
+        Subscription=SimpleNamespace(
+            retrieve=lambda sub_id: stripe_state,
+            modify=modify or (lambda sub_id, **kwargs: stripe_state),
+        ),
+    )
+    monkeypatch.setattr(billing_module, "stripe", fake_stripe)
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_placeholder")
+    monkeypatch.setenv("STRIPE_PRICE_ID_PRO_USD", "price_pro_usd")
+    monkeypatch.setenv("STRIPE_PRICE_ID_BUSINESS_USD", "price_business_usd")
+
+
+def _upgrade_request():
+    from starlette.requests import Request
+
+    req = Request({"type": "http", "method": "POST", "path": "/api/v1/billing/upgrade", "headers": [], "session": {}, "app": app})
+    req.state.is_guest = True
+    return req
+
+
+def test_stripe_same_tier_retry_syncs_cancellation_flag(monkeypatch):
+    """A retry on the tier Stripe already bills still copies Stripe's cancel flag."""
+    import asyncio
+
+    from src.portal.billing import UpgradePlanRequest, upgrade_subscription_plan
+
+    init_database()
+    _stripe_upgrade_setup(monkeypatch, {
+        "cancel_at_period_end": True,
+        "items": {"data": [{"id": "si_1", "price": {"id": "price_business_usd", "currency": "usd"}}]},
+    })
+    with database.SessionLocal() as db:
+        user = _create_test_user(db, f"same_{uuid.uuid4().hex[:8]}@firm.example", plan_key="business")
+        sub = db.get(Subscription, user.id)
+        sub.provider = "stripe"
+        sub.provider_subscription_id = "sub_same_1"
+        sub.cancel_at_period_end = False
+        db.commit()
+
+        result = asyncio.run(upgrade_subscription_plan(UpgradePlanRequest(plan_key="business"), _upgrade_request(), user=user, db=db))
+        db.refresh(sub)
+        assert result["status"] == "unchanged"
+        assert sub.cancel_at_period_end is True
+
+
+def test_stripe_upgrade_refuses_write_when_subscription_replaced(monkeypatch):
+    """If a checkout swaps the subscription mid-request, the old subscription's flag is not written."""
+    import asyncio
+
+    import pytest
+    from fastapi import HTTPException
+
+    from src.portal.billing import UpgradePlanRequest, upgrade_subscription_plan
+
+    init_database()
+    holder = {}
+
+    def modify(sub_id, **kwargs):
+        # Simulate a concurrent checkout webhook replacing the subscription row.
+        with database.SessionLocal() as other:
+            row = other.get(Subscription, holder["user_id"])
+            row.provider_subscription_id = "sub_new_2"
+            row.cancel_at_period_end = False
+            other.commit()
+        return {"cancel_at_period_end": True, "items": {"data": [{"id": "si_1", "price": {"id": "price_business_usd", "currency": "usd"}}]}}
+
+    _stripe_upgrade_setup(monkeypatch, {
+        "cancel_at_period_end": True,
+        "items": {"data": [{"id": "si_1", "price": {"id": "price_pro_usd", "currency": "usd"}}]},
+    }, modify=modify)
+    with database.SessionLocal() as db:
+        user = _create_test_user(db, f"swap_{uuid.uuid4().hex[:8]}@firm.example", plan_key="pro")
+        holder["user_id"] = user.id
+        sub = db.get(Subscription, user.id)
+        sub.provider = "stripe"
+        sub.provider_subscription_id = "sub_old_1"
+        db.commit()
+
+        with pytest.raises(HTTPException) as err:
+            asyncio.run(upgrade_subscription_plan(UpgradePlanRequest(plan_key="business"), _upgrade_request(), user=user, db=db))
+        assert err.value.status_code == 409
+        db.refresh(sub)
+        assert sub.provider_subscription_id == "sub_new_2"
+        assert sub.cancel_at_period_end is False
+        assert sub.plan_key == "pro"
