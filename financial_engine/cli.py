@@ -141,9 +141,12 @@ def run_pipeline(
                 "terminal_value": dcf.terminal_value_gordon,
                 "pv_terminal_value": dcf.pv_terminal_value_gordon,
             },
+            # An unavailable comps value is null, never a computed-looking 0.
             "comps": {
-                "implied_price_per_share": model.comps_result.implied_price_per_share,
-                "median_ev_ebitda": model.comps_result.ev_ebitda_stats.median,
+                "implied_price_per_share": (None if model.comps_result.basis == "unavailable"
+                                            else model.comps_result.implied_price_per_share),
+                "median_ev_ebitda": (None if model.comps_result.basis == "unavailable"
+                                     else model.comps_result.ev_ebitda_stats.median),
                 "basis": model.comps_result.basis,
                 "basis_note": model.comps_result.basis_note,
             },

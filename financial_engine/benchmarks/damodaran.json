@@ -1276,34 +1276,6 @@
      "roic_pct": 24.17,
      "roic_wacc_spread_bps": 1820.0
     },
-    "Total Market": {
-     "beta": 1.04,
-     "ccc_days": -733.4,
-     "cost_of_capital_pct": 7.94,
-     "dio_days": 71.5,
-     "dpo_days": 908.8,
-     "dso_days": 103.9,
-     "ebitda_margin_pct": 14.0,
-     "ev_ebitda": 12.73,
-     "ev_sales": 2.82,
-     "firms": 48156,
-     "roic_pct": 6.74,
-     "roic_wacc_spread_bps": -120.0
-    },
-    "Total Market (without financials)": {
-     "beta": 1.077,
-     "ccc_days": 53.6,
-     "cost_of_capital_pct": 8.84,
-     "dio_days": 75.8,
-     "dpo_days": 80.9,
-     "dso_days": 58.7,
-     "ebitda_margin_pct": 14.77,
-     "ev_ebitda": 11.72,
-     "ev_sales": 2.33,
-     "firms": 43056,
-     "roic_pct": 10.62,
-     "roic_wacc_spread_bps": 178.0
-    },
     "Transportation": {
      "beta": 0.964,
      "ccc_days": 11.4,
@@ -1505,7 +1477,7 @@
      "ev_sales": 4.46,
      "firms": 35,
      "roic_pct": null,
-     "roic_wacc_spread_bps": 150000.0
+     "roic_wacc_spread_bps": null
     },
     "Banks (Regional)": {
      "beta": 0.741,
@@ -1519,7 +1491,7 @@
      "ev_sales": 5.73,
      "firms": 6,
      "roic_pct": null,
-     "roic_wacc_spread_bps": 150000.0
+     "roic_wacc_spread_bps": null
     },
     "Beverage (Alcoholic)": {
      "beta": 0.95,
@@ -1575,7 +1547,7 @@
      "ev_sales": 3.53,
      "firms": 186,
      "roic_pct": null,
-     "roic_wacc_spread_bps": 150000.0
+     "roic_wacc_spread_bps": null
     },
     "Building Materials": {
      "beta": 0.822,
@@ -1883,7 +1855,7 @@
      "ev_sales": 16.29,
      "firms": 291,
      "roic_pct": null,
-     "roic_wacc_spread_bps": 150000.0
+     "roic_wacc_spread_bps": null
     },
     "Food Processing": {
      "beta": 0.804,
@@ -1986,7 +1958,7 @@
     "Homebuilding": {
      "beta": -1.875,
      "ccc_days": -117.9,
-     "cost_of_capital_pct": 4200.0,
+     "cost_of_capital_pct": null,
      "dio_days": 0.0,
      "dpo_days": 532.7,
      "dso_days": 414.8,
@@ -1995,7 +1967,7 @@
      "ev_sales": 14.78,
      "firms": 1,
      "roic_pct": -0.02,
-     "roic_wacc_spread_bps": 420000.0
+     "roic_wacc_spread_bps": null
     },
     "Hospitals/Healthcare Facilities": {
      "beta": 0.528,
@@ -2655,34 +2627,6 @@
      "roic_pct": 25.89,
      "roic_wacc_spread_bps": 2083.0
     },
-    "Total Market": {
-     "beta": 0.766,
-     "ccc_days": -624.8,
-     "cost_of_capital_pct": 8.28,
-     "dio_days": 72.5,
-     "dpo_days": 833.2,
-     "dso_days": 135.9,
-     "ebitda_margin_pct": 12.6,
-     "ev_ebitda": 19.3,
-     "ev_sales": 3.14,
-     "firms": 5170,
-     "roic_pct": 6.68,
-     "roic_wacc_spread_bps": -160.0
-    },
-    "Total Market (without financials)": {
-     "beta": 0.785,
-     "ccc_days": 54.8,
-     "cost_of_capital_pct": 8.8,
-     "dio_days": 82.4,
-     "dpo_days": 67.6,
-     "dso_days": 40.0,
-     "ebitda_margin_pct": 14.45,
-     "ev_ebitda": 15.77,
-     "ev_sales": 2.71,
-     "firms": 4523,
-     "roic_pct": 11.17,
-     "roic_wacc_spread_bps": 237.0
-    },
     "Transportation": {
      "beta": 1.129,
      "ccc_days": 12.8,
@@ -2728,7 +2672,7 @@
     "Utility (General)": {
      "beta": 0.0,
      "ccc_days": null,
-     "cost_of_capital_pct": 1500.0,
+     "cost_of_capital_pct": null,
      "dio_days": null,
      "dpo_days": null,
      "dso_days": null,
@@ -2737,7 +2681,7 @@
      "ev_sales": null,
      "firms": null,
      "roic_pct": null,
-     "roic_wacc_spread_bps": 150000.0
+     "roic_wacc_spread_bps": null
     },
     "Utility (Water)": {
      "beta": 1.371,
@@ -3262,7 +3206,7 @@
      "ev_sales": 7.26,
      "firms": 146,
      "roic_pct": null,
-     "roic_wacc_spread_bps": 150000.0
+     "roic_wacc_spread_bps": null
     },
     "Food Processing": {
      "beta": 0.465,
@@ -3305,20 +3249,6 @@
      "firms": 53,
      "roic_pct": 5.81,
      "roic_wacc_spread_bps": 21.0
-    },
-    "Grand Total": {
-     "beta": 0.91,
-     "ccc_days": -795.1,
-     "cost_of_capital_pct": 6.88,
-     "dio_days": 64.2,
-     "dpo_days": 908.7,
-     "dso_days": 49.4,
-     "ebitda_margin_pct": 14.64,
-     "ev_ebitda": null,
-     "ev_sales": 2.34,
-     "firms": 6560,
-     "roic_pct": 8.1,
-     "roic_wacc_spread_bps": 122.0
     },
     "Green & Renewable Energy": {
      "beta": 0.718,
@@ -4048,20 +3978,6 @@
      "roic_pct": 12.91,
      "roic_wacc_spread_bps": 826.0
     },
-    "Total Market (without financials)": {
-     "beta": 0.922,
-     "ccc_days": 34.5,
-     "cost_of_capital_pct": 7.64,
-     "dio_days": 69.2,
-     "dpo_days": 86.8,
-     "dso_days": 52.1,
-     "ebitda_margin_pct": 15.7,
-     "ev_ebitda": 9.39,
-     "ev_sales": 1.86,
-     "firms": 5757,
-     "roic_pct": 13.01,
-     "roic_wacc_spread_bps": 537.0
-    },
     "Transportation": {
      "beta": 0.778,
      "ccc_days": 3.7,
@@ -4641,7 +4557,7 @@
      "ev_sales": 18.91,
      "firms": 176,
      "roic_pct": null,
-     "roic_wacc_spread_bps": 150000.0
+     "roic_wacc_spread_bps": null
     },
     "Food Processing": {
      "beta": 0.607,
@@ -5412,34 +5328,6 @@
      "firms": 10,
      "roic_pct": 63.08,
      "roic_wacc_spread_bps": 5614.0
-    },
-    "Total Market": {
-     "beta": 0.912,
-     "ccc_days": -254.6,
-     "cost_of_capital_pct": 6.96,
-     "dio_days": 46.9,
-     "dpo_days": 478.2,
-     "dso_days": 176.7,
-     "ebitda_margin_pct": 16.56,
-     "ev_ebitda": 16.46,
-     "ev_sales": 3.97,
-     "firms": 5994,
-     "roic_pct": 8.96,
-     "roic_wacc_spread_bps": 199.0
-    },
-    "Total Market (without financials)": {
-     "beta": 0.991,
-     "ccc_days": 32.3,
-     "cost_of_capital_pct": 7.72,
-     "dio_days": 50.0,
-     "dpo_days": 62.9,
-     "dso_days": 45.2,
-     "ebitda_margin_pct": 17.42,
-     "ev_ebitda": 14.02,
-     "ev_sales": 3.46,
-     "firms": 4822,
-     "roic_pct": 15.07,
-     "roic_wacc_spread_bps": 735.0
     },
     "Transportation": {
      "beta": 0.86,

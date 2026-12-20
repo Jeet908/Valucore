@@ -123,8 +123,10 @@ def get_job_diagnostics(
     roic_wacc_spread_bps = (round(model_roic["spread_pct"] * 100.0, 1)
                             if model_roic.get("available") and model_roic.get("spread_pct") is not None else None)
 
-    # Total alpha unlock: sum of potential upside across gaps to the industry benchmark
-    total_alpha_unlock_pct = round(sum(p.get("valuation_alpha_pct") or 0.0 for p in pain_points), 2)
+    # Total alpha unlock, with what each part rests on, so a total built partly from
+    # scenarios or with missing parts is never read as a full benchmark-backed estimate.
+    alpha_breakdown = [_alpha_component(p) for p in pain_points]
+    total_alpha_unlock_pct = round(sum(c["valuation_alpha_pct"] or 0.0 for c in alpha_breakdown), 2)
 
     compute_ms = (time.time() - t0) * 1000.0
     record_api_usage(
@@ -159,10 +161,27 @@ def get_job_diagnostics(
         },
         "roic_vs_wacc_spread_bps": roic_wacc_spread_bps,
         "total_alpha_unlock_pct": total_alpha_unlock_pct,
+        "alpha_unlock_breakdown": alpha_breakdown,
+        "alpha_unlock_complete": all(c["basis"] != "not_computed" for c in alpha_breakdown),
         "pain_points": pain_points,
         "top_recommendation": model_report.get("top_recommendation", ""),
         "as_of": utc_now().isoformat(),
     }
+
+
+def _alpha_component(item: dict) -> dict:
+    """One pain point's share of the alpha total and its basis: an industry benchmark gap,
+    a fixed model scenario (CCC compression, margin uplift), or not computed."""
+    alpha = item.get("valuation_alpha_pct")
+    if alpha is None:
+        basis = "not_computed"
+    elif item.get("category") == "Working Capital & CCC":
+        basis = "scenario"
+    elif item.get("industry_benchmark") is not None:
+        basis = "industry_benchmark"
+    else:
+        basis = "scenario"
+    return {"category": item.get("category"), "valuation_alpha_pct": alpha, "basis": basis}
 
 
 @router.post("/what-if")

@@ -17,7 +17,7 @@ _DATA_FILE = Path(__file__).with_name("damodaran.json")
 
 # Damodaran's "Total Market" rows mix banks and insurers into working capital, so they
 # are never offered as a benchmark.
-_EXCLUDED = {"total market", "total market (without financials)"}
+_EXCLUDED = {"total market", "total market (without financials)", "grand total"}
 
 # Keyword -> Damodaran industry, checked in order; the first keyword found in the
 # sector text wins. Sectors that name a Damodaran industry exactly match it directly.
@@ -57,7 +57,7 @@ _SECTOR_KEYWORDS: tuple[tuple[str, str], ...] = (
 )
 
 _REGION_ALIASES = {
-    "US": "US", "USA": "US", "UNITED STATES": "US",
+    "US": "US", "USA": "US", "UNITED_STATES": "US",
     "INDIA": "INDIA", "IN": "INDIA",
     "UK_EU": "UK_EU", "UK": "UK_EU", "EU": "UK_EU", "EUROPE": "UK_EU",
     "APAC": "APAC", "GLOBAL": "APAC",
@@ -84,13 +84,21 @@ def region_for_currency(currency: Optional[str]) -> str:
     return "APAC"
 
 
+def _normalise_region(value: str) -> str:
+    return "_".join(str(value or "").strip().upper().split())
+
+
+_REGION_ALIASES = {_normalise_region(k): v for k, v in _REGION_ALIASES.items()}
+
+
 def region_key(region: Optional[str]) -> Optional[str]:
-    return _REGION_ALIASES.get(str(region or "").strip().upper().replace(" ", "_"))
+    return _REGION_ALIASES.get(_normalise_region(region))
 
 
 def match_industry(sector: Optional[str], industries: Dict[str, Any]) -> Optional[str]:
     text = str(sector or "").strip().lower()
-    if not text:
+    # Whole-market aggregates are never a benchmark, by exact name or by keyword.
+    if not text or text in _EXCLUDED:
         return None
     for name in industries:
         if name.lower() == text and name.lower() not in _EXCLUDED:

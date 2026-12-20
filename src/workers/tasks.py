@@ -997,14 +997,23 @@ def generate_pack_task(
 )
 def daily_benchmark_refresh_task(self) -> dict[str, Any]:
     """
-    Daily 00:00 UTC Celery Beat cron task updating SectorBenchmark tables across US, India, UK/EU.
+    Daily 00:00 UTC check of the industry benchmark dataset in use. Benchmarks are
+    Damodaran's published figures bundled with the release
+    (financial_engine/benchmarks/damodaran.json), so this reports which dataset is
+    loaded and its date; it does not refresh anything.
     """
-    logger.info("[*] Celery Beat 00:00 UTC: Syncing daily sector benchmarks & SEC/Screener/CompaniesHouse indices...")
+    logger.info("[*] Celery Beat 00:00 UTC: reporting the bundled industry benchmark dataset...")
     try:
         from src.mesh.regulatory_mesh import RegulatoryDataMesh
         mesh = RegulatoryDataMesh()
         result = mesh.sync_all_regions()
-        return {"status": "refreshed", "synced": result.get("total_benchmarks_synced", 0), "timestamp": utc_now().isoformat()}
+        return {
+            "status": "dataset_reported",
+            "source": result.get("source"),
+            "dataset_dates": sorted({b["as_of_date"] for b in result.get("benchmarks", [])}),
+            "industries": result.get("total_benchmarks_synced", 0),
+            "timestamp": utc_now().isoformat(),
+        }
     except Exception as exc:
         logger.warning("Regulatory mesh sync failed: %s", exc)
         return {"status": "error", "error": str(exc), "timestamp": utc_now().isoformat()}

@@ -59,10 +59,18 @@ def _header_row(sheet: xlrd.sheet.Sheet) -> int:
     raise ValueError("No 'Industry Name' header row found")
 
 
-def _number(value: Any) -> Optional[float]:
-    if isinstance(value, (int, float)) and value == value:  # excludes NaN
-        return float(value)
-    return None
+# Whole-market rows ("Total Market", Europe's "Grand Total") mix every industry,
+# banks included, so they are never stored as a benchmark.
+AGGREGATE_ROWS = {"total market", "total market (without financials)", "grand total"}
+
+
+def _number(sheet: xlrd.sheet.Sheet, row: int, col: int) -> Optional[float]:
+    """A numeric cell's value; None for text, blanks and Excel errors (#DIV/0!, #N/A...),
+    whose cell_value() is an integer error code, not a figure."""
+    if col >= sheet.ncols or sheet.cell_type(row, col) != xlrd.XL_CELL_NUMBER:
+        return None
+    value = sheet.cell_value(row, col)
+    return float(value) if value == value else None  # excludes NaN
 
 
 def _rows(sheet: xlrd.sheet.Sheet, columns: Dict[str, int]) -> Dict[str, Dict[str, Optional[float]]]:
@@ -70,9 +78,9 @@ def _rows(sheet: xlrd.sheet.Sheet, columns: Dict[str, int]) -> Dict[str, Dict[st
     out: Dict[str, Dict[str, Optional[float]]] = {}
     for i in range(_header_row(sheet) + 1, sheet.nrows):
         name = str(sheet.cell_value(i, 0)).strip()
-        if not name:
+        if not name or name.lower() in AGGREGATE_ROWS:
             continue
-        out[name] = {key: _number(sheet.cell_value(i, col)) for key, col in columns.items()}
+        out[name] = {key: _number(sheet, i, col) for key, col in columns.items()}
     return out
 
 
@@ -89,7 +97,7 @@ def _labelled_value(sheet: xlrd.sheet.Sheet, label: str) -> Optional[float]:
     """Value in column C of the row whose column A starts with `label` (EVA sheet inputs)."""
     for i in range(_header_row(sheet)):
         if str(sheet.cell_value(i, 0)).strip().lower().startswith(label.lower()):
-            return _number(sheet.cell_value(i, 2))
+            return _number(sheet, i, 2)
     return None
 
 

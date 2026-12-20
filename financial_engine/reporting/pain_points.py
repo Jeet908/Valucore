@@ -394,7 +394,9 @@ def diagnose_pain_points(
     margin_val = report.margin.ebitda_margin
     margin_bench = bench.get("ebitda_margin")
     margin_gap = _gap(margin_val, margin_bench, lower_is_better=False)
-    if margin_gap and last_rev:
+    # A supplied benchmark decides the opportunity, including a zero gap; the model's
+    # own uplift scenario is used only when there is no benchmark to compare with.
+    if margin_gap is not None and last_rev:
         margin_ebitda_opp = round((margin_gap / 100.0) * last_rev, 2)
     else:
         margin_ebitda_opp = round(report.margin.uplift_potential, 2)
@@ -419,8 +421,13 @@ def diagnose_pain_points(
         {
             "category": "Working Capital & CCC",
             "summary": f"Cash Conversion Cycle is {report.ccc.ccc:.1f} days with {report.ccc.cash_trapped_cr:,.1f} trapped in working capital.",
-            "growth_prescription": (f"Compress receivable DSO & inventory DIO toward the {bench_industry} industry figure of {ccc_bench:.1f} days, unlocking ~{report.ccc.fcf_unlock_pct:.1f}% incremental FCF."
-                                    if ccc_bench is not None else f"Compress receivable DSO & inventory DIO, unlocking ~{report.ccc.fcf_unlock_pct:.1f}% incremental FCF."),
+            "growth_prescription": (
+                (f"Compress receivable DSO & inventory DIO toward the {bench_industry} industry figure of {ccc_bench:.1f} days. "
+                 if ccc_gap else
+                 (f"Cash cycle is already at or below the {bench_industry} industry figure of {ccc_bench:.1f} days. "
+                  if ccc_bench is not None else ""))
+                + f"Separately, an 8-day cycle compression scenario would add ~{report.ccc.fcf_unlock_pct:.1f}% FCF."
+            ),
             "severity": report.ccc.severity,
             "metric_value": report.ccc.ccc,
             "client_value": round(ccc_val, 1),

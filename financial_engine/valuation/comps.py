@@ -141,8 +141,13 @@ def _industry_comps(
     from financial_engine.benchmarks import industry_benchmark
 
     bench = industry_benchmark(region, sector)
-    if not bench or not bench.get("ev_ebitda"):
+    if not bench:
         return _empty_comps(f"No peer set supplied and no Damodaran industry matches sector {sector!r}.")
+    if not bench.get("ev_ebitda"):
+        return _empty_comps(
+            f"Sector matches Damodaran {bench['industry']} ({bench['sample']}), which publishes no "
+            "EV/EBITDA multiple for it, so no comps value."
+        )
     if target_ebitda <= 0:
         return _empty_comps("EBITDA is not positive, so an EV/EBITDA multiple cannot value the company.")
     multiple = bench["ev_ebitda"]

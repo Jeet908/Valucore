@@ -1161,7 +1161,13 @@ export function renderPainPoints(data) {
     const roicReady = Boolean(pts.roic) && pts.roic.available !== false;
     // Damodaran's published industry figures for this company; absent when no industry matches.
     const bench = pts.benchmark || null;
-    const benchNum = (key) => (bench && Number.isFinite(Number(bench[key])) ? Number(bench[key]) : null);
+    // null means "not published": keep it null, since Number(null) would read as 0.
+    const benchNum = (key) => {
+        const raw = bench ? bench[key] : null;
+        if (raw === null || raw === undefined || raw === '') return null;
+        const n = Number(raw);
+        return Number.isFinite(n) ? n : null;
+    };
     const benchCcc = benchNum('ccc_days');
     const benchMargin = benchNum('ebitda_margin_pct');
     const benchRoic = benchNum('roic_pct');

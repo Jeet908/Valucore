@@ -110,3 +110,45 @@ def test_wacc_fallback_only_borrows_damodaran_usd_rates_for_us():
     assert us.equity_risk_premium == usd["equity_risk_premium"]
     india = calculate_wacc(inputs, 0.25, region="INDIA", sector="Technology")
     assert india.risk_free_rate == 0.0 and india.equity_risk_premium == 0.0
+
+
+def test_benchmark_matching_review_cases():
+    from financial_engine.benchmarks import dataset, industry_benchmark, region_key
+
+    assert region_key("United States") == "US" and region_key("united  states") == "US"
+    for aggregate in ("Total Market", "Total Market (without financials)", "Grand Total"):
+        assert industry_benchmark("UK_EU", aggregate) is None
+        assert industry_benchmark("US", aggregate) is None
+    for region in dataset()["regions"].values():
+        assert not {"Total Market", "Grand Total"} & set(region["industries"])
+
+
+def test_excel_error_cells_are_not_stored_as_figures():
+    from financial_engine.benchmarks import dataset
+
+    india = dataset()["regions"]["INDIA"]["industries"]
+    # These cells hold Excel errors in EVAIndia.xls; their error codes are not figures.
+    assert india["Homebuilding"]["cost_of_capital_pct"] is None
+    assert india["Banks (Regional)"]["roic_wacc_spread_bps"] is None
+
+
+def test_zero_margin_gap_gives_zero_opportunity_and_no_upward_ccc_target():
+    from src.mesh.regulatory_mesh import get_live_benchmark_multiples
+
+    bench = get_live_benchmark_multiples(region="US", sector="Food Processing")
+    items = {i["category"]: i for i in diagnose_pain_points(FULL, wacc=0.11, peer_benchmark=bench)}
+    margin = items["Operating Margins"]
+    assert margin["gap_to_benchmark"] == 0.0
+    assert margin["annual_ebitda_opportunity"] == 0.0
+    ccc = items["Working Capital & CCC"]
+    if ccc["gap_to_benchmark"] == 0.0:
+        assert "toward the" not in ccc["growth_prescription"]
+        assert "already at or below" in ccc["growth_prescription"]
+
+
+def test_bank_comps_explains_missing_multiple():
+    from financial_engine.valuation.comps import run_comps_analysis
+
+    res = run_comps_analysis(100.0, 50.0, 400.0, 0.0, 10.0, region="US", sector="Regional bank")
+    assert res.basis == "unavailable"
+    assert "Banks (Regional)" in res.basis_note and "no EV/EBITDA" in res.basis_note
