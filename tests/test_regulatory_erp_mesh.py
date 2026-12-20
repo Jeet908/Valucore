@@ -40,18 +40,8 @@ def test_regulatory_mesh_multi_region_polling_and_benchmarks():
     init_database()
     mesh = RegulatoryDataMesh()
 
-    # 1. Test individual regional polling endpoints
-    sec_data = mesh.poll_sec_edgar("NVDA")
-    assert sec_data["source_system"] == "SEC_EDGAR_XBRL"
-    assert "facts" in sec_data
-
-    india_data = mesh.poll_screener_india("HAL")
-    assert india_data["source_system"] == "SCREENER_IN_NSE"
-    assert india_data["standard"] == "IND_AS_SCHEDULE_III"
-
-    uk_data = mesh.poll_companies_house_uk("00044579")
-    assert uk_data["source_system"] == "UK_COMPANIES_HOUSE"
-    assert uk_data["accounting_standard"] == "UK_IFRS"
+    # The mesh serves no hard-coded filing data.
+    assert not any(name.startswith("poll_") for name in dir(mesh))
 
     # 2. The daily sync reports the Damodaran dataset in use, per region
     sync_res = mesh.sync_all_regions(as_of_date="2026-11-19")
