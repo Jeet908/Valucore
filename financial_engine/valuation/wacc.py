@@ -3,7 +3,11 @@ WACC and CAPM Cost of Capital calculation engine with Hamada unlevering/releveri
 """
 
 from dataclasses import dataclass
+import logging
+
 from financial_engine.core.types import ValuationInputs
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -19,6 +23,9 @@ class WACCResult:
     debt_weight: float
     equity_weight: float
     wacc: float
+    # Inputs that were missing (zero or negative) and could not be filled from a
+    # sourced figure; a non-empty tuple means this WACC rests on incomplete inputs.
+    missing_inputs: tuple = ()
 
 
 def calculate_wacc(
@@ -50,6 +57,10 @@ def calculate_wacc(
             if erp <= 0 and usd["equity_risk_premium"]:
                 erp = usd["equity_risk_premium"]
 
+    missing = tuple(name for name, value in (("risk_free_rate", rf), ("equity_risk_premium", erp)) if value <= 0)
+    if missing:
+        logger.warning("WACC computed with missing inputs %s (region %r): no sourced fallback outside US", missing, region)
+
     ke = rf + beta * erp
 
     kd_pre = inputs.pretax_cost_of_debt
@@ -71,6 +82,7 @@ def calculate_wacc(
         debt_weight=wd,
         equity_weight=we,
         wacc=wacc,
+        missing_inputs=missing,
     )
 
 

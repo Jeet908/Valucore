@@ -997,7 +997,7 @@ def generate_pack_task(
 )
 def daily_benchmark_refresh_task(self) -> dict[str, Any]:
     """
-    Daily 00:00 UTC check of the industry benchmark dataset in use. Benchmarks are
+    Daily 00:00 UTC report of the industry benchmark dataset in use. Benchmarks are
     Damodaran's published figures bundled with the release
     (financial_engine/benchmarks/damodaran.json), so this reports which dataset is
     loaded and its date; it does not refresh anything.
@@ -1010,7 +1010,8 @@ def daily_benchmark_refresh_task(self) -> dict[str, Any]:
         return {
             "status": "dataset_reported",
             "source": result.get("source"),
-            "dataset_dates": sorted({b["as_of_date"] for b in result.get("benchmarks", [])}),
+            # Every source file's date, since Damodaran does not refresh all files together.
+            "dataset_dates": sorted({d for b in result.get("benchmarks", []) for d in b.get("file_dates", {}).values()}),
             "industries": result.get("total_benchmarks_synced", 0),
             "timestamp": utc_now().isoformat(),
         }

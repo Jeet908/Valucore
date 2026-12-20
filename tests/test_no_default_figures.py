@@ -108,8 +108,11 @@ def test_wacc_fallback_only_borrows_damodaran_usd_rates_for_us():
     usd = usd_cost_of_capital_inputs()
     assert us.risk_free_rate == usd["risk_free_rate"]
     assert us.equity_risk_premium == usd["equity_risk_premium"]
+    assert us.missing_inputs == ()
     india = calculate_wacc(inputs, 0.25, region="INDIA", sector="Technology")
     assert india.risk_free_rate == 0.0 and india.equity_risk_premium == 0.0
+    # No sourced fallback outside US: the result says its inputs are incomplete.
+    assert india.missing_inputs == ("risk_free_rate", "equity_risk_premium")
 
 
 def test_benchmark_matching_review_cases():
@@ -132,6 +135,15 @@ def test_excel_error_cells_are_not_stored_as_figures():
     assert india["Banks (Regional)"]["roic_wacc_spread_bps"] is None
 
 
+def test_region_date_is_its_oldest_source_file():
+    from financial_engine.benchmarks import dataset
+
+    for region in dataset()["regions"].values():
+        assert region["updated"] == min(f["updated"] for f in region["files"].values())
+    # Damodaran's EVAGlobal.xls is the January 2025 edition, a year behind the rest.
+    assert dataset()["regions"]["APAC"]["updated"] == "2025-01-05"
+
+
 def test_zero_margin_gap_gives_zero_opportunity_and_no_upward_ccc_target():
     from src.mesh.regulatory_mesh import get_live_benchmark_multiples
 
@@ -140,10 +152,14 @@ def test_zero_margin_gap_gives_zero_opportunity_and_no_upward_ccc_target():
     margin = items["Operating Margins"]
     assert margin["gap_to_benchmark"] == 0.0
     assert margin["annual_ebitda_opportunity"] == 0.0
-    ccc = items["Working Capital & CCC"]
-    if ccc["gap_to_benchmark"] == 0.0:
-        assert "toward the" not in ccc["growth_prescription"]
-        assert "already at or below" in ccc["growth_prescription"]
+    # US Semiconductor's published CCC is far longer than FULL's, so the gap is zero.
+    semis = get_live_benchmark_multiples(region="US", sector="Semiconductor")
+    assert semis["benchmarks"]["ccc"] > 100
+    ccc = next(i for i in diagnose_pain_points(FULL, wacc=0.11, peer_benchmark=semis)
+               if i["category"] == "Working Capital & CCC")
+    assert ccc["gap_to_benchmark"] == 0.0
+    assert "toward the" not in ccc["growth_prescription"]
+    assert "already at or below" in ccc["growth_prescription"]
 
 
 def test_bank_comps_explains_missing_multiple():

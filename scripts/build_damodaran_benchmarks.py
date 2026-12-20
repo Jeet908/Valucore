@@ -164,13 +164,16 @@ def build_region(folder: Path, suffix: str) -> Dict[str, Any]:
             "ev_sales": round(p[name]["ev_sales"], 2) if p.get(name, {}).get("ev_sales") is not None else None,
         }
 
+    file_info = {k: {"url": BASE_URL + f.name, "sha256": _sha256(f), "updated": _date(_sheet(f))} for k, f in files.items()}
     return {
-        "updated": _date(margin),
+        # The oldest file decides the region's date: Damodaran does not refresh every
+        # file each year (EVAGlobal.xls, for one, can lag a year behind).
+        "updated": min(f["updated"] for f in file_info.values()),
         "sample": str(margin.cell_value(2, 5)).strip(),
         # The EVA sheet's own cost-of-capital inputs, in US dollars.
         "usd_risk_free_rate": _labelled_value(eva, "Long Term Treasury"),
         "usd_equity_risk_premium": _labelled_value(eva, "Risk Premium"),
-        "files": {k: {"url": BASE_URL + f.name, "sha256": _sha256(f), "updated": _date(_sheet(f))} for k, f in files.items()},
+        "files": file_info,
         "industries": industries,
     }
 

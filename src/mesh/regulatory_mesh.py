@@ -100,6 +100,7 @@ class RegulatoryDataMesh:
                     "sample": reg["sample"],
                     "as_of_date": reg["updated"],
                     "industries": len(reg["industries"]),
+                    "file_dates": {k: f["updated"] for k, f in reg["files"].items()},
                     "source_sha256": {k: f["sha256"] for k, f in reg["files"].items()},
                 })
         duration_ms = (time.time() - t0) * 1000.0
