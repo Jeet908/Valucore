@@ -22,10 +22,11 @@ ValuCore eliminates manual spreadsheet errors and modeling drift by programmatic
 * **Data Provenance Chain:**
   1. **Tier 1 (Live):** Yahoo Finance annual statements & live quotes cached to `inputs/live_cache/<TICKER>.json`.
   2. **Tier 2 (Cached Archive):** Serves the last verified real extraction if live feeds rate-limit.
-  3. **No invented figures:** A listed company with no live or cached filings, or a bank with no live share price, is refused rather than estimated. Bank and Big-4 statements are modelled from headline figures and labelled that way.
+  3. **No invented figures:** A listed company with no live or cached filings, or a bank with no live share price or fewer than three unbroken years of reported accounts, is refused rather than estimated. Big-4 statements are modelled from headline figures and labelled that way.
 * **Multi-Method Institutional Valuation Suite:**
   * **Unlevered DCF (FCFF):** NOPAT, D&A, CapEx, $\Delta\text{NWC}$, Gordon Growth & Exit Multiple terminal values, and Enterprise-to-Equity Value bridge.
   * **CAPM & WACC:** $K_e = R_f + \beta \times \text{ERP}$, after-tax $K_d(1-t)$, and target capital structure weighting.
+  * **Banks:** Residual income on reported shareholders' equity, with a low-to-high range (see `docs/METHODOLOGY.md`).
   * **Trading Comps & LBO Screening:** Sector-aware peer multiples (EV/EBITDA, P/E, EV/Sales) and 5-year PE sponsor returns (IRR, MoIC).
   * **5-Way DuPont ROE & C-Suite Pain Points:** Operational DSO/DIO/DPO/CCC diagnostics (prioritizing `reported_accounts_payable` when available), EBITDA margin bridge, and ROIC-vs-WACC spread.
 * **Risk & Stochastic Simulation:** Interactive 5×5 WACC vs. Terminal Growth sensitivity heatmap (rendering `N/A` where `WACC <= TGR`), Bull/Base/Bear scenarios, and 10,000-path Monte Carlo simulation with 95% Parametric VaR.

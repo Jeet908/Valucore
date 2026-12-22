@@ -25,6 +25,7 @@ function getCurrencyUnit(currencyCode, explicitUnit = null) {
 // 1. INTERACTIVE 5x5 SENSITIVITY HEATMAP STATE & METHODS
 // ============================================================================
 export const sensState = {
+    rateLabel: 'WACC',
     baselineWacc: 0.112,
     baselineGrowth: 0.040,
     centerWacc: 0.112,
@@ -44,6 +45,8 @@ export const sensState = {
 export function initSensitivityHeatmap(data) {
     const comp = (data && data.company) || {};
     const sens = (data && data.sensitivity) || {};
+    // A bank has no debt-and-equity mix to average: its rate is the cost of equity.
+    sensState.rateLabel = data && data.bank_valuation ? 'Cost of equity' : 'WACC';
     sensState.currencySymbol = getCurrencySymbol(comp.currency);
     sensState.currencyUnit = getCurrencyUnit(comp.currency, comp.unit);
     // No market price means no upside: the heatmap shows values only.
@@ -162,7 +165,7 @@ export function renderSensitivityHeatmap() {
             sensState.centerGrowth + 2 * gStep
         ];
 
-    let html = '<thead><tr><th style="width:18%;">WACC \\ g</th>';
+    let html = '<thead><tr><th style="width:18%;">' + sensState.rateLabel + ' \\ g</th>';
     for (let j = 0; j < 5; j++) {
         html += `<th style="width:16.4%;" data-col="${j}" class="heat-col-head font-mono">${(growthSteps[j] * 100).toFixed(2)}%</th>`;
     }
@@ -223,7 +226,7 @@ export function renderSensitivityHeatmap() {
                 const pEl = document.getElementById('prec-price');
                 const evEl = document.getElementById('prec-ev');
                 const upEl = document.getElementById('prec-upside');
-                if (coords) coords.textContent = `WACC: ${(waccSteps[r]*100).toFixed(2)}% · g: ${(growthSteps[c]*100).toFixed(2)}% (Singularity Guard)`;
+                if (coords) coords.textContent = `${sensState.rateLabel}: ${(waccSteps[r]*100).toFixed(2)}% · g: ${(growthSteps[c]*100).toFixed(2)}% (Singularity Guard)`;
                 if (pEl) pEl.textContent = 'N/A';
                 if (evEl) evEl.textContent = 'N/A';
                 if (upEl) upEl.textContent = 'w ≤ g';
@@ -275,7 +278,7 @@ export function updateHeatmapPrecisionBar(w, g, price, ev, upside, isCenter) {
     const upsideEl = document.getElementById('prec-upside');
     if (!coords) return;
 
-    coords.textContent = `WACC: ${(w*100).toFixed(2)}% · g: ${(g*100).toFixed(2)}% ${isCenter ? '(Center Scenario)' : ''}`;
+    coords.textContent = `${sensState.rateLabel}: ${(w*100).toFixed(2)}% · g: ${(g*100).toFixed(2)}% ${isCenter ? '(Center Scenario)' : ''}`;
     if (priceEl) {
         priceEl.textContent = `${sensState.currencySymbol}${price.toFixed(2)}`;
         priceEl.style.color = sensState.marketPrice <= 0 ? ''

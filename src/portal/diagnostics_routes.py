@@ -19,6 +19,7 @@ from financial_engine.core.config import ModelConfiguration
 from financial_engine.engine import FinancialEngine
 from financial_engine.benchmarks import region_for_currency
 from financial_engine.reporting.pain_points import diagnose_pain_points
+from financial_engine.valuation.bank_model import is_bank_model
 from src.mesh.regulatory_mesh import get_live_benchmark_multiples
 
 from .database import (
@@ -84,6 +85,12 @@ def _resolve_base_config_for_job(job: Job) -> ModelConfiguration:
     return config
 
 
+def _refuse_bank(config: ModelConfiguration) -> None:
+    """Working capital, inventory and debt levers do not describe a bank."""
+    if is_bank_model(config):
+        raise HTTPException(status_code=422, detail="Operating diagnostics are not available for banks.")
+
+
 @router.get("/{job_id}")
 def get_job_diagnostics(
     job_id: str,
@@ -110,6 +117,7 @@ def get_job_diagnostics(
     # Damodaran industry figures for the company's region and sector
     benchmark = get_live_benchmark_multiples(region=region, sector=sector)
     config = _resolve_base_config_for_job(job)
+    _refuse_bank(config)
     engine = FinancialEngine(config)
     model = engine.solve(run_mc=False, run_scenarios=False)
 
@@ -215,6 +223,7 @@ def simulate_what_if_alpha(
 
     # 1. Baseline Solve
     base_config = _resolve_base_config_for_job(job)
+    _refuse_bank(base_config)
     base_engine = FinancialEngine(base_config)
     base_model = base_engine.solve(run_mc=False, run_scenarios=False)
 

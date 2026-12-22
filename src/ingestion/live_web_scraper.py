@@ -649,8 +649,8 @@ class LiveWebScraper:
     @classmethod
     def _synthesize_canonical_company(cls, candidate: Dict[str, Any]) -> Dict[str, Any]:
         """
-        Balances the modelled statements of a bank or advisory partnership from the data
-        lake. Never used for a listed corporate: those need real filings.
+        Balances the modelled statements of an advisory partnership from the data lake.
+        Never used for a listed company or bank: those need real accounts.
         """
         company = dict(candidate)
         hist = dict(candidate["historicals"])
@@ -985,6 +985,10 @@ class LiveWebScraper:
 
     def _build_engine_config(self, c: Dict[str, Any]) -> Dict[str, Any]:
         """Calibrates historical statements into financial_engine schema."""
+        if c.get("model_archetype") == "bank_fi":
+            from financial_engine.valuation.bank_model import build_bank_config
+
+            return build_bank_config(c, *self._capm_defaults(str(c["currency"]).upper()))
         hist = c["historicals"]
         n_hist = len(c["years"])
 

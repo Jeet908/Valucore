@@ -582,6 +582,8 @@ export function renderLiveDashboard(data) {
         : `Market Price: ${symbol}${market.toFixed(2)} (${upside >= 0 ? '+' : ''}${upside.toFixed(2)}% modeled ${upside >= 0 ? 'upside' : 'downside'})`;
     renderMarketCheck(isPrivateBenchmark ? null : data.market_check, symbol, valMarketComp);
 
+    const valEvLabel = valEv && valEv.parentElement.querySelector('.kpi-label');
+    if (valEvLabel) valEvLabel.textContent = isBankFi ? 'Range of Value / Share' : 'Enterprise Value (Base DCF)';
     if (isBankFi) {
         const roePct = bankVal && (bankVal.roe_pct ?? (bankVal.roe != null ? (Number(bankVal.roe) <= 1 ? Number(bankVal.roe) * 100 : Number(bankVal.roe)) : null));
         const kePct = bankVal && (bankVal.cost_of_equity_pct ?? bankVal.ke_pct ?? (bankVal.ke != null ? (Number(bankVal.ke) <= 1 ? Number(bankVal.ke) * 100 : Number(bankVal.ke)) : null));
@@ -589,9 +591,9 @@ export function renderLiveDashboard(data) {
         const impliedPb = bankVal && (bankVal.implied_pb ?? bankVal.implied_p_b ?? bankVal.pb_multiple ?? null);
 
         if (valEv) {
-            valEv.textContent = (!company.enterprise_value && impliedPb != null)
-                ? `${Number(impliedPb).toFixed(2)}x P/B`
-                : `${symbol}${Number(company.enterprise_value || 0).toLocaleString()} ${unit}`;
+            const low = bankVal && finiteOrNull(bankVal.low_value_per_share);
+            const high = bankVal && finiteOrNull(bankVal.high_value_per_share);
+            valEv.textContent = low != null && high != null ? `${symbol}${low.toFixed(2)} to ${symbol}${high.toFixed(2)}` : '--';
         }
         if (valWaccTgr) {
             const pbPart = impliedPb != null ? `Implied P/B: ${Number(impliedPb).toFixed(2)}x` : 'Residual Income';
@@ -604,7 +606,7 @@ export function renderLiveDashboard(data) {
                 ? `ROE-Ke Spread: ${Number(spreadBps) >= 0 ? '+' : ''}${Math.round(Number(spreadBps))} bps`
                 : 'Excess Return Equity Valuation';
             const roePart = roePct != null ? ` (ROE: ${Number(roePct).toFixed(1)}%)` : '';
-            valNetDebt.textContent = `${spreadPart}${roePart} · Book Value + PV Excess Returns`;
+            valNetDebt.textContent = `${spreadPart}${roePart} · Fades over five years`;
         }
     } else {
         if (valEv) valEv.textContent = `${symbol}${Number(company.enterprise_value || 0).toLocaleString()} ${unit}`;

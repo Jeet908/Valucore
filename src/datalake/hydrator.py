@@ -55,7 +55,7 @@ class EntityHydrator:
                 entity, force_refresh=force_refresh, cache_dir=cache_dir
             )
 
-        if entity.model_archetype in {ModelArchetype.ADVISORY_PARTNERSHIP, ModelArchetype.BANK_FI}:
+        if entity.model_archetype == ModelArchetype.ADVISORY_PARTNERSHIP:
             # These statements are built from headline ratios, whatever the headline source.
             company_data = {**company_data, "data_source": f"{MODELLED_SOURCE}. Headline source: {source_system}"}
 
@@ -182,7 +182,15 @@ class EntityHydrator:
 
         return fetch_quote_info(yf.Ticker(ticker), ticker)
 
-    def _bank_quote(self, entity: UniverseEntity, fx: float) -> tuple[float, float]:
+    @staticmethod
+    def _fetch_bank_accounts(ticker: str, scale: float) -> Dict[str, Any]:
+        import yfinance as yf
+
+        from src.ingestion.bank_accounts import read_bank_accounts
+
+        return read_bank_accounts(yf.Ticker(ticker), scale)
+
+    def _bank_quote(self, entity: UniverseEntity) -> tuple[float, float]:
         """Real (price, shares) in the bank's currency and units.
 
         Raises LiveDataUnavailable without both: a made-up price would be shown to the
@@ -203,125 +211,110 @@ class EntityHydrator:
             raise LiveDataUnavailable(unavailable) from exc
         if not (math.isfinite(price) and math.isfinite(shares) and price > 0 and shares > 0):
             raise LiveDataUnavailable(unavailable)
+        accounts_in = str(info.get("financialCurrency") or entity.currency).strip().upper()
+        if info.get("statement_currency_missing") or accounts_in != entity.currency:
+            raise LiveDataUnavailable(f"The currency of {entity.entity_id}'s accounts could not be confirmed.")
 
         quoted_in = str(info.get("currency") or entity.currency).strip()
         if quoted_in in {"GBp", "GBX"}:
             price, quoted_in = price / 100.0, "GBP"
         if quoted_in.upper() != entity.currency:
-            price *= get_fx_to_usd(quoted_in) / fx
-        scale = 1e7 if entity.currency == "INR" else 1e9
-        return round(price, 2), round(shares / scale, 4)
+            price *= get_fx_to_usd(quoted_in) / get_fx_to_usd(entity.currency)
+        return round(price, 4), round(shares / self._bank_scale(entity), 6)
+
+    @staticmethod
+    def _bank_scale(entity: UniverseEntity) -> float:
+        return 1e7 if entity.currency == "INR" else 1e9
 
     def _hydrate_bank(self, entity: UniverseEntity, force_refresh: bool = False) -> tuple[Dict[str, Any], str, str]:
-        """Hydrates a Global Bank into balanced, ROE-calibrated statements; raises LiveDataUnavailable without a real quote."""
-        prof = entity.bank_profile or {}
-        rev = float(entity.annual_revenue_usd or 35.0)
-        from src.datalake.fx_service import get_fx_to_usd
-
-        fx = get_fx_to_usd(entity.currency)
-        local_rev = rev / fx if fx > 0 else rev
-        if entity.currency == "INR":
-            local_rev = local_rev * 100.0
-            unit_label = "INR Crores"
-        else:
-            unit_label = f"{entity.currency} Billions"
-
-        nim_pct = float(prof.get("nim_pct", 2.5))
-        eff_ratio = float(prof.get("efficiency_ratio_pct", 55.0)) / 100.0
-        cet1_pct = float(prof.get("cet1_pct", 13.5))
-        credit_bps = float(prof.get("credit_cost_bps", 40.0))
-        ldr_pct = float(prof.get("ldr_pct", 80.0))
-        roe_pct = max(6.0, float(prof.get("roe_pct", 13.5)))
-
-        # Gross banking income = Interest Income + Non-Interest Income; Cost of Funds (cogs) ~ 44%
-        # Net Operating Income (Gross Profit) = NII + Fees (~56% of gross income)
-        hist_revs = [round(local_rev * 0.88, 2), round(local_rev * 0.94, 2), round(local_rev, 2)]
-        cost_of_funds_pct = 0.44
-        cogs = [round(r * cost_of_funds_pct, 2) for r in hist_revs]
-        net_op_inc = [r - c for r, c in zip(hist_revs, cogs)]
-        employee_costs = [round(noi * eff_ratio * 0.58, 2) for noi in net_op_inc]
-        other_expenses = [round(noi * eff_ratio * 0.42, 2) for noi in net_op_inc]
-        depreciation = [round(noi * 0.04, 2) for noi in net_op_inc]
-        interest = [round(noi * 0.02, 2) for noi in net_op_inc]  # Parent / wholesale debt interest
-        pbt = [noi - e - o - d - it for noi, e, o, d, it in zip(net_op_inc, employee_costs, other_expenses, depreciation, interest)]
-        tax = [round(max(0.0, p * 0.22), 2) for p in pbt]
-        pat = [round(p - t, 2) for p, t in zip(pbt, tax)]
-        dividends = [round(max(0.0, p * 0.35), 2) for p in pat]
-
-        # Capitalized Book Equity calibrated from ROE (Assets = Cash + Op AR + Earning/Fixed Assets)
-        equity = [round(max(p / (roe_pct / 100.0), r * 0.85), 2) for p, r in zip(pat, hist_revs)]
-        cash = [round(eq * 0.45, 2) for eq in equity]
-        receivables = [round(r * 0.06, 2) for r in hist_revs]  # Fee & clearing receivables
-        inventory = [0.0, 0.0, 0.0]
-        payables = [round(r * 0.05, 2) for r in hist_revs]     # Operational clearing payables
-        # Non-deposit parent/senior debt (~25% of equity) so DCF Equity Bridge reflects true bank equity
-        debt = [round(eq * 0.25, 2) for eq in equity]
-        share_capital = [round(eq * 0.25, 2) for eq in equity]
-        retained_earnings = [round(eq * 0.75, 2) for eq in equity]
-        nfa = [round((eq + p + d) - (c + ar), 2) for eq, p, d, c, ar in zip(equity, payables, debt, cash, receivables)]
-        other_assets = [0.0, 0.0, 0.0]
-        other_liab = [0.0, 0.0, 0.0]
-        capex = [round(noi * 0.045, 2) for noi in net_op_inc]
-
-        price, shares = self._bank_quote(entity, fx)
+        """A listed bank from its reported accounts; raises LiveDataUnavailable without them or a real quote."""
         from src.ingestion import market_beta
+        from src.ingestion.live_web_scraper import LiveDataUnavailable
+
+        price, shares = self._bank_quote(entity)
+        try:
+            accounts = self._fetch_bank_accounts(entity.ticker, self._bank_scale(entity))
+        except Exception as exc:
+            logger.warning("Bank accounts unavailable for %s: %s", entity.entity_id, exc)
+            raise LiveDataUnavailable(f"No reported accounts are available for {entity.entity_id}.") from exc
 
         beta = market_beta.measure_beta(entity.ticker) or market_beta.assumed_beta(ASSUMED_BANK_BETA)
-        source_label = f"Yahoo Finance Live Quote + {entity.regulatory_regime or 'Basel III'} Bank Lake. {beta.source}"
-        tier_label = "Tier 1 (Live Bank Quote + Basel III Lake)"
+        source_label = f"Yahoo Finance annual accounts to {accounts['year_end']} and current quote. {beta.source}"
+        if not accounts["dividends_reported"]:
+            source_label += ". Dividends are not reported by the source, so growth is taken from reported equity alone"
+        tier_label = "Tier 1: reported bank accounts"
+        crore = entity.currency == "INR"
+        prof = entity.bank_profile or {}
 
         payload = {
             "entity_id": entity.entity_id,
             "name": entity.name,
             "ticker": entity.ticker,
+            "exchange": entity.exchange or "Listed",
             "is_public": True,
             "entity_type": entity.entity_type.value,
             "model_archetype": ModelArchetype.BANK_FI.value,
             "valuation_basis": "excess_return_and_pb",
             "currency": entity.currency,
-            "currency_unit": unit_label,
-            "shares_unit": "Crores" if entity.currency == "INR" else "Billions",
+            "currency_unit": "INR Crores" if crore else f"{entity.currency} Billions",
+            "shares_unit": "Crores" if crore else "Billions",
             "standard": entity.accounting_standard,
-            "fy_end_month": 3 if entity.region == "INDIA" else 12,
+            "fy_end_month": int(accounts["year_end"][5:7]),
             "sector": entity.gics_sector,
+            "industry": f"{entity.gics_sector} - {entity.sub_industry}".strip(" -"),
             "sub_industry": entity.sub_industry,
-            "years": ["FY23A", "FY24A", "FY25A"],
-            "revenue": hist_revs,
-            "cogs": cogs,
-            "employee_costs": employee_costs,
-            "other_expenses": other_expenses,
-            "depreciation": depreciation,
-            "interest": interest,
-            "tax": tax,
-            "dividends": dividends,
-            "cash": cash,
-            "receivables": receivables,
-            "inventory": inventory,
-            "net_fixed_assets": nfa,
-            "other_assets": other_assets,
-            "payables": payables,
-            "debt": debt,
-            "other_liabilities": other_liab,
-            "share_capital": share_capital,
-            "retained_earnings": retained_earnings,
-            "capex": capex,
+            "years": accounts["years"],
+            "historicals": self._bank_histories(accounts),
             "shares_outstanding": shares,
             "current_market_price": price,
+            "market_cap": round(price * shares, 4),
             "beta": beta.value,
             "peer_tickers": entity.peer_tickers,
             "bank_metrics": {
-                "nim_pct": nim_pct,
-                "efficiency_ratio_pct": round(eff_ratio * 100.0, 1),
-                "cet1_pct": cet1_pct,
-                "credit_cost_bps": credit_bps,
-                "ldr_pct": ldr_pct,
-                "roe_pct": roe_pct,
-                "gsib_bucket": entity.gsib_bucket,
+                "year_end": accounts["year_end"],
+                "total_assets": accounts["total_assets"],
+                "tangible_equity": accounts["tangible_equity"],
+                "dividends_reported": accounts["dividends_reported"],
                 "regulatory_regime": entity.regulatory_regime,
+                "gsib_bucket": entity.gsib_bucket,
+                # Catalog figures for reference; the valuation does not use them.
+                "catalog_cet1_pct": prof.get("cet1_pct"),
+                "catalog_nim_pct": prof.get("nim_pct"),
             },
             "data_source": source_label,
         }
         return payload, tier_label, source_label
+
+    @staticmethod
+    def _bank_histories(accounts: Dict[str, Any]) -> Dict[str, List[float]]:
+        """The accounts in the engine's statement layout, with assets net of deposits and other liabilities.
+
+        Everything between income and pre-tax profit (staff, credit losses, minority interests)
+        is one line, so profit equals what the bank reported for ordinary shareholders.
+        """
+        profit, tax, equity = accounts["profit"], accounts["tax"], accounts["equity"]
+        zeros = [0.0] * len(equity)
+        growth = [0.0] + [b - a for a, b in zip(equity, equity[1:])]
+        zero_lines = (
+            "cogs", "employee_costs", "depreciation", "interest", "cash", "receivables", "inventory",
+            "payables", "debt", "share_capital", "reported_net_ppe", "reported_accounts_payable", "total_liabilities",
+        )
+        return {
+            **{line: list(zeros) for line in zero_lines},
+            "revenue": accounts["revenue"],
+            "other_expenses": [r - t - p for r, t, p in zip(accounts["revenue"], tax, profit)],
+            "tax": tax,
+            "dividends": accounts["dividends"],
+            "reported_net_income": profit,
+            "net_fixed_assets": equity,
+            "retained_earnings": equity,
+            "total_assets": equity,
+            "total_equity": equity,
+            "capex": growth,
+            "operating_cash_flow": profit,
+            "investing_cash_flow": [-g for g in growth],
+            "financing_cash_flow": [g - p for g, p in zip(growth, profit)],
+        }
 
     def _hydrate_corporate(
         self, entity: UniverseEntity, force_refresh: bool = False, cache_dir: Path | None = None

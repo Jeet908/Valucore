@@ -14,6 +14,7 @@ from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Pt, RGBColor
 
+from financial_engine.reporting.bank_report import FADE as BANK_FADE, METHOD as BANK_METHOD
 from .report_purposes import GENERAL, ReportPurpose
 from src.exporters.audit_annexure import SCOPE_NOTE as ANNEXURE_SCOPE_NOTE, TITLE as ANNEXURE_TITLE, annexure_rows
 
@@ -128,8 +129,13 @@ def _subject(doc: Document, company: Mapping[str, Any]) -> None:
     ])
 
 
-def _methodology(doc: Document, company: Mapping[str, Any]) -> None:
+def _methodology(doc: Document, company: Mapping[str, Any], bank: Mapping[str, Any] | None = None) -> None:
     _heading(doc, "Approach and method")
+    if bank:
+        doc.add_paragraph(f"Income approach: {BANK_METHOD[0].lower()}{BANK_METHOD[1:]}")
+        doc.add_paragraph(f"{BANK_FADE} The cost of equity is estimated at {_pct(bank.get('cost_of_equity_pct'))}.")
+        _reasons(doc)
+        return
     doc.add_paragraph(
         "Income approach: discounted cash flow (DCF). Free cash flows were projected from a linked, "
         "balanced three-statement model and discounted at the weighted average cost of capital (WACC), "
@@ -139,6 +145,10 @@ def _methodology(doc: Document, company: Mapping[str, Any]) -> None:
     doc.add_paragraph(
         "Market approach: comparable listed companies were used as a cross-check where peer data was available."
     )
+    _reasons(doc)
+
+
+def _reasons(doc: Document) -> None:
     paragraph = doc.add_paragraph()
     paragraph.add_run("Valuer's reasons for the approach chosen and weights applied: ").bold = True
     _fill_in(paragraph, "to be completed by the valuer")
@@ -152,7 +162,7 @@ def aggregate_unit(company: Mapping[str, Any]) -> str:
     return "Cr" if str(company.get("currency") or "").upper() == "INR" else "B"
 
 
-def _conclusion(doc: Document, company: Mapping[str, Any]) -> None:
+def _conclusion(doc: Document, company: Mapping[str, Any], bank: Mapping[str, Any] | None = None) -> None:
     currency = str(company.get("currency") or "")
     unit_suffix = f" {aggregate_unit(company)}"
     _heading(doc, "Summary of value")
@@ -161,6 +171,14 @@ def _conclusion(doc: Document, company: Mapping[str, Any]) -> None:
         ("Equity value", _money(company.get("equity_value"), currency, unit_suffix)),
         ("Discount rate (WACC)", _pct(company.get("wacc"))),
     ]
+    if bank:
+        rows = [
+            rows[1],
+            ("Cost of equity", _pct(company.get("wacc"))),
+            ("Price to book at this value", f"{_num(bank.get('implied_pb')) or 0.0:.2f}x"),
+            ("Range per share", f"{_money(bank.get('low_value_per_share'), currency)} to "
+                                f"{_money(bank.get('high_value_per_share'), currency)}"),
+        ]
     per_share = _num(company.get("fair_value_per_share"))
     market = _num(company.get("current_market_price"))
     if per_share:
@@ -301,9 +319,10 @@ def build_word_report(
     _cover(doc, company, generated, purpose)
     _engagement(doc, purpose)
     _subject(doc, company)
-    _methodology(doc, company)
+    bank = result.get("bank_valuation")
+    _methodology(doc, company, bank)
     _regulatory(doc, purpose)
-    _conclusion(doc, company)
+    _conclusion(doc, company, bank)
     _valuer_judgements(doc, result.get("assumption_log"))
     _market_check(doc, result.get("market_check"), str(company.get("currency") or ""))
     _range(doc, result.get("monte_carlo"), str(company.get("currency") or ""))

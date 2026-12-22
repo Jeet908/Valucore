@@ -53,8 +53,9 @@ def test_datalake_hydrator_and_api_endpoints():
 
     jpm = entity_hydrator.hydrate("US:JPM")
     assert jpm.model_archetype == ModelArchetype.BANK_FI
-    assert jpm.company_data["inventory"] == [0.0, 0.0, 0.0]
-    assert all(e > 0 for e in jpm.company_data["retained_earnings"])
+    accounts = jpm.company_data["historicals"]
+    assert not any(accounts["inventory"])
+    assert accounts["total_equity"] == [100.0, 105.0, 111.0, 118.0]
 
     client = TestClient(app)
     r_stats = client.get("/api/v1/datalake/stats")

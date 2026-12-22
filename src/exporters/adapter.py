@@ -10,6 +10,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any, Dict, List
 
+from financial_engine.valuation.bank_model import is_bank_model
+
 
 def financial_model_to_engine_output(
     model: Any,
@@ -311,5 +313,8 @@ def financial_model_to_engine_output(
             "cash_flow": cf_dict,
         },
     }
+
+    if is_bank_model(cfg):
+        engine_output["bank_model"] = model
 
     return engine_output
