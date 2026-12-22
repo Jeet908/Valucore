@@ -233,6 +233,15 @@ def _valuer_judgements(doc: Document, log: list[Mapping[str, Any]] | None) -> No
     doc.add_paragraph()
 
 
+def _model_notes(doc: Document, notes: list[str] | None) -> None:
+    """Lines the accounts did not report: how each was worked out, or what was assumed."""
+    if not notes:
+        return
+    _heading(doc, "Figures worked out or assumed")
+    for note in notes:
+        doc.add_paragraph(str(note), style="List Bullet")
+
+
 def _range(doc: Document, monte_carlo: Mapping[str, Any] | None, currency: str) -> None:
     if not monte_carlo:
         return
@@ -324,6 +333,7 @@ def build_word_report(
     _regulatory(doc, purpose)
     _conclusion(doc, company, bank)
     _valuer_judgements(doc, result.get("assumption_log"))
+    _model_notes(doc, result.get("model_notes"))
     _market_check(doc, result.get("market_check"), str(company.get("currency") or ""))
     _range(doc, result.get("monte_carlo"), str(company.get("currency") or ""))
     _checks(doc, result.get("accounting_audit"), result.get("merkle_root_sha256"))

@@ -9,13 +9,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import uuid
 from datetime import timedelta
 from io import BytesIO
+from pathlib import Path
 from typing import Any, Dict
 
 from fastapi.testclient import TestClient
 
+import financial_engine
 from app import app
 from financial_engine.engine import FinancialEngine
 from financial_engine.benchmarks import dataset
@@ -33,6 +36,14 @@ from src.portal.database import (
     init_database,
     utc_now,
 )
+
+
+def _listed_workspace(tmp_path: Path) -> str:
+    """A job folder holding the company's own configuration, as a listed valuation leaves it."""
+    (tmp_path / "inputs").mkdir()
+    template = Path(financial_engine.__file__).parent / "data" / "kaveri_foods.json"
+    shutil.copy(template, tmp_path / "inputs" / "kaveri_live_config.json")
+    return str(tmp_path)
 
 
 def test_industry_benchmarking_math():
@@ -93,7 +104,7 @@ def test_unmatched_sector_gets_no_benchmark():
         assert p["industry_benchmark"] is None
 
 
-def test_diagnostics_what_if_and_invariants():
+def test_diagnostics_what_if_and_invariants(tmp_path):
     """
     Verify POST /api/v1/diagnostics/what-if returns accurate valuation deltas
     and strictly preserves Max Err: 0.000000e+00 across all 6 accounting invariants.
@@ -114,7 +125,7 @@ def test_diagnostics_what_if_and_invariants():
             tenant_id=tenant_id,
             user_id=user_id,
             kind="valuation",
-            workspace_path="/tmp",
+            workspace_path=_listed_workspace(tmp_path),
             status="succeeded",
             result_json=json.dumps({
                 "company": {
@@ -174,7 +185,7 @@ def test_diagnostics_what_if_and_invariants():
     assert "target_dso_days" in sim_data["levers_applied"]
 
 
-def test_scoped_api_key_lifecycle_and_metering():
+def test_scoped_api_key_lifecycle_and_metering(tmp_path):
     """
     Verify scoped API key vault lifecycle:
     creation -> X-API-Key authentication -> scope check (403) -> rate limit (429) -> revocation (401) -> metering.
@@ -195,7 +206,7 @@ def test_scoped_api_key_lifecycle_and_metering():
             tenant_id=tenant_id,
             user_id=user_id,
             kind="valuation",
-            workspace_path="/tmp",
+            workspace_path=_listed_workspace(tmp_path),
             status="succeeded",
             result_json=json.dumps({"company": {"name": "Test Co", "currency": "USD"}}),
         )

@@ -112,3 +112,21 @@ Performs 10,000 simulations drawing parameter perturbations:
 * $\text{FCFF Shock} \sim \mathcal{N}(1.0, 8.0\%)$
 
 Calculates empirical distribution statistics: Mean, Median, Standard Deviation, 5th Percentile (95% Value at Risk), 95th Percentile, and the Probability of Undervaluation relative to market quote.
+
+## Operating profit in uploaded accounts
+
+Uploaded files often have no line labelled EBITDA. A missing line is never read as zero. For each year the engine uses the first of these the file supports:
+
+1. EBITDA as reported.
+2. EBIT plus depreciation.
+3. Profit before tax plus interest and depreciation, less other income.
+4. Profit after tax plus tax, interest and depreciation, less other income.
+5. Revenue less the cost of goods sold and the operating cost lines. This is used only when every line in the file is recognised, because an unrecognised line may be a cost.
+
+A missing interest or depreciation line counts as nil only when the file shows no debt or no fixed assets. If the latest year has no operating profit after these steps, the file is refused and the run is not charged, unless the valuer has given an EBITDA margin.
+
+Capital spending that is not reported is taken as the change in net fixed assets plus depreciation. With one year of accounts it is set to replace each year's depreciation.
+
+Everything worked out this way, and every growth, tax, interest or depreciation rate that had to be assumed, is listed in the memo, the Word report and the `02_Assumptions` sheet. Method 5 cannot detect a cost the file leaves out, so the file must list them all.
+
+The what-if simulator and the diagnostics API re-run the valuation from the inputs it was issued on. When those inputs are no longer stored they return an error (409) instead of a result.

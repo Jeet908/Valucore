@@ -5,6 +5,8 @@ from src.engine.orchestrator import ModelOrchestrator
 hist = {
     'revenue': [1000.0, 1120.0, 1243.2],
     'cogs': [585.0, 649.6, 716.1],
+    'employee_costs': [100.0, 109.8, 120.6],
+    'other_opex': [122.0, 134.4, 147.9],
     'depreciation': [38.0, 40.0, 43.0],
     'interest': [28.4, 25.7, 23.0],
     'tax': [31.9, 40.4, 48.5],

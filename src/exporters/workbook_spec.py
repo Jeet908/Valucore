@@ -62,6 +62,7 @@ class ScenarioInputs:
 @dataclass(frozen=True)
 class WorkbookSpec:
     historical: Tuple[str, ...]
+    notes: Tuple[str, ...]
     projected: Tuple[str, ...]
     scenarios: Tuple[ScenarioInputs, ...]
     opening: Mapping[str, float]  # the balances the forecast starts from
@@ -147,6 +148,7 @@ def build_workbook_spec(engine_output: Mapping[str, Any]) -> WorkbookSpec:
     historical = tuple(list(income["revenue"])[: -len(projected)])
     reported = {**base.get("reported", {}), **({} if "reported" in base else {**balance, "revenue": income["revenue"]})}
     return WorkbookSpec(
+        notes=tuple(base.get("model_notes") or ()),
         historical=historical,
         projected=projected,
         scenarios=_from_model(model) if model is not None else _from_drivers(engine_output, len(projected)),

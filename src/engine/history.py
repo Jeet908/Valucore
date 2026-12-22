@@ -1,0 +1,128 @@
+"""
+history.py - Completes a reported history from its own lines.
+
+Files rarely print EBITDA, and a missing line must never be read as zero. Operating profit
+is worked out from the lines the accounts do report, and each step is noted. When those
+lines are not enough, it stays missing and the caller decides.
+"""
+from __future__ import annotations
+
+from typing import Any, Dict, List, Optional, Sequence
+
+Series = List[Optional[float]]
+
+
+class AccountsIncomplete(ValueError):
+    """The accounts lack something without which no value can be given."""
+
+    code = "accounts_incomplete"
+
+
+class OperatingProfitNotFound(AccountsIncomplete):
+    """No operating profit is reported, and the reported lines are not enough to work it out."""
+
+    code = "no_operating_profit"
+
+
+def numbers(values: Any, width: int) -> Series:
+    """The series as floats or None, `width` long."""
+    out: Series = []
+    for value in list(values or [])[:width]:
+        try:
+            out.append(None if value is None else float(value))
+        except (TypeError, ValueError):
+            out.append(None)
+    return out + [None] * (width - len(out))
+
+
+def last_reported(values: Sequence[Optional[float]]) -> Optional[int]:
+    """The position of the latest reported figure, or None."""
+    return next((i for i in reversed(range(len(values))) if values[i] is not None), None)
+
+
+def _all_or_none(*values: Optional[float]) -> Optional[float]:
+    return None if any(v is None for v in values) else sum(values)  # type: ignore[arg-type]
+
+
+def _nil_without(charge: Optional[float], balance: Optional[float]) -> Optional[float]:
+    """A missing charge is nil only when there is no balance that would cause one."""
+    return 0.0 if charge is None and not balance else charge
+
+
+def _operating_costs(hist: Dict[str, Any], width: int) -> Series:
+    """Costs between gross profit and EBITDA, or None for years where they are not all given."""
+    if hist.get("operating_costs"):
+        return numbers(hist["operating_costs"], width)
+    staff = numbers(hist.get("employee_costs"), width)
+    other = numbers(hist.get("other_expenses") or hist.get("other_opex"), width)
+    return [_all_or_none(s, o) for s, o in zip(staff, other)]
+
+
+def complete_history(hist: Dict[str, Any]) -> Dict[str, Any]:
+    """A copy with EBITDA, EBIT, profit before tax and capital spending worked out where missing."""
+    width = len(hist.get("revenue") or [])
+    line = {key: numbers(hist.get(key), width) for key in (
+        "revenue", "cogs", "ebitda", "ebit", "depreciation", "interest", "pbt", "tax", "pat",
+        "other_income", "net_fixed_assets", "debt", "capex")}
+    costs = _operating_costs(hist, width)
+    used: List[str] = []
+
+    def worked_out(value: Optional[float], how: str) -> Optional[float]:
+        if value is not None and how not in used:
+            used.append(how)
+        return value
+
+    ebitda: Series = []
+    for i in range(width):
+        depreciation = _nil_without(line["depreciation"][i], line["net_fixed_assets"][i])
+        interest = _nil_without(line["interest"][i], line["debt"][i])
+        other_income = -(line["other_income"][i] or 0.0)
+        value = line["ebitda"][i]
+        if value is None:
+            value = worked_out(_all_or_none(line["ebit"][i], depreciation), "EBIT plus depreciation")
+        if value is None:
+            value = worked_out(_all_or_none(line["pbt"][i], interest, depreciation, other_income),
+                               "profit before tax plus interest and depreciation, less other income")
+        if value is None:
+            value = worked_out(_all_or_none(line["pat"][i], line["tax"][i], interest, depreciation, other_income),
+                               "profit after tax plus tax, interest and depreciation, less other income")
+        if value is None and line["revenue"][i] is not None and costs[i] is not None:
+            value = worked_out(line["revenue"][i] - (line["cogs"][i] or 0.0) - costs[i],
+                               "revenue less the cost lines in the file, which must therefore list every cost")
+        ebitda.append(value)
+
+    ebit = [e if e is not None else _all_or_none(p, -d if d is not None else None)
+            for e, p, d in zip(line["ebit"], ebitda, line["depreciation"])]
+    pbt = [t if t is not None else _all_or_none(e, -n if n is not None else None)
+           for t, e, n in zip(line["pbt"], ebit, line["interest"])]
+    capex, capex_worked_out = _capital_spending(line)
+
+    notes = list(hist.get("history_notes") or [])
+    if used:
+        notes.append(f"EBITDA is not reported, so it was worked out as {'; or '.join(used)}.")
+    if capex_worked_out:
+        notes.append("Capital spending is not reported, so it was worked out as the change in fixed assets plus depreciation.")
+    return {**hist, "ebitda": ebitda, "ebit": ebit, "pbt": pbt, "capex": capex, "history_notes": notes}
+
+
+def _capital_spending(line: Dict[str, Series]) -> tuple[Series, bool]:
+    if last_reported(line["capex"]) is not None:
+        return line["capex"], False
+    assets, depreciation = line["net_fixed_assets"], line["depreciation"]
+    spending: Series = [None] * len(assets)
+    for i in range(1, len(assets)):
+        change = _all_or_none(assets[i], depreciation[i])
+        if change is not None and assets[i - 1] is not None:
+            spending[i] = max(0.0, change - assets[i - 1])
+    return spending, last_reported(spending) is not None
+
+
+def require_operating_profit(hist: Dict[str, Any]) -> None:
+    """Refuse accounts whose latest year has no operating profit to forecast from."""
+    revenue = numbers(hist.get("revenue"), len(hist.get("revenue") or []))
+    latest = last_reported(revenue)
+    if latest is not None and numbers(hist.get("ebitda"), len(revenue))[latest] is None:
+        raise OperatingProfitNotFound(
+            "The accounts show no operating profit for the latest year, and there are not enough lines to work it out, "
+            "so the company cannot be valued."
+        )

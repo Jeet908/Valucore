@@ -1,7 +1,7 @@
 """Markdown investment memo for an uploaded company, built from the valuation preview."""
 from __future__ import annotations
 
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 
 def _num(preview: Mapping[str, Any], key: str) -> float:
@@ -50,7 +50,8 @@ def _review_lines(preview: Mapping[str, Any]) -> list[str]:
     return lines
 
 
-def build_upload_memo(name: str, currency: str, preview: Mapping[str, Any], unit: str = "") -> str:
+def build_upload_memo(name: str, currency: str, preview: Mapping[str, Any], unit: str = "",
+                      notes: Sequence[str] = ()) -> str:
     """Return the memo as Markdown. Every figure comes from the preview; nothing is invented."""
     ev, equity = _num(preview, "ev_base"), _num(preview, "equity_base")
     lines = [
@@ -73,6 +74,7 @@ def build_upload_memo(name: str, currency: str, preview: Mapping[str, Any], unit
         f"- Profit after tax: {_money(currency, _num(preview, 'pat'))}",
         f"- Projected revenue growth (CAGR): {_num(preview, 'cagr') * 100:.1f}%",
         "",
+        *(["## Worked out or assumed", "", *(f"- {note}" for note in notes), ""] if notes else []),
         *_review_lines(preview),
         "Method: five-year DCF of free cash flow to the firm, CAPM cost of equity, Gordon terminal value. "
         "See the Excel model for every assumption and the audit certificate for the data fingerprint.",

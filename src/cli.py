@@ -28,7 +28,7 @@ OUTBOX_DIR.mkdir(parents=True, exist_ok=True)
 OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
 
 from src.ingestion.ingester import UniversalIngester
-from src.engine.orchestrator import ModelOrchestrator
+from src.engine.orchestrator import ModelOrchestrator, _to_hist_dict
 from src.exporters.executive_pack import ExecutivePackCompiler
 from src.exporters.formula_checker import FormulaChecker
 
@@ -93,6 +93,12 @@ def process_file(
 
     if metadata_override:
         metadata.update(metadata_override)
+
+    # Every deliverable shows the same worked-out lines the model was run on.
+    history = _to_hist_dict(normalized)
+    worked_out = {key: history[key] for key in ("ebitda", "ebit", "pbt", "capex")}
+    normalized = {**normalized, **worked_out, "history_notes": history["history_notes"]} if isinstance(normalized, dict) \
+        else normalized.model_copy(update={**worked_out, "history_notes": history["history_notes"]})
 
     print(f"[*] Calibrating drivers & running 3-statement + DCF engine ({', '.join(scenarios)})...")
     orchestrator = ModelOrchestrator()

@@ -57,7 +57,7 @@ class AssumptionOverride:
 class AppliedOverride:
     field: str
     label: str
-    calibrated_pct: float
+    calibrated_pct: float | None  # None when the accounts give no value to compare with
     override_pct: float
     reason: str
 
@@ -123,7 +123,7 @@ def _pct(value: float) -> float:
     return round(float(value) * 100.0, 4)
 
 
-def apply_driver_overrides(drivers: Any, overrides: Iterable[AssumptionOverride]) -> tuple[Any, list[AppliedOverride]]:
+def apply_driver_overrides(drivers: Any, overrides: Iterable[AssumptionOverride], margin_measured: bool = True) -> tuple[Any, list[AppliedOverride]]:
     """Return a copy of the calibrated drivers with growth and margin overrides."""
     by_field = {o.field: o for o in overrides}
     changes: dict[str, float] = {}
@@ -135,7 +135,7 @@ def apply_driver_overrides(drivers: Any, overrides: Iterable[AssumptionOverride]
     margin = by_field.get("ebitda_margin")
     if margin is not None:
         changes["avg_ebitda_margin"] = margin.value
-        log.append(AppliedOverride(margin.field, margin.label, _pct(drivers.avg_ebitda_margin), _pct(margin.value), margin.reason))
+        log.append(AppliedOverride(margin.field, margin.label, _pct(drivers.avg_ebitda_margin) if margin_measured else None, _pct(margin.value), margin.reason))
     return (dataclasses.replace(drivers, **changes) if changes else drivers), log
 
 

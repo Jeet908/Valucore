@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Union
 
+from src.engine.model3s import _last
+from src.engine.history import complete_history, require_operating_profit
 from src.engine.assumption_overrides import apply_driver_overrides, parse_overrides, resolve_rates
 
 
@@ -21,13 +23,15 @@ def valuation_date_net_debt(hist: dict) -> float:
     latest balance is not read as zero: like the forecast's seed, it uses the
     last year that has a value. A series with no values at all counts as zero.
     """
-    from src.engine.model3s import _last
-
     return _last(hist.get("debt"), 0.0) - _last(hist.get("cash"), 0.0)
 
 
 def _to_hist_dict(data: Any) -> dict:
-    """Convert various input types to a plain hist dict."""
+    """The input as a plain history, with the lines it implies worked out."""
+    return complete_history(_as_dict(data))
+
+
+def _as_dict(data: Any) -> dict:
     # Already a dict
     if isinstance(data, dict):
         return data
@@ -39,6 +43,8 @@ def _to_hist_dict(data: Any) -> dict:
             return {
                 "revenue": data.revenue,
                 "cogs": data.cogs,
+                "operating_costs": data.operating_costs,
+                "other_income": data.other_income,
                 "gross_profit": data.gross_profit,
                 "ebitda": data.ebitda,
                 "depreciation": data.depreciation,
@@ -66,6 +72,7 @@ def _to_hist_dict(data: Any) -> dict:
                 "dividends": data.dividends or [],
                 "periods": data.periods or [],
                 "is_startup": data.is_startup,
+                "history_notes": data.history_notes,
             }
     except ImportError:
         pass
@@ -77,6 +84,8 @@ def _to_hist_dict(data: Any) -> dict:
             return {
                 "revenue": data.revenue,
                 "cogs": data.cogs,
+                "employee_costs": data.employee_costs,
+                "other_expenses": data.other_expenses,
                 "depreciation": data.depreciation,
                 "interest": data.interest,
                 "tax": data.tax,
@@ -143,7 +152,11 @@ class ModelOrchestrator:
 
         # Calibrate drivers
         overrides = parse_overrides(assumption_overrides)
-        base_drivers, assumption_log = apply_driver_overrides(self.calibrator.calibrate(hist), overrides)
+        margin_given = any(o.field == "ebitda_margin" for o in overrides)
+        if not margin_given and _last(hist.get("revenue")) > 0:
+            require_operating_profit(hist)
+        base_drivers, assumption_log = apply_driver_overrides(
+            self.calibrator.calibrate(hist), overrides, margin_measured=any(v is not None for v in hist["ebitda"]))
         all_scenarios = self.calibrator.generate_scenarios(base_drivers)
 
         # Valuation inputs (defaults)
@@ -234,6 +247,8 @@ class ModelOrchestrator:
 
             engine_output[scenario_name] = {
                 "drivers": drivers,
+                # How missing lines were worked out, and what had to be assumed.
+                "model_notes": [*hist["history_notes"], *drivers.notes],
                 # The inputs in use, so the workbook can repeat the calculation.
                 "valuation_inputs": {
                     **vi,
