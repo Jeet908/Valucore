@@ -14,6 +14,8 @@ from financial_engine.excel.builder import InstitutionalExcelBuilder, OPENPYXL_A
 from financial_engine.reporting.html_dashboard import HTMLDashboardGenerator
 from financial_engine.reporting.executive_memo import ExecutiveMemoGenerator
 from financial_engine.reporting.audit_report import AuditReportGenerator
+from financial_engine.reporting.bank_report import render_bank_html, render_bank_memo
+from financial_engine.valuation.bank_model import bank_summary, is_bank_model
 
 
 BANNER = r"""
@@ -96,12 +98,18 @@ def run_pipeline(
     out_path = Path(output_dir)
     out_path.mkdir(parents=True, exist_ok=True)
     slug = meta.ticker.lower()
+    bank = is_bank_model(cfg)
 
     if export_excel:
         xlsx_file = out_path / f"{slug}_financial_model.xlsx"
         if OPENPYXL_AVAILABLE:
-            builder = InstitutionalExcelBuilder(cfg)
-            builder.build_workbook(str(xlsx_file))
+            if bank:
+                from financial_engine.excel.bank_workbook import build_bank_workbook
+
+                build_bank_workbook(model, str(xlsx_file))
+            else:
+                builder = InstitutionalExcelBuilder(cfg)
+                builder.build_workbook(str(xlsx_file))
             if not quiet:
                 print(f"[+] Saved live-formula Excel workbook: {xlsx_file}")
         else:
@@ -110,7 +118,7 @@ def run_pipeline(
 
     if export_html:
         html_file = out_path / f"{slug}_dashboard.html"
-        html_content = HTMLDashboardGenerator(model).render()
+        html_content = render_bank_html(model) if bank else HTMLDashboardGenerator(model).render()
         with open(html_file, "w", encoding="utf-8") as f:
             f.write(html_content)
         if not quiet:
@@ -118,7 +126,7 @@ def run_pipeline(
 
     if export_memo:
         memo_file = out_path / f"{slug}_investment_memo.md"
-        memo_content = ExecutiveMemoGenerator(model).render()
+        memo_content = render_bank_memo(model) if bank else ExecutiveMemoGenerator(model).render()
         with open(memo_file, "w", encoding="utf-8") as f:
             f.write(memo_content)
         if not quiet:
@@ -166,6 +174,9 @@ def run_pipeline(
                 "all_passed": cert.is_valid,
             }
         }
+        if bank:
+            # A buyout and an EV/EBITDA comparison do not apply to a bank.
+            summary_payload = {**summary_payload, "comps": None, "lbo": None, "bank": bank_summary(model)}
         with open(json_file, "w", encoding="utf-8") as f:
             json.dump(summary_payload, f, indent=2)
         if not quiet:

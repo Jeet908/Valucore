@@ -188,6 +188,9 @@ class ExecutivePackCompiler:
             else:
                 is_startup = bool(meta.get("is_startup", False) or "startup" in str(meta.get("standard", "")).lower())
 
+        if engine_output.get("bank_model") is not None:
+            return self._compile_bank_pack(engine_output["bank_model"], meta, output_dir, clean_name)
+
         # 2. Enrich engine output data structure
         prepared_output = _prepare_output(engine_output, normalized_financials)
 
@@ -323,6 +326,54 @@ class ExecutivePackCompiler:
             "zip_path": zip_path,
             "preview": preview,
             "formula_scan_clean": no_formula_errors,
+        }
+
+    def _compile_bank_pack(self, model: Any, meta: dict, output_dir: str, clean_name: str) -> dict:
+        """The same three files for a bank, in the terms a bank is valued in."""
+        from financial_engine.excel.bank_workbook import build_bank_workbook
+        from financial_engine.reporting.bank_report import build_bank_report
+        from src.exporters.bank_pack import build_bank_pdf, build_bank_pptx
+
+        report = build_bank_report(model)
+        base = os.path.join(output_dir, clean_name)
+        xlsx_path, pdf_path = f"{base}_FinancialModel.xlsx", f"{base}_Valuation_TearSheet.pdf"
+        pptx_path, zip_path = f"{base}_Valuation_Pitchbook.pptx", f"{base}_Client_Valuation_Pack.zip"
+
+        build_bank_workbook(model, xlsx_path, str(meta.get("merkle_root_sha256") or ""))
+        formula_scan_clean = not self.formula_checker.scan(xlsx_path).has_errors
+        audit_passed = formula_scan_clean and bool(meta.get("audit_passed", model.audit_certificate.is_valid))
+        meta = {**meta, "formula_scan_clean": formula_scan_clean, "audit_passed": audit_passed}
+        build_bank_pdf(self, pdf_path, report, meta, audit_passed)
+        build_bank_pptx(self, pptx_path, report, meta, audit_passed, PPTX_TEXT_LIGHT)
+        with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+            for path in (xlsx_path, pdf_path, pptx_path):
+                zf.write(path, arcname=os.path.basename(path))
+
+        dcf, latest = model.dcf_result, len(model.config.metadata.historical_years) - 1
+        income, profit = model.income_statement.revenue, model.income_statement.pat[latest]
+        shares = dcf.shares_outstanding
+        preview = {
+            "ev_base": float(dcf.equity_value),
+            "ev_bull": float(report.values.high * shares),
+            "ev_bear": float(report.values.low * shares),
+            "equity_base": float(dcf.equity_value),
+            "price_per_share": float(dcf.value_per_share),
+            "cagr": float((income[-1] / income[latest]) ** (1.0 / (len(income) - 1 - latest)) - 1.0),
+            "audit_passed": audit_passed,
+            "total_revenue": float(income[latest]),
+            "revenue": float(income[latest]),
+            "ebitda": None,
+            "net_income": float(profit),
+            "pat": float(profit),
+            "quant_review": report.review,
+        }
+        return {
+            "xlsx_path": xlsx_path,
+            "pdf_path": pdf_path,
+            "pptx_path": pptx_path,
+            "zip_path": zip_path,
+            "preview": preview,
+            "formula_scan_clean": formula_scan_clean,
         }
 
     # ── Helpers for Data Extraction ──────────────────────────────────────────

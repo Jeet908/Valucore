@@ -52,6 +52,7 @@ class CompanyMetadata:
     historical_years: List[str] = field(default_factory=lambda: ["FY23A", "FY24A", "FY25A"])
     projection_years: List[str] = field(default_factory=lambda: ["FY26E", "FY27E", "FY28E", "FY29E", "FY30E"])
     description: str = "Indian packaged-foods company model"
+    valuation_model: str = "dcf"  # or "bank_equity" (financial_engine.valuation.bank_model)
 
 
 @dataclass

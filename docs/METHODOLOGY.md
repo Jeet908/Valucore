@@ -84,6 +84,20 @@ $$\text{Enterprise Value (EV)} = \text{PV}(\text{FCFF}) + \text{PV}(\text{Termin
 $$\text{Equity Value} = \text{EV} - \text{Debt}_{\text{base}} + \text{Cash}_{\text{base}} - \text{Minority Interest} - \text{Preferred Stock}$$
 $$\text{Fair Value Per Share} = \frac{\text{Equity Value}}{\text{Diluted Shares Outstanding}}$$
 
+### E. Banks
+A bank is valued on reported shareholders' equity, not on enterprise value. The reported lines used are operating income, tax, profit and equity for ordinary shareholders, and ordinary dividends. Fewer than three unbroken years, or accounts in an unexpected currency, and the bank is refused.
+
+* **Return on equity (ROE):** starts at the average of the last three years (on average equity) and moves in a straight line until, in year 5, half of its gap to the cost of equity is left. That level is then held.
+  $$\text{ROE}_5 = K_e + 0.5 \times (\text{ROE}_{\text{avg}} - K_e)$$
+* **Growth in equity:** starts at the lower of growth in reported equity and the share of profit kept after dividends, between 0% and 15%, and moves in a straight line to long-run growth by year 5.
+* **Payout:** profit less the growth in equity. Payouts are discounted at the cost of equity.
+  $$\text{Equity Value} = \sum_{t=1}^5 \frac{\text{Profit}_t - \Delta\text{Equity}_t}{(1+K_e)^t} + \frac{\text{Payout}_5 (1+g)}{(K_e - g)(1+K_e)^5}$$
+  This equals opening equity plus the present value of profit above the cost of equity.
+* **Range:** the same forecast with none of the gap lasting, and with all of it lasting.
+* **Judgement and limits:** "half" is a judgement, not a measurement, and is not fitted to market prices. Regulatory capital needs, credit losses and one-off items are not forecast separately. The sensitivity table and simulation keep the forecast payouts as they are.
+
+In the engine a bank has no debt, cash or working capital, and its assets are shown net of deposits and other liabilities, so the standard DCF gives this same value and the balance sheet must still balance.
+
 ---
 
 ## 4. Sensitivity & Monte Carlo Simulation

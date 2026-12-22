@@ -10,7 +10,9 @@ from typing import Any
 
 from discover_and_run import run_discovery_pipeline
 from financial_engine.audit.provenance import LineageNode, SourceFact, build_provenance_ledger
+from financial_engine.reporting.bank_report import review_bank
 from financial_engine.reporting.quant_agents import review_quant_anomalies
+from financial_engine.valuation.bank_model import BankValueUndefined, bank_summary, is_bank_model
 from src.cli import process_file
 from src.portal import database
 from src.portal.database import AuditArtifact, AuditLedgerEntry, Job, init_database, utc_now
@@ -26,12 +28,12 @@ logger = logging.getLogger(__name__)
 
 JOB_ERROR_GUIDANCE = {
     "live_data_unavailable": "Live company data is unavailable right now, so no valuation was run. Your monthly usage was not charged. Try again in a few minutes, or upload the company's accounts.",
-    "no_positive_value": "The DCF gives this company no positive value per share on its reported figures, so no report was issued. Your monthly usage was not charged. Try another company, or upload its accounts and set your own assumptions.",
+    "no_positive_value": "The valuation gives this company no positive value per share on its reported figures, so no report was issued. Your monthly usage was not charged. Try another company, or upload its accounts and set your own assumptions.",
 }
 
 
 class NoPositiveValue(ValueError):
-    """A listed company's DCF came out at or below zero, so there is no value to report."""
+    """A listed company's valuation came out at or below zero, so there is no value to report."""
 
 CONTENT_TYPES = {
     "dashboard_html": "text/html; charset=utf-8",
@@ -137,8 +139,8 @@ def live_scrape_task(
         )
         model = pipeline["engine_a_model"]
         listed = pipeline["company"]
-        if listed.get("model_archetype", "corporate") == "corporate" and float(model.value_per_share) <= 0:
-            raise NoPositiveValue(f"The DCF gives {listed.get('ticker')} no positive value per share.")
+        if listed.get("model_archetype", "corporate") != "advisory_partnership" and float(model.value_per_share) <= 0:
+            raise NoPositiveValue(f"The valuation gives {listed.get('ticker')} no positive value per share.")
         paths = pipeline["paths"]
         files = {
             "dashboard_html": paths["dashboard_html"],
@@ -252,61 +254,18 @@ def live_scrape_task(
                 )
                 db.commit()
 
-        bank_valuation_summary = None
-        equity_val_out = float(model.equity_value)
-        ev_out = float(model.enterprise_value)
-        discount_rate_out = float(model.wacc)
-        if company.get("model_archetype") == "bank_fi":
-            try:
-                from financial_engine.valuation.bank_valuation import run_bank_excess_return_valuation
-
-                ke_val = float(getattr(model.dcf_result.wacc_details, "cost_of_equity", model.wacc))
-                n_hist = len(getattr(model.config.metadata, "historical_years", None) or [])
-                all_eq = list(getattr(model.balance_sheet, "total_equity", []) or [])
-                all_pat = list(getattr(model.income_statement, "pat", []) or [])
-                if n_hist > 0 and len(all_eq) > n_hist and len(all_pat) > n_hist:
-                    bv0 = float(all_eq[n_hist - 1])
-                    proj_pat = all_pat[n_hist:]
-                    proj_eq = all_eq[n_hist:]
-                else:
-                    bv0 = float(all_eq[0] if all_eq else model.equity_value * 0.6)
-                    proj_pat = all_pat
-                    proj_eq = all_eq
-                b_metrics = company.get("bank_metrics", {}) or {}
-                cet1_ratio = float(b_metrics.get("cet1_pct", 13.5)) / 100.0
-                b_res = run_bank_excess_return_valuation(
-                    opening_equity=bv0,
-                    proj_pat=proj_pat,
-                    proj_equity=proj_eq,
-                    cost_of_equity=ke_val,
-                    terminal_growth_rate=float(model.dcf_result.terminal_growth_rate),
-                    shares_outstanding=float(model.dcf_result.shares_outstanding),
-                    target_cet1_ratio=cet1_ratio,
-                )
-                fair_value = float(b_res.value_per_share)
-                equity_val_out = float(b_res.implied_equity_value)
-                ev_out = equity_val_out
-                discount_rate_out = float(b_res.cost_of_equity)
-                bank_valuation_summary = {
-                    "methodology": "Excess Return (Residual Income) + CET1 FCFE",
-                    "cost_of_equity_pct": round(b_res.cost_of_equity * 100.0, 2),
-                    "implied_equity_value": round(b_res.implied_equity_value, 2),
-                    "implied_pb": round(b_res.implied_pb, 2),
-                    "roe_ke_spread_bps": b_res.roe_ke_spread_bps,
-                    "excess_return_value_per_share": round(b_res.value_per_share, 2),
-                    "cet1_constrained_fcfe": b_res.cet1_constrained_fcfe,
-                    "bank_metrics": b_metrics,
-                }
-            except Exception as exc:
-                logger.warning("Bank excess-return summary note for %s: %s", job_id, exc)
+        # A bank's engine model is its equity model, so the figures below need no bank version.
+        bank = is_bank_model(model.config)
+        bank_valuation_summary = bank_summary(model, company.get("bank_metrics")) if bank else None
 
         sensitivity_out = {
-            "center_wacc": round(float(model.wacc), 4),
-            "center_growth": round(float(model.dcf_result.terminal_growth_rate), 4),
-            "fcff_list": [round(float(x), 2) for x in model.dcf_result.fcff],
-            "base_debt": round(float(model.dcf_result.base_debt), 2),
-            "base_cash": round(float(model.dcf_result.base_cash), 2),
-            "shares_outstanding": round(float(model.dcf_result.shares_outstanding), 4),
+            # Full precision: the page revalues from these, and its centre must match the headline.
+            "center_wacc": float(model.wacc),
+            "center_growth": float(model.dcf_result.terminal_growth_rate),
+            "fcff_list": [float(x) for x in model.dcf_result.fcff],
+            "base_debt": float(model.dcf_result.base_debt),
+            "base_cash": float(model.dcf_result.base_cash),
+            "shares_outstanding": float(model.dcf_result.shares_outstanding),
             "current_market_price": round(float(current_price), 2),
             "row_values": [round(float(v), 4) for v in model.sensitivity.row_values],
             "col_values": [round(float(v), 4) for v in model.sensitivity.col_values],
@@ -329,84 +288,6 @@ def live_scrape_task(
             "histogram_bins": [round(float(b), 2) for b in model.monte_carlo.histogram_bins],
             "histogram_counts": [int(c) for c in model.monte_carlo.histogram_counts],
         }
-        if bank_valuation_summary is not None:
-            try:
-                import numpy as np
-                from financial_engine.valuation.bank_valuation import run_bank_excess_return_valuation
-
-                c_ke = b_res.cost_of_equity
-                c_g = b_res.terminal_growth_rate
-                ke_rows = [round(max(0.04, c_ke + d), 4) for d in (-0.01, -0.005, 0.0, 0.005, 0.01)]
-                g_cols = [round(max(0.005, c_g + d), 4) for d in (-0.005, -0.0025, 0.0, 0.0025, 0.005)]
-                bank_mat = [
-                    [
-                        round(
-                            run_bank_excess_return_valuation(
-                                opening_equity=bv0,
-                                proj_pat=proj_pat,
-                                proj_equity=proj_eq,
-                                cost_of_equity=r_ke,
-                                terminal_growth_rate=c_gr,
-                                shares_outstanding=float(model.dcf_result.shares_outstanding),
-                                target_cet1_ratio=cet1_ratio,
-                            ).value_per_share,
-                            2,
-                        )
-                        for c_gr in g_cols
-                    ]
-                    for r_ke in ke_rows
-                ]
-                sensitivity_out = {
-                    "center_wacc": round(c_ke, 4),
-                    "center_growth": round(c_g, 4),
-                    "fcff_list": [],
-                    "base_debt": 0.0,
-                    "base_cash": 0.0,
-                    "shares_outstanding": round(float(model.dcf_result.shares_outstanding), 4),
-                    "current_market_price": round(float(current_price), 2),
-                    "row_values": ke_rows,
-                    "col_values": g_cols,
-                    "matrix": bank_mat,
-                }
-                rng = np.random.default_rng(42)
-                n_iter = 2000
-                sim_prices = np.empty(n_iter, dtype=float)
-                ke_s = rng.normal(c_ke, 0.0075, n_iter)
-                g_s = rng.normal(c_g, 0.005, n_iter)
-                pat_s = rng.normal(1.0, 0.08, n_iter)
-                sh_out = float(model.dcf_result.shares_outstanding)
-                for idx in range(n_iter):
-                    sim_prices[idx] = run_bank_excess_return_valuation(
-                        opening_equity=bv0,
-                        proj_pat=[p * float(pat_s[idx]) for p in proj_pat],
-                        proj_equity=proj_eq,
-                        cost_of_equity=float(ke_s[idx]),
-                        terminal_growth_rate=float(g_s[idx]),
-                        shares_outstanding=sh_out,
-                        target_cet1_ratio=cet1_ratio,
-                    ).value_per_share
-                hist_c, hist_b = np.histogram(sim_prices, bins=15)
-                prob_uv = float(np.mean(sim_prices > current_price) * 100.0) if current_price > 0 else 50.0
-                monte_carlo_out = {
-                    "iterations": n_iter,
-                    "mean_price": round(float(np.mean(sim_prices)), 2),
-                    "median_price": round(float(np.median(sim_prices)), 2),
-                    "std_dev": round(float(np.std(sim_prices)), 2),
-                    "min_price": round(float(np.min(sim_prices)), 2),
-                    "max_price": round(float(np.max(sim_prices)), 2),
-                    "pct_5": round(float(np.percentile(sim_prices, 5)), 2),
-                    "pct_10": round(float(np.percentile(sim_prices, 10)), 2),
-                    "pct_25": round(float(np.percentile(sim_prices, 25)), 2),
-                    "pct_75": round(float(np.percentile(sim_prices, 75)), 2),
-                    "pct_90": round(float(np.percentile(sim_prices, 90)), 2),
-                    "pct_95": round(float(np.percentile(sim_prices, 95)), 2),
-                    "prob_undervalued": round(prob_uv, 1),
-                    "histogram_bins": [round(float(b), 2) for b in hist_b],
-                    "histogram_counts": [int(c) for c in hist_c],
-                }
-            except Exception as exc:
-                logger.warning("Bank sensitivity/MC fallback for %s: %s", job_id, exc)
-
         is_private_advisory = (
             company.get("model_archetype") == "advisory_partnership"
             or not bool(company.get("is_public", True))
@@ -444,9 +325,9 @@ def live_scrape_task(
                 "current_market_price": 0.0 if is_private_advisory else current_price,
                 "fair_value_per_share": 0.0 if is_private_advisory else round(fair_value, 2),
                 "upside_pct": 0.0 if (is_private_advisory or current_price <= 0) else round((fair_value / current_price - 1) * 100, 2),
-                "wacc": round(discount_rate_out * 100, 2),
-                "enterprise_value": round(ev_out, 2),
-                "equity_value": round(equity_val_out, 2),
+                "wacc": round(float(model.wacc) * 100, 2),
+                "enterprise_value": round(float(model.enterprise_value), 2),
+                "equity_value": round(float(model.equity_value), 2),
             },
             "accounting_audit": {
                 "overall_status": model.audit_certificate.overall_status,
@@ -461,13 +342,14 @@ def live_scrape_task(
                     for check in model.audit_certificate.checks
                 ],
             },
-            "pain_points": getattr(model, "pain_points", None),
-            "quant_review": review_quant_anomalies(
+            # Working-capital advice and DuPont leverage do not describe a bank.
+            "pain_points": None if bank else getattr(model, "pain_points", None),
+            "quant_review": review_bank(model) if bank else review_quant_anomalies(
                 {
                     "Base": {
                         "wacc": float(model.wacc),
                         "dcf": {
-                            "enterprise_value": float(ev_out),
+                            "enterprise_value": float(model.enterprise_value),
                             "pv_tv": float(getattr(model.dcf_result, "pv_terminal_value", getattr(model.dcf_result, "pv_tv", 0.0))),
                             "terminal_growth_rate": float(getattr(model.dcf_result, "terminal_growth_rate", 0.025)),
                             "beta": float(getattr(model, "beta", 1.0)),
@@ -479,7 +361,7 @@ def live_scrape_task(
             ),
             "sensitivity": sensitivity_out,
             "monte_carlo": monte_carlo_out,
-            "dupont_roe": getattr(model, "dupont_roe", None),
+            "dupont_roe": None if bank else getattr(model, "dupont_roe", None),
             "files": download_links,
             "_s3_keys": s3_keys,
             "_private_files": private_files,
@@ -487,7 +369,7 @@ def live_scrape_task(
         _update_job_status(job_id, status="succeeded", result=result)
         emit_job_progress(job_id, "completed", 100, "Valuation pipeline complete.", round(time.time() - t0, 2), data=result, event_type="completed")
         return result
-    except (LiveDataUnavailable, NoPositiveValue) as exc:
+    except (LiveDataUnavailable, NoPositiveValue, BankValueUndefined) as exc:
         # Expected outcomes, not faults: tell the user plainly, issue nothing, charge nothing.
         code = "live_data_unavailable" if isinstance(exc, LiveDataUnavailable) else "no_positive_value"
         logger.warning("Live valuation for job %s not issued (%s): %s", job_id, code, exc)

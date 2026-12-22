@@ -245,11 +245,10 @@ def test_hydrate_endpoint_reports_unavailable_data(offline):
     assert response.json()["error_code"] == "live_data_unavailable"
 
 
-@pytest.mark.parametrize("entity_id", ["US:JPM", "ADV:DELOITTE"])
-def test_modelled_statements_stay_labelled_with_their_headline_source(tmp_path, entity_id):
+def test_modelled_statements_stay_labelled_with_their_headline_source(tmp_path):
     from src.exporters.audit_annexure import source_label_for
 
-    company, _, _ = _scraper(tmp_path).discover_and_extract(entity_id=entity_id)
+    company, _, _ = _scraper(tmp_path).discover_and_extract(entity_id="ADV:DELOITTE")
     label = source_label_for(company)
     assert label.startswith("Modelled from headline figures, not reported statements. Headline source: ")
 
@@ -289,7 +288,7 @@ def test_bank_price_and_shares_come_from_the_quote(monkeypatch, entity_id, quote
 
     entity = institutional_catalog.get(entity_id) or institutional_catalog.get(entity_id.split(":")[1])
     if expected is None:  # quoted in pence, reported in the bank's own currency
-        expected = (round(10.5 * get_fx_to_usd("GBP") / get_fx_to_usd(entity.currency), 2), 17.0)
+        expected = (round(10.5 * get_fx_to_usd("GBP") / get_fx_to_usd(entity.currency), 4), 17.0)
     _set_bank_quote(monkeypatch, quote)
     data = entity_hydrator.hydrate(entity).company_data
     assert (data["current_market_price"], data["shares_outstanding"]) == expected

@@ -68,3 +68,7 @@ def _offline_filings(request, monkeypatch):
 
     monkeypatch.setattr(EntityHydrator, "_fetch_quote_info",
                         staticmethod(lambda ticker: {"currentPrice": 40.0, "sharesOutstanding": 5e9}))
+    # A made-up bank earning about 12% on equity, in the shape read_bank_accounts returns.
+    bank_accounts = (PROJECT_ROOT / "tests" / "fixtures" / "bank_accounts.json").read_text(encoding="utf-8")
+    monkeypatch.setattr(EntityHydrator, "_fetch_bank_accounts",
+                        staticmethod(lambda ticker, scale: json.loads(bank_accounts)))
