@@ -246,12 +246,50 @@ def test_hydrate_endpoint_reports_unavailable_data(offline):
 
 
 @pytest.mark.parametrize("entity_id", ["US:JPM", "ADV:DELOITTE"])
-def test_modelled_statements_stay_labelled_with_their_headline_source(monkeypatch, tmp_path, entity_id):
-    import yfinance
-
-    monkeypatch.setattr(yfinance, "Ticker", lambda _: SimpleNamespace(info={}))  # no live quote
+def test_modelled_statements_stay_labelled_with_their_headline_source(tmp_path, entity_id):
     from src.exporters.audit_annexure import source_label_for
 
     company, _, _ = _scraper(tmp_path).discover_and_extract(entity_id=entity_id)
     label = source_label_for(company)
     assert label.startswith("Modelled from headline figures, not reported statements. Headline source: ")
+
+
+def _set_bank_quote(monkeypatch, quote):
+    from src.datalake.hydrator import EntityHydrator
+
+    def fetch(_ticker):
+        if isinstance(quote, Exception):
+            raise quote
+        return quote
+
+    monkeypatch.setattr(EntityHydrator, "_fetch_quote_info", staticmethod(fetch))
+
+
+@pytest.mark.parametrize("quote", [
+    ConnectionError("rate limited"),
+    {},
+    {"currentPrice": 300.0},
+    {"sharesOutstanding": 2.7e9},
+    {"currentPrice": float("nan"), "sharesOutstanding": 2.7e9},
+    {"currentPrice": "n/a", "sharesOutstanding": 2.7e9},
+])
+def test_bank_without_a_real_quote_is_refused_and_not_charged(monkeypatch, tmp_path, quote):
+    _set_bank_quote(monkeypatch, quote)
+    assert _run_job(tmp_path, entity_id="US:JPM") == ("failed", "live_data_unavailable", 0, 0)
+
+
+@pytest.mark.parametrize("entity_id,quote,expected", [
+    ("US:JPM", {"currentPrice": 301.5, "sharesOutstanding": 2.7e9, "currency": "USD"}, (301.5, 2.7)),
+    ("UK:HSBA.L", {"currentPrice": 1050.0, "sharesOutstanding": 17e9, "currency": "GBp"}, None),
+])
+def test_bank_price_and_shares_come_from_the_quote(monkeypatch, entity_id, quote, expected):
+    from src.datalake.catalog_store import institutional_catalog
+    from src.datalake.fx_service import get_fx_to_usd
+    from src.datalake.hydrator import entity_hydrator
+
+    entity = institutional_catalog.get(entity_id) or institutional_catalog.get(entity_id.split(":")[1])
+    if expected is None:  # quoted in pence, reported in the bank's own currency
+        expected = (round(10.5 * get_fx_to_usd("GBP") / get_fx_to_usd(entity.currency), 2), 17.0)
+    _set_bank_quote(monkeypatch, quote)
+    data = entity_hydrator.hydrate(entity).company_data
+    assert (data["current_market_price"], data["shares_outstanding"]) == expected
