@@ -20,6 +20,7 @@ from financial_engine.core.accounting import AccountingVerifier
 from financial_engine.reporting.pain_points import diagnose_pain_points
 from src.engine.orchestrator import ModelOrchestrator
 from src.erp import ERP_ADAPTERS
+from src.erp.base import LedgerNotRead
 from src.exporters.executive_pack import ExecutivePackCompiler
 from src.portal import database
 from src.portal.database import (
@@ -158,6 +159,11 @@ def execute_erp_connection_sync(
         adapter_cls = ERP_ADAPTERS.get(prov_key)
         if not adapter_cls:
             raise ValueError(f"No adapter registered for provider '{prov_key}'.")
+        if not adapter_cls.reads_ledger:
+            raise LedgerNotRead(
+                "Valuations from a connected accounting system are not available yet, so no report was issued. "
+                "Export your accounts and upload the file instead."
+            )
 
         # 1. Decrypt token & retrieve trial balance
         raw_access_token = decrypt_token(conn.encrypted_access_token)
@@ -334,6 +340,7 @@ def monthly_erp_board_pack_sync_task() -> Dict[str, Any]:
     """
     init_database()
     synced_results = []
+    skipped_ids = []
     with database.SessionLocal() as session:
         active_conns = (
             session.query(ERPConnection)
@@ -344,12 +351,18 @@ def monthly_erp_board_pack_sync_task() -> Dict[str, Any]:
             try:
                 res = execute_erp_connection_sync(conn.id, db_session=session)
                 synced_results.append(res)
+            except LedgerNotRead:
+                skipped_ids.append(conn.id)
             except Exception as exc:
                 logger.exception("Failed monthly sync for ERP connection %s: %s", conn.id, exc)
 
+    if skipped_ids:
+        logger.warning("Monthly sync skipped %d ERP connections: their connectors do not read the ledger yet.",
+                       len(skipped_ids))
     return {
         "status": "completed",
         "synced_count": len(synced_results),
+        "skipped_connection_ids": skipped_ids,
         "results": synced_results,
     }
 

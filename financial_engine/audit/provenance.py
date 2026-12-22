@@ -198,6 +198,19 @@ class ProvenanceChain:
         return json.dumps(self.to_dict(), indent=2, sort_keys=True)
 
 
+# (metric, key in model_data, place in the workbook, source mapping or label, how it is calculated)
+_LINEAGE_METRICS = (
+    ("Revenue_FY_Latest", "revenue", "03_Income_Statement, row 5, final year", "revenue", "Prior revenue x (1 + growth)"),
+    ("EBITDA_FY_Latest", "ebitda", "03_Income_Statement, row 11, final year", "CALCULATED", "Revenue - COGS - operating costs"),
+    ("Total_Assets", "bs_total_assets", "04_Balance_Sheet, row 11, final year", "assets",
+     "Cash + receivables + inventory + fixed and other assets"),
+    ("Operating_Cash_Flow", "cf_operating", "05_Cash_Flow, row 9, final year", "CALCULATED", "PAT + depreciation - change in NWC"),
+    ("Enterprise_Value", "enterprise_value", "07_DCF_&_Sensitivity, B40", "WACC_DCF_FORMULA", "PV of UFCF + PV of terminal value"),
+    ("Equity_Value", "equity_value", "07_DCF_&_Sensitivity, B42", "EQUITY_BRIDGE", "Enterprise value - net debt"),
+    ("Fair_Value_Per_Share", "value_per_share", "07_DCF_&_Sensitivity, B44", "SHARE_VALUE", "Equity value / shares"),
+)
+
+
 def build_provenance_ledger(
     job_id: str,
     raw_input: bytes | str | Dict[str, Any],
@@ -233,26 +246,21 @@ def build_provenance_ledger(
 
     # Ensure source facts and lineage nodes
     facts = source_facts or []
-    nodes = lineage_nodes or []
+    nodes = list(lineage_nodes or [])
 
-    # If no lineage nodes were provided, generate canonical default nodes from model_data
+    # If no lineage nodes were provided, record the headline figures in model_data
     if not nodes:
-        sample_metrics = [
-            ("Revenue_FY_Latest", "'03_Income_Statement'!C5", coa_mapping.get("revenue", "GL-4010"), "=SUM(Sales)", float(model_data.get("revenue", 1000.0) if not isinstance(model_data.get("revenue"), list) else model_data["revenue"][-1])),
-            ("EBITDA_FY_Latest", "'03_Income_Statement'!C10", coa_mapping.get("ebitda", "CALCULATED"), "=Revenue-COGS-OpEx", float(model_data.get("ebitda", 250.0) if not isinstance(model_data.get("ebitda"), list) else model_data["ebitda"][-1])),
-            ("Total_Assets", "'04_Balance_Sheet'!C20", coa_mapping.get("assets", "GL-1000"), "=Cash+Receivables+PP&E", float(model_data.get("bs_total_assets", [1500.0])[-1] if isinstance(model_data.get("bs_total_assets"), list) else 1500.0)),
-            ("Operating_Cash_Flow", "'05_Cash_Flow'!C15", coa_mapping.get("cf_operating", "CALCULATED"), "=PAT+Depr-DeltaNWC", float(model_data.get("cf_operating", [180.0])[-1] if isinstance(model_data.get("cf_operating"), list) else 180.0)),
-            ("Enterprise_Value", "'07_DCF_&_Sensitivity'!C15", "WACC_DCF_FORMULA", "=PV(FCF)+PV(TerminalValue)", float(model_data.get("enterprise_value", 5000.0))),
-            ("Equity_Value", "'07_DCF_&_Sensitivity'!C18", "EQUITY_BRIDGE", "=EV-NetDebt", float(model_data.get("equity_value", 4500.0))),
-            ("Fair_Value_Per_Share", "'07_DCF_&_Sensitivity'!C20", "SHARE_VALUE", "=EquityValue/Shares", float(model_data.get("value_per_share", 150.0))),
-        ]
-        for metric, cell, source, formula, val in sample_metrics:
+        for metric, key, place, source, formula in _LINEAGE_METRICS:
+            raw = model_data.get(key)
+            value = raw[-1] if isinstance(raw, (list, tuple)) and raw else raw
+            if not isinstance(value, (int, float)):
+                continue  # a figure the caller did not supply is left out, never filled in
             nodes.append(LineageNode(
                 output_metric=metric,
-                target_cell_ref=cell,
-                source_gl_or_xbrl=source,
+                target_cell_ref=place,
+                source_gl_or_xbrl=coa_mapping.get(source, source) if source.islower() else source,
                 formula=formula,
-                value=val,
+                value=float(value),
             ))
 
     # Stage 4: Merkle Root SHA-256

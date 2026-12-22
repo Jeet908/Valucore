@@ -108,7 +108,7 @@ def run_pipeline(
 
                 build_bank_workbook(model, str(xlsx_file))
             else:
-                builder = InstitutionalExcelBuilder(cfg)
+                builder = InstitutionalExcelBuilder(model=model)
                 builder.build_workbook(str(xlsx_file))
             if not quiet:
                 print(f"[+] Saved live-formula Excel workbook: {xlsx_file}")

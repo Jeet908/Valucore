@@ -448,7 +448,7 @@ export async function refreshERPProviders() {
                 badge.style.color = 'var(--status-pass)';
                 badge.style.background = 'rgba(16,185,129,0.15)';
             } else {
-                badge.textContent = 'READ-ONLY';
+                badge.textContent = 'NO SYNC YET';
                 badge.style.color = 'var(--text-dim)';
                 badge.style.background = 'rgba(255,255,255,0.05)';
             }
@@ -493,16 +493,19 @@ export async function refreshERPProviders() {
                 demoBtn.style.flex = '1';
                 demoBtn.addEventListener('click', () => runERPSampleDemo(p.provider));
 
-                const connBtn = document.createElement('button');
-                connBtn.className = 'secondary-button';
-                connBtn.textContent = 'Connect';
-                connBtn.style.fontSize = '0.72rem';
-                connBtn.style.padding = '0.4rem 0.6rem';
-                connBtn.style.flex = '1';
-                connBtn.addEventListener('click', () => connectERP(p.provider));
-
                 actions.appendChild(demoBtn);
-                actions.appendChild(connBtn);
+
+                // Offer a connection only when the server can produce a report from it.
+                if (p.sync_available) {
+                    const connBtn = document.createElement('button');
+                    connBtn.className = 'secondary-button';
+                    connBtn.textContent = 'Connect';
+                    connBtn.style.fontSize = '0.72rem';
+                    connBtn.style.padding = '0.4rem 0.6rem';
+                    connBtn.style.flex = '1';
+                    connBtn.addEventListener('click', () => connectERP(p.provider));
+                    actions.appendChild(connBtn);
+                }
             }
 
             card.appendChild(top);
@@ -518,11 +521,11 @@ function renderOfflineERPProviders() {
     const grid = document.getElementById('erp-provider-grid');
     if (!grid) return;
     const erps = [
-        { name: 'TallyPrime', prov: 'tally', desc: 'Read-only XML relay for Indian Schedule III ledgers.' },
-        { name: 'Zoho Books', prov: 'zoho', desc: 'Multi-DC OAuth 2.0 reports (.in, .com, .eu).' },
-        { name: 'QuickBooks', prov: 'quickbooks', desc: 'Intuit OAuth 2.0 read-only Trial Balance.' },
-        { name: 'Xero', prov: 'xero', desc: 'Read-only financial statements & balance sheets.' },
-        { name: 'NetSuite', prov: 'netsuite', desc: 'SuiteQL read-only subsidiary trial balances.' },
+        { name: 'TallyPrime', prov: 'tally', desc: 'Sync is not available yet. Export your accounts and upload the file.' },
+        { name: 'Zoho Books', prov: 'zoho', desc: 'Sync is not available yet. Export your accounts and upload the file.' },
+        { name: 'QuickBooks', prov: 'quickbooks', desc: 'Sync is not available yet. Export your accounts and upload the file.' },
+        { name: 'Xero', prov: 'xero', desc: 'Sync is not available yet. Export your accounts and upload the file.' },
+        { name: 'NetSuite', prov: 'netsuite', desc: 'Sync is not available yet. Export your accounts and upload the file.' },
     ];
     grid.replaceChildren();
     erps.forEach(e => {
@@ -538,7 +541,7 @@ function renderOfflineERPProviders() {
             <div>
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
                     <strong style="color:var(--text-primary); font-size:0.88rem;">${e.name}</strong>
-                    <span style="font-size:0.7rem; color:var(--text-dim); background:rgba(255,255,255,0.05); padding:0.15rem 0.45rem; border-radius:9999px;">READ-ONLY</span>
+                    <span style="font-size:0.7rem; color:var(--text-dim); background:rgba(255,255,255,0.05); padding:0.15rem 0.45rem; border-radius:9999px;">NO SYNC YET</span>
                 </div>
                 <p style="font-size:0.75rem; color:var(--text-secondary); margin:0 0 0.85rem 0;">${e.desc}</p>
             </div>
@@ -555,16 +558,7 @@ function renderOfflineERPProviders() {
         demoBtn.textContent = '⚡ Sample Demo';
         demoBtn.addEventListener('click', () => runERPSampleDemo(e.prov));
 
-        const connBtn = document.createElement('button');
-        connBtn.className = 'secondary-button';
-        connBtn.style.fontSize = '0.72rem';
-        connBtn.style.padding = '0.4rem 0.6rem';
-        connBtn.style.flex = '1';
-        connBtn.textContent = 'Connect';
-        connBtn.addEventListener('click', () => connectERP(e.prov));
-
         actions.appendChild(demoBtn);
-        actions.appendChild(connBtn);
         card.appendChild(actions);
         grid.appendChild(card);
     });
@@ -961,7 +955,7 @@ export async function submitEnterpriseQuote(e) {
                         </div>
                         <div style="font-size:var(--font-xs); color:var(--text-secondary); line-height:1.5; margin-bottom:8px;">
                             Prepared for: <strong style="color:var(--text-primary);">${safeCompany}</strong> (${safeEmail})<br>
-                            Scope: ${safeSeats} Seats · ${safeErp} Sync · Payment by invoice
+                            Scope: ${safeSeats} Seats · Accounts from ${safeErp} · Payment by invoice
                         </div>
                         <button type="button" class="secondary-button" id="btn-copy-quote-cert" style="width:100%; justify-content:center; font-size:var(--font-xs);">
                             Copy Formal Pro-Forma Invoice &amp; Wiring Instructions

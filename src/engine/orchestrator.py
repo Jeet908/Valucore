@@ -193,6 +193,7 @@ class ModelOrchestrator:
                 debt_weight=vi["debt_weight"],
             )
             ufcf = self.dcf_engine.compute_ufcf(model_output)
+            computed_wacc = wacc
             wacc, tgr, rate_log = resolve_rates(wacc, vi["terminal_growth_rate"], overrides)
             ebitda_terminal = model_output.is_ebitda[-1] if model_output.is_ebitda else None
             tv = self.dcf_engine.compute_terminal_value(
@@ -233,6 +234,12 @@ class ModelOrchestrator:
 
             engine_output[scenario_name] = {
                 "drivers": drivers,
+                # The inputs in use, so the workbook can repeat the calculation.
+                "valuation_inputs": {
+                    **vi,
+                    "terminal_growth_rate": tgr,
+                    "discount_rate_set": 0.0 if wacc == computed_wacc else wacc,
+                },
                 "model_output": model_output,
                 "wacc": wacc,
                 "ufcf": ufcf,

@@ -65,6 +65,10 @@ def _last(lst, default=0.0) -> float:
     return default
 
 
+class NoRevenueReported(ValueError):
+    """The accounts have no revenue to forecast from, so there is nothing to value."""
+
+
 class ThreeStatementModel:
     """Builds a fully-linked 3-statement financial model."""
 
@@ -83,13 +87,14 @@ class ThreeStatementModel:
         out = ModelOutput()
 
         # ── Seed from last historical year ──────────────────────────────────
-        last_rev = _last(hist.get("revenue"), 1000.0)
-        last_cogs = _last(hist.get("cogs"), 600.0)
-        last_nfa = _last(hist.get("net_fixed_assets"), 400.0)
-        last_debt = _last(hist.get("debt"), 240.0)
-        last_cash = _last(hist.get("cash"), 100.0)
-        last_re = _last(hist.get("retained_earnings"), 300.0)
-        last_sc = _last(hist.get("share_capital"), 50.0)
+        last_rev = _last(hist.get("revenue"), 0.0)
+        if last_rev <= 0:
+            raise NoRevenueReported("The accounts show no revenue for the latest year, so the company cannot be valued.")
+        last_nfa = _last(hist.get("net_fixed_assets"), 0.0)
+        last_debt = _last(hist.get("debt"), 0.0)
+        last_cash = _last(hist.get("cash"), 0.0)
+        last_re = _last(hist.get("retained_earnings"), 0.0)
+        last_sc = _last(hist.get("share_capital"), 0.0)
         last_other_assets = _last(hist.get("other_assets"), 0.0)
         last_other_liab = _last(hist.get("other_liabilities"), 0.0)
 

@@ -14,6 +14,7 @@ from financial_engine.reporting.bank_report import review_bank
 from financial_engine.reporting.quant_agents import review_quant_anomalies
 from financial_engine.valuation.bank_model import BankValueUndefined, bank_summary, is_bank_model
 from src.cli import process_file
+from src.engine.model3s import NoRevenueReported
 from src.portal import database
 from src.portal.database import AuditArtifact, AuditLedgerEntry, Job, init_database, utc_now
 from src.workers.upload_memo import build_upload_memo
@@ -29,6 +30,7 @@ logger = logging.getLogger(__name__)
 JOB_ERROR_GUIDANCE = {
     "live_data_unavailable": "Live company data is unavailable right now, so no valuation was run. Your monthly usage was not charged. Try again in a few minutes, or upload the company's accounts.",
     "no_positive_value": "The valuation gives this company no positive value per share on its reported figures, so no report was issued. Your monthly usage was not charged. Try another company, or upload its accounts and set your own assumptions.",
+    "no_revenue": "We found no revenue for the latest year in this file, so no valuation was run. Your monthly usage was not charged. Check that the income statement is included and has a line labelled Revenue or Sales, then upload it again.",
 }
 
 
@@ -464,7 +466,7 @@ def generate_pack_task(
 
                 hist_periods = list(getattr(norm_obj, "periods", None) or (norm_obj.get("periods") if isinstance(norm_obj, dict) else None) or ["FY24A"])
                 n_h = len(hist_periods)
-                revs_h = _series_vals("revenue") or [1000.0] * n_h
+                revs_h = _series_vals("revenue") or [0.0] * n_h
                 drv = base_eng.get("drivers")
                 cfg_payload = {
                     "metadata": {
@@ -676,7 +678,7 @@ def generate_pack_task(
                     "revenue": float(getattr(mo, "is_revenue", [0.0])[-1]) if mo and getattr(mo, "is_revenue", None) else 0.0,
                     "ebitda": float(getattr(mo, "is_ebitda", [0.0])[-1]) if mo and getattr(mo, "is_ebitda", None) else 0.0,
                     "bs_total_assets": float(getattr(mo, "bs_total_assets", [0.0])[-1]) if mo and getattr(mo, "bs_total_assets", None) else 0.0,
-                    "cf_operating": float(getattr(mo, "cf_operating", [0.0])[-1]) if mo and getattr(mo, "cf_operating", None) else 0.0,
+                    "cf_operating": float(mo.cf_cfo[-1]) if mo and getattr(mo, "cf_cfo", None) else None,
                     "enterprise_value": float(preview.get("ev_base", 0.0)),
                     "equity_value": float(preview.get("equity_base", 0.0)),
                     "value_per_share": float(preview.get("price_per_share", 0.0)),
@@ -709,7 +711,7 @@ def generate_pack_task(
 
         # 5x5 WACC / Terminal Growth Sensitivity (structured dict matching charts.js)
         dcf_base = base_eng.get("dcf") or base_eng.get("dcf_results") or {}
-        fcff_list = [round(float(x), 2) for x in (dcf_base.get("ufcf") or dcf_base.get("fcff") or [])]
+        fcff_list = [float(x) for x in (dcf_base.get("ufcf") or dcf_base.get("fcff") or [])]
         base_debt_val = float(dcf_base.get("net_debt", 0.0) or 0.0)
         shares_val = float(dcf_base.get("shares", 10.0) or 10.0)
         tgr_val = float(dcf_base.get("terminal_growth_rate", 0.04) or 0.04)
@@ -885,6 +887,13 @@ def generate_pack_task(
         _update_job_status(job_id, status="succeeded", result=result)
         emit_job_progress(job_id, "completed", 100, "Valuation pipeline complete.", round(time.time() - t0, 2), data=result, event_type="completed")
         return result
+    except NoRevenueReported as exc:
+        # An incomplete file, not a fault: tell the user plainly, issue nothing, charge nothing.
+        logger.warning("Upload valuation for job %s not issued: %s", job_id, exc)
+        _update_job_status(job_id, status="failed", error_code="no_revenue")
+        emit_job_progress(job_id, "error", 100, JOB_ERROR_GUIDANCE["no_revenue"], round(time.time() - t0, 2),
+                          data={"error": JOB_ERROR_GUIDANCE["no_revenue"]}, event_type="error")
+        return {"status": "error", "error_code": "no_revenue"}
     except Exception as exc:
         logger.exception("Upload valuation failed for job %s (user %s): %s", job_id, user_id, exc)
         _update_job_status(job_id, status="failed", error_code="upload_valuation_failed")

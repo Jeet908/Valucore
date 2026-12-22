@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from src.erp import ERP_ADAPTERS
+from src.erp.base import LedgerNotRead
 from src.portal.database import (
     DATA_DIR,
     ERPConnection,
@@ -45,31 +46,31 @@ PROVIDER_METADATA = {
         "name": "TallyPrime / Tally ERP 9",
         "region": "India",
         "standard": "Ind AS / Schedule III",
-        "description": "Read-only XML-over-HTTP / Relay Agent for Indian business ledgers.",
+        "description": "Sync is not available yet. Export your accounts and upload the file.",
     },
     "zoho": {
         "name": "Zoho Books",
         "region": "Global / India / EU",
         "standard": "Ind AS / IFRS",
-        "description": "OAuth 2.0 multi-DC read-only reports and accountant sync.",
+        "description": "Sync is not available yet. Export your accounts and upload the file.",
     },
     "quickbooks": {
         "name": "QuickBooks Online",
         "region": "US / Global",
         "standard": "US GAAP / IFRS",
-        "description": "OAuth 2.0 Intuit accounting read-only reports API.",
+        "description": "Sync is not available yet. Export your accounts and upload the file.",
     },
     "xero": {
         "name": "Xero Accounting",
         "region": "UK / Australia / Global",
         "standard": "IFRS / GAAP",
-        "description": "OAuth 2.0 read-only financial statement extraction.",
+        "description": "Sync is not available yet. Export your accounts and upload the file.",
     },
     "netsuite": {
         "name": "Oracle NetSuite OneWorld",
         "region": "Enterprise Global",
         "standard": "US GAAP / Multi-GAAP",
-        "description": "OAuth 2.0 + SuiteQL read-only subsidiary trial balances.",
+        "description": "Sync is not available yet. Export your accounts and upload the file.",
     },
 }
 
@@ -102,6 +103,7 @@ def list_providers(
             "region": meta["region"],
             "standard": meta["standard"],
             "description": meta["description"],
+            "sync_available": ERP_ADAPTERS[prov_key].reads_ledger,
             "connected": conn is not None and conn.status == "connected",
             "connection_id": conn.id if conn else None,
             "org_name": conn.org_name if conn else None,
@@ -241,8 +243,14 @@ def trigger_erp_sync(
     if not conn:
         raise HTTPException(status_code=404, detail="ERP connection not found.")
 
+    from src.engine.model3s import NoRevenueReported
     from src.workers.erp_sync_tasks import execute_erp_connection_sync
-    result = execute_erp_connection_sync(conn.id, db_session=db)
+    try:
+        result = execute_erp_connection_sync(conn.id, db_session=db)
+    except NoRevenueReported as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except LedgerNotRead as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
 
     return {
         "status": "success",

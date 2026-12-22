@@ -141,7 +141,7 @@ def process_file(
         "revenue": float(getattr(mo, "is_revenue", [0.0])[-1]) if mo and getattr(mo, "is_revenue", None) else 0.0,
         "ebitda": float(getattr(mo, "is_ebitda", [0.0])[-1]) if mo and getattr(mo, "is_ebitda", None) else 0.0,
         "bs_total_assets": float(getattr(mo, "bs_total_assets", [0.0])[-1]) if mo and getattr(mo, "bs_total_assets", None) else 0.0,
-        "cf_operating": float(getattr(mo, "cf_operating", [0.0])[-1]) if mo and getattr(mo, "cf_operating", None) else 0.0,
+        "cf_operating": float(mo.cf_cfo[-1]) if mo and getattr(mo, "cf_cfo", None) else None,
         "enterprise_value": float(dcf_b.get("enterprise_value", 0.0) or 0.0),
         "equity_value": float(dcf_b.get("equity_value", 0.0) or 0.0),
         "value_per_share": float(dcf_b.get("price_per_share", 0.0) or 0.0),

@@ -1,116 +1,75 @@
 """
 tab_01_exec_summary.py
-Build the Executive Summary sheet.
+Executive summary: the scenario switch, the issued values, and a live check against them.
 """
-from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
+from openpyxl.styles import Alignment, Font
+from openpyxl.utils import get_column_letter as col
 from openpyxl.worksheet.datavalidation import DataValidation
-from openpyxl.utils import get_column_letter
 
 from src.exporters.styles import ExcelStyles as S
+from src.exporters.tabs.cells import put, safe_text
+from src.exporters.tabs.tab_07_dcf import PRICE_CELL
+from src.exporters.workbook_spec import DCF, INCOME, WorkbookSpec
+
+SUMMARY = "01_Exec_Summary"
+NAVY = "FF1F4E79"
 
 
-def build_exec_summary(wb, engine_output: dict, metadata: dict):
-    ws = wb.create_sheet("01_Exec_Summary")
+def _choice(formulas) -> str:
+    return f"=CHOOSE($B$2,{','.join(formulas)})"
 
-    # ── Title ─────────────────────────────────────────────────────────────
-    ws["A1"] = metadata.get("company_name", "Company") + " — Executive Summary"
-    ws["A1"].font = Font(bold=True, size=14)
-    ws.merge_cells("A1:H1")
-    ws["A1"].alignment = Alignment(horizontal="center")
 
-    # ── Scenario selector ─────────────────────────────────────────────────
-    ws["A2"] = "Scenario (1=Base, 2=Bull, 3=Bear)"
+def build_exec_summary(wb, engine_output: dict, metadata: dict, spec: WorkbookSpec):
+    ws = wb.create_sheet(SUMMARY)
+    name = metadata.get("name") or metadata.get("company_name") or "Company"
+    ws["A1"].value, ws["A1"].font = safe_text(f"{name} — Executive Summary"), Font(bold=True, size=14)
+    names = [s.name for s in spec.scenarios]
+    ws["A2"].value = f"Scenario ({', '.join(f'{i}={n}' for i, n in enumerate(names, start=1))})"
     ws["A2"].font = Font(bold=True)
-    ws["B2"] = 1  # default Base
-    ws["B2"].font = Font(color=S.BLUE, bold=True)
+    ws["B2"].value, ws["B2"].font = 1, Font(color=S.BLUE, bold=True)
+    rule = DataValidation(type="whole", operator="between", formula1="1", formula2=str(len(names)), showErrorMessage=True,
+                          errorTitle="Invalid", error=f"Enter a whole number from 1 to {len(names)}")
+    rule.add("B2")
+    ws.add_data_validation(rule)
+    ws["A3"].value = safe_text(f"Amounts in {metadata.get('currency', '')} {metadata.get('unit', '')}".strip())
 
-    dv = DataValidation(type="whole", operator="between", formula1="1", formula2="3",
-                        showDropDown=False, showErrorMessage=True,
-                        errorTitle="Invalid", error="Enter 1 (Base), 2 (Bull), or 3 (Bear)")
-    dv.add("B2")
-    ws.add_data_validation(dv)
+    income = engine_output["Base"]["income_statement"]
+    revenue, ebitda, profit = (list(income[k].values()) for k in ("revenue", "ebitda", "pat"))
+    latest, final = col(spec.first_projected - 1), col(spec.last_column)
+    ws.cell(4, 1, "KEY PERFORMANCE INDICATORS")
+    for c, text in enumerate(("Metric", "Base case, as issued", "Live model, chosen scenario"), start=1):
+        ws.cell(5, c, text).font = Font(bold=True)
+    kpis = (
+        ("Revenue (Last Historical)", float(revenue[len(spec.historical) - 1] or 0.0), f"{latest}5", S.currency_format),
+        ("Revenue (Terminal Year)", revenue[-1], f"{final}5", S.currency_format),
+        ("EBITDA Margin (Terminal Year)", ebitda[-1] / revenue[-1] if revenue[-1] else 0.0, f"{final}12", S.pct_format),
+        ("Net Margin (Terminal Year)", profit[-1] / revenue[-1] if revenue[-1] else 0.0, f"{final}19", S.pct_format),
+    )
+    for row, (label, value, ref, fmt) in enumerate(kpis, start=6):
+        ws.cell(row, 1, label)
+        put(ws, row, 2, value, fmt)
+        put(ws, row, 3, f"='{INCOME}'!{ref}", fmt)
 
-    # ── KPI Cards ─────────────────────────────────────────────────────────
-    row = 4
-    ws.cell(row, 1, "KEY PERFORMANCE INDICATORS").font = Font(bold=True, size=11)
-    S.header_style(ws, row, "FF1F4E79")  # dark navy header
+    ws.cell(11, 1, "VALUATION BY SCENARIO")
+    for c, text in enumerate(("As issued", "Enterprise Value", "Equity Value", "Value / Share"), start=1):
+        ws.cell(12, c, text).font = Font(bold=True)
+    for row, scenario in enumerate(names, start=13):
+        dcf = engine_output[scenario].get("dcf") or engine_output[scenario]["dcf_results"]
+        ws.cell(row, 1, scenario)
+        for c, key in enumerate(("enterprise_value", "equity_value", "price_per_share"), start=2):
+            put(ws, row, c, float(dcf[key]))
+    ws.cell(17, 1, "Live model, chosen scenario").font = Font(bold=True)
+    for c, ref in ((2, "B40"), (3, "B42"), (4, PRICE_CELL)):
+        put(ws, 17, c, f"='{DCF}'!{ref}", bold=True)
+    ws.cell(18, 1, "Live model less issued value")
+    for c in (2, 3, 4):
+        put(ws, 18, c, "=ROUND({0}17-{1},4)".format(col(c), _choice(f"{col(c)}{13 + i}" for i in range(len(names)))[1:]))
+    ws.cell(20, 1, "The last line is zero until an input is changed. Blue figures are inputs; the rest are formulas.")
 
-    row = 5
-    headers = ["Metric", "Value", "Source"]
-    for c, h in enumerate(headers, 1):
-        ws.cell(row, c, h).font = Font(bold=True)
-
-    # Attempt to pull from engine_output; fall back gracefully
-    base = engine_output.get("Base", engine_output.get("base", {}))
-    inc  = base.get("income_statement", {})
-    dcf  = base.get("dcf", {})
-    periods = list(inc.get("revenue", {}).keys()) if isinstance(inc.get("revenue"), dict) else []
-    hist_candidates = [p for p in periods if str(p).endswith(('A', 'a', 'H', 'h')) or 'actual' in str(p).lower()]
-    n_hist = len(hist_candidates) if hist_candidates and len(hist_candidates) < len(periods) else max(1, len(periods) // 2)
-    last_hist_col = get_column_letter(1 + n_hist) if periods else "D"
-    last_proj_col = get_column_letter(1 + len(periods)) if periods else "I"
-
-    # Last historical revenue
-    hist_rev = 0
-    rev_dict = inc.get("revenue", {})
-    if isinstance(rev_dict, dict) and rev_dict:
-        vals = list(rev_dict.values())
-        hist_rev = vals[n_hist - 1] if n_hist <= len(vals) else vals[-1]
-
-    # Terminal year revenue (last projected)
-    terminal_rev = list(rev_dict.values())[-1] if isinstance(rev_dict, dict) and rev_dict else hist_rev
-
-    # EBITDA margin
-    ebitda_m = inc.get("ebitda_margin", 0.20)
-    net_m    = inc.get("net_margin", 0.10)
-
-    kpis = [
-        ("Revenue (Last Historical)", hist_rev,
-         f"='03_Income_Statement'!{last_hist_col}5"),
-        ("Revenue (Terminal Year)",   terminal_rev,
-         f"='03_Income_Statement'!{last_proj_col}5"),
-        ("EBITDA Margin",             ebitda_m,
-         f"='03_Income_Statement'!{last_proj_col}12"),
-        ("Net Margin",                net_m,
-         f"='03_Income_Statement'!{last_proj_col}19"),
-    ]
-
-    for i, (metric, val, link_formula) in enumerate(kpis):
-        r = row + 1 + i
-        ws.cell(r, 1, metric)
-        ws.cell(r, 2, val)
-        ws.cell(r, 2).number_format = S.pct_format if "Margin" in metric else S.currency_format
-        ws.cell(r, 3, link_formula).font = Font(color=S.GREEN)
-
-    # ── Valuation Football Field ──────────────────────────────────────────
-    row = 11
-    ws.cell(row, 1, "VALUATION FOOTBALL FIELD").font = Font(bold=True, size=11)
-    S.header_style(ws, row, "FF1F4E79")
-
-    row = 12
-    for c, h in enumerate(["Scenario", "Enterprise Value", "Equity Value", "Implied Price / Share"], 1):
-        ws.cell(row, c, h).font = Font(bold=True)
-
-    scenarios = ["Base", "Bull", "Bear"]
-    for i, scen in enumerate(scenarios):
-        r = row + 1 + i
-        s_data = engine_output.get(scen, engine_output.get(scen.lower(), {}))
-        dcf_s  = s_data.get("dcf", {})
-        ws.cell(r, 1, scen)
-        ws.cell(r, 2, dcf_s.get("enterprise_value", ""))
-        ws.cell(r, 2).number_format = S.currency_format
-        ws.cell(r, 3, dcf_s.get("equity_value", ""))
-        ws.cell(r, 3).number_format = S.currency_format
-        ws.cell(r, 4, dcf_s.get("price_per_share", ""))
-        ws.cell(r, 4).number_format = S.currency_format
-        # Cross-sheet link formula (F30:F32 hold Base/Bull/Bear EV on 07_DCF_&_Sensitivity)
-        ws.cell(r, 5, f"='07_DCF_&_Sensitivity'!F{30 + i}").font = Font(color=S.GREEN)
-
-    # ── Column widths ────────────────────────────────────────────────────
-    ws.column_dimensions["A"].width = 32
-    ws.column_dimensions["B"].width = 20
-    ws.column_dimensions["C"].width = 20
-    ws.column_dimensions["D"].width = 20
-    ws.column_dimensions["E"].width = 28
-
+    for row in (4, 11):
+        S.header_style(ws, row, NAVY)
+        ws.cell(row, 1).font = Font(bold=True, color="FFFFFFFF")
+        ws.cell(row, 1).alignment = Alignment(horizontal="left")
+    for letter, width in zip("ABCD", (36, 24, 28, 20)):
+        ws.column_dimensions[letter].width = width
     return ws

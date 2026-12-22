@@ -141,7 +141,6 @@ def plan_catalog() -> dict[str, dict[str, object]]:
                 "60 valuations a month, shared by the firm",
                 "Everything in Pro",
                 "Up to 5 team members and shared client folders",
-                "Read-only sync from Zoho Books, QuickBooks and Xero",
                 "API keys to run valuations from your own tools",
             ],
         },

@@ -22,8 +22,6 @@ from src.datalake.hydrator import EntityHydrator
 from src.datalake.schemas import EntityType, ModelArchetype, UniverseEntity
 from src.engine.dcf import DCFEngine
 from src.exporters.formula_checker import FormulaChecker
-from src.exporters.tabs.tab_01_exec_summary import build_exec_summary
-from src.exporters.tabs.tab_07_dcf import build_dcf
 from src.exporters.tabs.tab_08_raw_data import build_raw_data
 from src.exporters.tabs.tab_09_audit_ledger import build_audit_ledger
 from src.ingestion.live_web_scraper import LiveDataUnavailable, LiveWebScraper
@@ -96,43 +94,6 @@ def test_wave1_bank_clean_surplus_fcfe_and_dcf_ufcf_and_comps():
     # so a bank gets no comps value rather than another industry's multiple.
     assert comps_fin.basis == "unavailable"
     assert comps_fin.peers == [] and comps_fin.implied_price_per_share is None
-
-
-def test_wave1_excel_sensitivity_and_exec_summary_links():
-    """Verify tab_07_dcf uses B30 (Last Year UFCF) and tab_01 links F30:F32."""
-    wb = openpyxl.Workbook()
-    wb.remove(wb.active)
-    engine_output = {
-        "Base": {
-            "wacc": 0.10,
-            "income_statement": {
-                "revenue": {"FY23A": 80.0, "FY24A": 90.0, "FY25E": 100.0, "FY26E": 110.0, "FY27E": 120.0},
-            },
-            "dcf": {
-                "enterprise_value": 1200.0,
-                "equity_value": 1000.0,
-                "price_per_share": 100.0,
-                "net_debt": 200.0,
-                "shares": 10.0,
-                "terminal_growth_rate": 0.03,
-                "pv_ufcfs": [80.0, 85.0, 90.0],
-                "ufcf": [90.0, 100.0, 110.0],
-            },
-        },
-        "Bull": {"dcf": {"enterprise_value": 1500.0, "equity_value": 1300.0, "price_per_share": 130.0}},
-        "Bear": {"dcf": {"enterprise_value": 900.0, "equity_value": 700.0, "price_per_share": 70.0}},
-    }
-    meta = {"name": "TestCo", "currency": "USD", "unit": "Billions", "standard": "US_GAAP", "fy_end_month": 12}
-    ws_exec = build_exec_summary(wb, engine_output, meta)
-    ws_dcf = build_dcf(wb, engine_output)
-
-    assert ws_exec["E13"].value == "='07_DCF_&_Sensitivity'!F30"
-    assert ws_exec["E14"].value == "='07_DCF_&_Sensitivity'!F31"
-    assert ws_exec["E15"].value == "='07_DCF_&_Sensitivity'!F32"
-
-    center_formula = str(ws_dcf.cell(50, 4).value)
-    assert "(B30*(1+" in center_formula
-    assert "(B35*(1+" not in center_formula
 
 
 def test_wave2_formula_injection_formula_checker_and_audit_authenticity(tmp_path: Path):
