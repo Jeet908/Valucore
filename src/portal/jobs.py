@@ -140,6 +140,7 @@ def _update_job(job_id: str, *, status: str, result: dict[str, Any] | None = Non
         job.updated_at = utc_now()
         job.error_code = error_code
         job.result_json = json.dumps(result) if result is not None else None
+        database.settle_run_usage(db, [job_id], status)
         db.commit()
 
 

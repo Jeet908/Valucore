@@ -15,6 +15,7 @@ import math
 import os
 import random
 import re
+import tempfile
 import urllib.request
 import urllib.parse
 from difflib import SequenceMatcher
@@ -224,6 +225,14 @@ DOMAIN_CATALOG: Dict[str, List[Dict[str, Any]]] = {
 
 
 MAX_WORKING_CAPITAL_DAYS = 730.0
+MODELLED_SOURCE = "Modelled from headline figures, not reported statements"
+
+# What the cache may hold: figures and identity from the source. Valuation assumptions
+# belong to the request that values the company, so they are never saved or reused.
+FILING_KEYS = (
+    "ticker", "name", "currency", "currency_unit", "shares_unit", "exchange", "industry", "sector",
+    "shares_outstanding", "current_market_price", "market_cap", "beta", "years", "historicals", "data_source",
+)
 
 
 def latest_days(balances: List[float], flows: List[float]) -> float:
@@ -266,7 +275,7 @@ class LiveWebScraper:
             cached_ts = float(payload.get("_cached_epoch", 0.0))
             if max_age_hours > 0 and cached_ts > 0 and (time.time() - cached_ts) > max_age_hours * 3600.0:
                 return None
-            data = {k: v for k, v in payload.items() if k != "_cached_epoch"}
+            data = {k: payload[k] for k in FILING_KEYS if k in payload}
             fetched = datetime.fromtimestamp(cached_ts, timezone.utc).strftime("%Y-%m-%d") if cached_ts > 0 else "an unrecorded date"
             data["data_source"] = f"Yahoo Finance annual statements and quote, fetched {fetched}"
             return data
@@ -274,13 +283,27 @@ class LiveWebScraper:
             return None
 
     def _save_cached_company(self, ticker: str, company_data: Dict[str, Any]) -> None:
+        """Save filings for reuse. Jobs share this folder, so a reader must never see half a file."""
+        borrowed = {"beta"} if company_data.get("beta_is_assumed") else set()
+        payload = {k: company_data[k] for k in FILING_KEYS if k in company_data and k not in borrowed}
+        payload["_cached_epoch"] = time.time()
+        tmp_name = None
         try:
-            path = self._cache_path_for(ticker)
-            payload = dict(company_data)
-            payload["_cached_epoch"] = time.time()
-            path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        except Exception:
-            pass
+            with tempfile.NamedTemporaryFile(
+                "w", encoding="utf-8", dir=self.live_cache_dir, suffix=".tmp", delete=False
+            ) as tmp:
+                tmp_name = tmp.name
+                json.dump(payload, tmp, indent=2)
+            os.replace(tmp_name, self._cache_path_for(ticker))
+        except Exception as exc:
+            logger.warning("Could not cache filings for %s: %s", ticker, exc)
+            if tmp_name:
+                Path(tmp_name).unlink(missing_ok=True)
+
+    @staticmethod
+    def _with_assumptions(candidate: Dict[str, Any], filings: Dict[str, Any]) -> Dict[str, Any]:
+        """Value cached filings on this request's own assumptions, as a live fetch would."""
+        return {"beta": 1.0, **candidate, **filings}
 
     def _live_or_cached(self, candidate: Dict[str, Any]) -> Dict[str, Any]:
         """Fetch real statements, or reuse ones fetched earlier. Never invents figures."""
@@ -292,7 +315,7 @@ class LiveWebScraper:
             cached = self._load_cached_company(ticker, max_age_hours=0)
             if cached is None:
                 raise LiveDataUnavailable(f"No live or cached filings are available for {ticker}.") from exc
-            return cached
+            return self._with_assumptions(candidate, cached)
         self._save_cached_company(ticker, company)
         return company
 
@@ -303,13 +326,13 @@ class LiveWebScraper:
                 return self._live_or_cached(candidate)
             except LiveDataUnavailable:
                 continue
-        tickers = [c["ticker"] for c in candidates[MAX_RANDOM_FETCHES:]]
+        remaining = list(candidates[MAX_RANDOM_FETCHES:])
         if any_cached:
-            tickers += [path.stem for path in sorted(self.live_cache_dir.glob("*.json"))]
-        for ticker in tickers:
-            cached = self._load_cached_company(ticker, max_age_hours=0)
+            remaining += [self._identity_candidate(path.stem, None) for path in sorted(self.live_cache_dir.glob("*.json"))]
+        for candidate in remaining:
+            cached = self._load_cached_company(candidate["ticker"], max_age_hours=0)
             if cached is not None:
-                return cached
+                return self._with_assumptions(candidate, cached)
         raise LiveDataUnavailable("No live or cached filings are available for this selection.")
 
     @classmethod
@@ -388,7 +411,7 @@ class LiveWebScraper:
                         or ent.model_archetype in {ModelArchetype.BANK_FI, ModelArchetype.ADVISORY_PARTNERSHIP}
                         or ("fortune500" in ent.universe_tags and not in_domain_catalog)
                     ):
-                        hydrated = entity_hydrator.hydrate(ent)
+                        hydrated = entity_hydrator.hydrate(ent, cache_dir=self.live_cache_dir)
                         raw = hydrated.company_data
                         curr_str = str(raw.get("currency", ent.currency)).upper()
                         def_rf, def_erp, def_tgr = self._capm_defaults(curr_str)
@@ -706,7 +729,7 @@ class LiveWebScraper:
             "beta": float(candidate.get("beta", 1.0)),
             "years": years,
             "historicals": histories,
-            "data_source": "Modelled from headline figures, not reported statements",
+            "data_source": MODELLED_SOURCE,
         })
         return company
 
@@ -912,7 +935,8 @@ class LiveWebScraper:
 
         ticker_exchange = "NSE" if ticker_symbol.endswith(".NS") else str(info.get("exchange") or "NASDAQ")
         beta = info.get("beta")
-        beta = float(beta) if beta is not None and math.isfinite(float(beta)) else float(candidate.get("beta", 1.0))
+        beta_is_assumed = beta is None or not math.isfinite(float(beta))
+        beta = float(candidate.get("beta", 1.0)) if beta_is_assumed else float(beta)
         company = dict(candidate)
         company.update({
             "name": info.get("longName") or info.get("shortName") or candidate["name"],
@@ -927,6 +951,7 @@ class LiveWebScraper:
             "shares_outstanding": float(shares_outstanding) / scale,
             "market_cap": float(market_cap) / scale,
             "beta": beta,
+            "beta_is_assumed": beta_is_assumed,
             "years": years,
             "historicals": histories,
             "data_source": "Yahoo Finance annual statements and current quote",

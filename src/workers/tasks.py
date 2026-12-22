@@ -71,6 +71,7 @@ def _update_job_status(
             from src.portal.report_fingerprints import record_report_files
 
             record_report_files(db, job_id, result, commit=False)
+        database.settle_run_usage(db, [job_id], status)
         db.commit()
 
 
