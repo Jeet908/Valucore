@@ -103,6 +103,7 @@ def list_providers(
             "region": meta["region"],
             "standard": meta["standard"],
             "description": meta["description"],
+            "sync_available": ERP_ADAPTERS[prov_key].reads_ledger,
             "connected": conn is not None and conn.status == "connected",
             "connection_id": conn.id if conn else None,
             "org_name": conn.org_name if conn else None,

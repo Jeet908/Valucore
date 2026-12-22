@@ -493,16 +493,19 @@ export async function refreshERPProviders() {
                 demoBtn.style.flex = '1';
                 demoBtn.addEventListener('click', () => runERPSampleDemo(p.provider));
 
-                const connBtn = document.createElement('button');
-                connBtn.className = 'secondary-button';
-                connBtn.textContent = 'Connect';
-                connBtn.style.fontSize = '0.72rem';
-                connBtn.style.padding = '0.4rem 0.6rem';
-                connBtn.style.flex = '1';
-                connBtn.addEventListener('click', () => connectERP(p.provider));
-
                 actions.appendChild(demoBtn);
-                actions.appendChild(connBtn);
+
+                // Offer a connection only when the server can produce a report from it.
+                if (p.sync_available) {
+                    const connBtn = document.createElement('button');
+                    connBtn.className = 'secondary-button';
+                    connBtn.textContent = 'Connect';
+                    connBtn.style.fontSize = '0.72rem';
+                    connBtn.style.padding = '0.4rem 0.6rem';
+                    connBtn.style.flex = '1';
+                    connBtn.addEventListener('click', () => connectERP(p.provider));
+                    actions.appendChild(connBtn);
+                }
             }
 
             card.appendChild(top);
@@ -555,16 +558,7 @@ function renderOfflineERPProviders() {
         demoBtn.textContent = '⚡ Sample Demo';
         demoBtn.addEventListener('click', () => runERPSampleDemo(e.prov));
 
-        const connBtn = document.createElement('button');
-        connBtn.className = 'secondary-button';
-        connBtn.style.fontSize = '0.72rem';
-        connBtn.style.padding = '0.4rem 0.6rem';
-        connBtn.style.flex = '1';
-        connBtn.textContent = 'Connect';
-        connBtn.addEventListener('click', () => connectERP(e.prov));
-
         actions.appendChild(demoBtn);
-        actions.appendChild(connBtn);
         card.appendChild(actions);
         grid.appendChild(card);
     });

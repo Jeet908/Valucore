@@ -88,3 +88,11 @@ def test_no_page_or_plan_sells_a_sync_that_is_blocked():
     for promise in ("monthly board packs from", "xero sync", "erp sync", "read-only sync from", "xero read-only",
                     "erp connector"):
         assert promise not in text, promise
+
+
+def test_the_page_is_told_not_to_offer_a_connection():
+    init_database()
+    with database.SessionLocal() as db:
+        providers = erp_routes.list_providers(user=SimpleNamespace(tenant_id=f"tenant-{uuid.uuid4()}"), db=db)["providers"]
+    assert len(providers) == len(ERP_ADAPTERS)
+    assert not any(provider["sync_available"] for provider in providers)
