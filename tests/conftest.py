@@ -41,7 +41,7 @@ atexit.register(shutil.rmtree, _RUN_DIR, ignore_errors=True)
 
 @pytest.fixture(autouse=True)
 def _offline_filings(request, monkeypatch):
-    """Serve fixed fixture filings in place of Yahoo Finance; any other ticker is offline."""
+    """Serve fixed fixture filings and bank quotes in place of Yahoo Finance; any other ticker is offline."""
     if request.module.__name__.endswith("test_live_web_scraper"):
         return  # exercises the real extractor against its own fake yfinance
     import json
@@ -57,3 +57,8 @@ def _offline_filings(request, monkeypatch):
         return {**company, "data_source": "Test fixture"}
 
     monkeypatch.setattr(LiveWebScraper, "_extract_live_company", staticmethod(fake_extract))
+
+    from src.datalake.hydrator import EntityHydrator
+
+    monkeypatch.setattr(EntityHydrator, "_fetch_quote_info",
+                        staticmethod(lambda ticker: {"currentPrice": 40.0, "sharesOutstanding": 5e9}))

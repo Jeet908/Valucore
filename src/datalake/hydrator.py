@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import math
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -171,8 +172,44 @@ class EntityHydrator:
             "data_source": entity.data_source,
         }
 
+    @staticmethod
+    def _fetch_quote_info(ticker: str) -> Dict[str, Any]:
+        import yfinance as yf
+
+        return yf.Ticker(ticker).info or {}
+
+    def _bank_quote(self, entity: UniverseEntity, fx: float) -> tuple[float, float]:
+        """Real (price, shares) in the bank's currency and units.
+
+        Raises LiveDataUnavailable without both: a made-up price would be shown to the
+        reader as the market price and set the reported upside or downside.
+        """
+        from src.datalake.fx_service import get_fx_to_usd
+        from src.ingestion.live_web_scraper import LiveDataUnavailable
+
+        unavailable = f"No live share price and share count are available for {entity.entity_id}."
+        if not entity.ticker:
+            raise LiveDataUnavailable(unavailable)
+        try:
+            info = self._fetch_quote_info(entity.ticker)
+            price = float(info.get("currentPrice") or info.get("regularMarketPrice") or 0.0)
+            shares = float(info.get("sharesOutstanding") or 0.0)
+        except Exception as exc:
+            logger.warning("Quote fetch failed for %s: %s", entity.entity_id, exc)
+            raise LiveDataUnavailable(unavailable) from exc
+        if not (math.isfinite(price) and math.isfinite(shares) and price > 0 and shares > 0):
+            raise LiveDataUnavailable(unavailable)
+
+        quoted_in = str(info.get("currency") or entity.currency).strip()
+        if quoted_in in {"GBp", "GBX"}:
+            price, quoted_in = price / 100.0, "GBP"
+        if quoted_in.upper() != entity.currency:
+            price *= get_fx_to_usd(quoted_in) / fx
+        scale = 1e7 if entity.currency == "INR" else 1e9
+        return round(price, 2), round(shares / scale, 4)
+
     def _hydrate_bank(self, entity: UniverseEntity, force_refresh: bool = False) -> tuple[Dict[str, Any], str, str]:
-        """Hydrates a Global Bank into mathematically balanced, ROE-calibrated 3-statement metrics."""
+        """Hydrates a Global Bank into balanced, ROE-calibrated statements; raises LiveDataUnavailable without a real quote."""
         prof = entity.bank_profile or {}
         rev = float(entity.annual_revenue_usd or 35.0)
         from src.datalake.fx_service import get_fx_to_usd
@@ -222,37 +259,9 @@ class EntityHydrator:
         other_liab = [0.0, 0.0, 0.0]
         capex = [round(noi * 0.045, 2) for noi in net_op_inc]
 
-        # Attempt live quote from yfinance so Market Price & Shares match live exchange quote
-        mcap_local = (entity.market_cap_usd or (rev * 2.5)) / fx if fx > 0 else (rev * 2.5)
-        if entity.currency == "INR":
-            mcap_local = mcap_local * 100.0
-        scale_div = 1e7 if entity.currency == "INR" else 1e9
-        shares = round(max(1.0, mcap_local / 25.0), 2)
-        price = round(mcap_local / shares, 2)
-        source_label = f"ValuCore Bank Lake ({entity.regulatory_regime or 'Basel III'})"
-        tier_label = "Tier 2 (Basel III / G-SIB Bank Seed)"
-
-        if entity.ticker:
-            try:
-                import yfinance as yf
-                info = yf.Ticker(entity.ticker).info
-                raw_px = info.get("currentPrice") or info.get("regularMarketPrice")
-                raw_sh = info.get("sharesOutstanding")
-                raw_mc = info.get("marketCap")
-                raw_tc = str(info.get("currency") or entity.currency).strip()
-                if raw_px and raw_sh and raw_mc:
-                    px_val = float(raw_px) / (100.0 if raw_tc in {"GBp", "GBX"} else 1.0)
-                    tc_up = "GBP" if raw_tc in {"GBp", "GBX"} else raw_tc.upper()
-                    if tc_up != entity.currency:
-                        fx_t = get_fx_to_usd(tc_up)
-                        if fx_t > 0 and fx > 0:
-                            px_val = px_val * (fx_t / fx)
-                    price = round(px_val, 2)
-                    shares = round(float(raw_sh) / scale_div, 4)
-                    source_label = f"Yahoo Finance Live Quote + {entity.regulatory_regime or 'Basel III'} Bank Lake"
-                    tier_label = "Tier 1 (Live Bank Quote + Basel III Lake)"
-            except Exception:
-                pass
+        price, shares = self._bank_quote(entity, fx)
+        source_label = f"Yahoo Finance Live Quote + {entity.regulatory_regime or 'Basel III'} Bank Lake"
+        tier_label = "Tier 1 (Live Bank Quote + Basel III Lake)"
 
         payload = {
             "entity_id": entity.entity_id,
