@@ -70,7 +70,7 @@ def run_trial_expiry_and_dunning_cycle(
                 f"Hello,\n\n"
                 f"Your ValuCore ({sub.plan_key.title()}) subscription payment is currently past due.\n"
                 f"Please update your billing details at {app_url} to keep uninterrupted access to "
-                f"valuations, ERP connectors, and API keys.\n\n"
+                f"valuations and API keys.\n\n"
                 f"Regards,\nValuCore Billing"
             )
         elif (

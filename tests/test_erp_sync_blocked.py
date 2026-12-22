@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -78,3 +79,12 @@ def test_the_labelled_sample_demo_still_runs(tmp_path):
     erp.execute_erp_sample_demo("tally", job_id, tenant_id, tmp_path)
     with database.SessionLocal() as db:
         assert db.get(Job, job_id).status == "succeeded"
+
+
+def test_no_page_or_plan_sells_a_sync_that_is_blocked():
+    portal = Path(__file__).resolve().parents[1] / "src" / "portal"
+    names = ("index.html", "pricing.html", "landing.html", "plans.py", "billing.py")
+    text = "\n".join((portal / name).read_text(encoding="utf-8") for name in names).lower()
+    for promise in ("monthly board packs from", "xero sync", "erp sync", "read-only sync from", "xero read-only",
+                    "erp connector"):
+        assert promise not in text, promise

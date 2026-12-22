@@ -3567,7 +3567,7 @@
                     <span class="drawer-item-icon">📑</span>
                     <div class="drawer-item-text">
                         <span class="drawer-item-title">Integrations</span>
-                        <span class="drawer-item-sub">NetSuite, SAP, Tally, Zoho ERP Sync</span>
+                        <span class="drawer-item-sub">Upload files from Tally, Zoho, QuickBooks or Xero</span>
                     </div>
                 </a>
                 <a href="#developer-api" class="drawer-nav-item" id="drawer-api-link">
@@ -4353,16 +4353,16 @@
         <!-- Q1 FOUNDING INSTITUTIONAL COHORT (TARGET: 5 DESKS) -->
         <!-- COLLAPSIBLE ENTERPRISE EXPANSION INFRASTRUCTURE (DAY 31+ MODULES) -->
         <div id="enterprise-infrastructure-wrapper" class="enterprise-drawer-wrapper">
-            <!-- CONNECTED ERPS (ZERO-TOUCH MONTHLY BOARD PACKS) BENTO SECTION -->
+            <!-- ACCOUNTING SYSTEMS BENTO SECTION -->
             <section class="bento-panel bento-cell erp-mesh-section" id="enterprise" aria-labelledby="erp-heading" style="margin-bottom: var(--space-6);">
                 <div class="bento-panel-header">
                     <div>
                         <div style="display:flex; align-items:center; gap:var(--space-2); margin-bottom:var(--space-1);">
                             
                         </div>
-                        <h2 id="erp-heading">Monthly board packs from your accounting system</h2>
+                        <h2 id="erp-heading">Reports from your accounting system</h2>
                         <p style="font-size:var(--font-sm); color:var(--text-secondary); margin:0;">
-                            Concierge integration with your general ledger. Ingests read-only trial balances, verifies 6 accounting invariants, and compiles monthly Executive Board Packs (.xlsx, .pdf, .pptx).
+                            Reports from a live connection are not available yet. For now, export your accounts and upload the file, or run the sample demo to see an example report built on sample figures.
                         </p>
                     </div>
                     <div style="display:flex; align-items:center; gap:var(--space-3);">
@@ -4581,27 +4581,27 @@ curl -X GET https://valucore.onrender.com/api/v1/diagnostics/JOB_ID \
             <button type="button" class="modal-close-btn" id="erp-modal-close" aria-label="Close modal">&times;</button>
             <div style="display:flex; align-items:center; gap:var(--space-2); margin-bottom:var(--space-3);">
                 <span class="status-dot-badge" style="background:rgba(229, 67, 42,0.08); border-color:rgba(229, 67, 42,0.3);">
-                    <span class="pulse-dot"></span> Read-Only Connector
+                    Sync not available yet
                 </span>
                 <span id="erp-modal-prov-badge" style="font-size:var(--font-xs); font-weight:700; color:var(--text-primary);">TallyPrime</span>
             </div>
             <h2 id="erp-modal-title" style="font-size:var(--font-xl); font-weight:750; color:var(--text-primary); margin:0 0 var(--space-2) 0; letter-spacing:-0.02em;">
-                Connect Read-Only ERP Sync
+                Use your accounting data
             </h2>
             <p id="erp-modal-desc" style="font-size:var(--font-sm); color:var(--text-secondary); line-height:1.5; margin:0 0 var(--space-4) 0;">
-                Pull live Trial Balances directly into synchronized 3-statement models, C-suite diagnostics, and monthly Board Packs (.xlsx, .pdf, .pptx).
+                Reports from a live connection are not available yet. Run the demo on sample figures, or export your accounts and upload the file.
             </p>
             <div style="display:flex; flex-direction:column; gap:var(--space-3); margin-bottom:var(--space-4);">
                 <div style="background:var(--bg-elevated); border:1px solid var(--border-hairline); border-radius:8px; padding:var(--space-3);">
-                    <div style="font-size:var(--font-xs); font-weight:700; color:var(--text-primary); margin-bottom:4px;">1. Instant Simulation (Zero Credentials Required)</div>
-                    <div style="font-size:var(--font-xs); color:var(--text-secondary); margin-bottom:8px;">Run a full demonstration using verified standard trial balance ledgers.</div>
+                    <div style="font-size:var(--font-xs); font-weight:700; color:var(--text-primary); margin-bottom:4px;">1. Sample demo (no sign-in to your accounting system)</div>
+                    <div style="font-size:var(--font-xs); color:var(--text-secondary); margin-bottom:8px;">See an example report built on sample figures, not your own.</div>
                     <button type="button" class="primary-button" id="btn-erp-modal-sample" style="width:100%; justify-content:center;">
-                        ⚡ Run Instant Board Pack Demo
+                        ⚡ Run sample demo
                     </button>
                 </div>
                 <div style="background:var(--bg-elevated); border:1px solid var(--border-hairline); border-radius:8px; padding:var(--space-3);">
-                    <div style="font-size:var(--font-xs); font-weight:700; color:var(--text-primary); margin-bottom:4px;">2. Direct Ledger File Ingestion</div>
-                    <div style="font-size:var(--font-xs); color:var(--text-secondary); margin-bottom:8px;">Export your Trial Balance directly from your ERP and drop it in the analyzer above.</div>
+                    <div style="font-size:var(--font-xs); font-weight:700; color:var(--text-primary); margin-bottom:4px;">2. Upload your accounts</div>
+                    <div style="font-size:var(--font-xs); color:var(--text-secondary); margin-bottom:8px;">Export your trial balance from your accounting system and upload it on this page.</div>
                     <button type="button" class="secondary-button" id="btn-erp-modal-sample-dl" style="width:100%; justify-content:center;">
                         Download Sample Ledger Template (.xml / .csv)
                     </button>
@@ -4747,7 +4747,7 @@ curl -X GET https://valucore.onrender.com/api/v1/diagnostics/JOB_ID \
                         </select>
                     </div>
                     <div>
-                        <label style="font-size:var(--font-xs); font-weight:600; color:var(--text-secondary); display:block; margin-bottom:4px;">Primary ERP Connector</label>
+                        <label style="font-size:var(--font-xs); font-weight:600; color:var(--text-secondary); display:block; margin-bottom:4px;">Primary accounting system</label>
                         <select id="ent-erp-system" class="elevated-select" style="width:100%;">
                             <option value="Oracle NetSuite &amp; SAP S/4HANA">Oracle NetSuite &amp; SAP (US GAAP / IFRS)</option>
                             <option value="TallyPrime &amp; Zoho Books">TallyPrime &amp; Zoho Books (Schedule III)</option>

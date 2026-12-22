@@ -899,7 +899,7 @@ def activate_sandbox_subscription(
         "status": "active",
         "plan_key": plan_key,
         "account": account_summary(db, user),
-        "message": f"Successfully activated {plan_info['name']}! All features, ERP connectors, and API key vault unlocked.",
+        "message": f"Successfully activated {plan_info['name']}! All features in your plan are unlocked.",
     }
 
 
@@ -939,7 +939,7 @@ def create_enterprise_quote(
         "features": [
             f"{payload.seats} Enterprise Team Member Seats with SAML SSO",
             "Unlimited Institutional Valuations & DCF Models (0.00 Plug Error)",
-            f"Dedicated Read-Only ERP Sync Connector ({payload.erp_system})",
+            f"Valuations from accounts exported from {payload.erp_system}",
             "Cryptographic SHA-256 Merkle Provenance Ledger with Big-4 Audit Attestation",
             "24/7 Dedicated Forward Deployed Financial Architect SLA (99.9% Uptime)",
             "Custom Branded Board Pack Templates (.xlsx, .pdf, .pptx)",

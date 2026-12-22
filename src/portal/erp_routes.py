@@ -46,31 +46,31 @@ PROVIDER_METADATA = {
         "name": "TallyPrime / Tally ERP 9",
         "region": "India",
         "standard": "Ind AS / Schedule III",
-        "description": "Read-only XML-over-HTTP / Relay Agent for Indian business ledgers.",
+        "description": "Sync is not available yet. Export your accounts and upload the file.",
     },
     "zoho": {
         "name": "Zoho Books",
         "region": "Global / India / EU",
         "standard": "Ind AS / IFRS",
-        "description": "OAuth 2.0 multi-DC read-only reports and accountant sync.",
+        "description": "Sync is not available yet. Export your accounts and upload the file.",
     },
     "quickbooks": {
         "name": "QuickBooks Online",
         "region": "US / Global",
         "standard": "US GAAP / IFRS",
-        "description": "OAuth 2.0 Intuit accounting read-only reports API.",
+        "description": "Sync is not available yet. Export your accounts and upload the file.",
     },
     "xero": {
         "name": "Xero Accounting",
         "region": "UK / Australia / Global",
         "standard": "IFRS / GAAP",
-        "description": "OAuth 2.0 read-only financial statement extraction.",
+        "description": "Sync is not available yet. Export your accounts and upload the file.",
     },
     "netsuite": {
         "name": "Oracle NetSuite OneWorld",
         "region": "Enterprise Global",
         "standard": "US GAAP / Multi-GAAP",
-        "description": "OAuth 2.0 + SuiteQL read-only subsidiary trial balances.",
+        "description": "Sync is not available yet. Export your accounts and upload the file.",
     },
 }
 
