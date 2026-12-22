@@ -15,6 +15,7 @@ from financial_engine.reporting.quant_agents import review_quant_anomalies
 from financial_engine.valuation.bank_model import BankValueUndefined, bank_summary, is_bank_model
 from src.cli import process_file
 from src.engine.model3s import NoRevenueReported
+from src.engine.upload_whatif import save_upload_model
 from src.portal import database
 from src.portal.database import AuditArtifact, AuditLedgerEntry, Job, init_database, utc_now
 from src.workers.upload_memo import build_upload_memo
@@ -450,7 +451,7 @@ def generate_pack_task(
         emit_job_progress(job_id, "monte_carlo", 70, "Simulating 10,000 Monte Carlo stochastic scenarios...", 2.1)
         emit_job_progress(job_id, "invariants", 88, "Verifying 6 structural accounting invariant gates (0.000000e+00 error)...", 2.8)
         emit_job_progress(job_id, "compilation", 96, "Compiling synchronized .xlsx, .pdf, .pptx deliverables...", 3.2)
-        # Persist engine_config.json + parity artifacts (audit_certificate.json, investment_memo.md, valuation_output.json)
+        # Persist the model's own inputs + parity artifacts (audit_certificate.json, investment_memo.md, valuation_output.json)
         norm_obj = pack.get("normalized")
         meta = pack.get("metadata") or {}
         eng_out = pack.get("engine_output") or {}
@@ -460,74 +461,9 @@ def generate_pack_task(
 
         if norm_obj is not None and mo is not None:
             try:
-                def _series_vals(attr: str) -> list[float]:
-                    raw_l = getattr(norm_obj, attr, None) if not isinstance(norm_obj, dict) else norm_obj.get(attr)
-                    return [float(x) if x is not None else 0.0 for x in (raw_l or [])]
-
-                hist_periods = list(getattr(norm_obj, "periods", None) or (norm_obj.get("periods") if isinstance(norm_obj, dict) else None) or ["FY24A"])
-                n_h = len(hist_periods)
-                revs_h = _series_vals("revenue") or [0.0] * n_h
-                drv = base_eng.get("drivers")
-                cfg_payload = {
-                    "metadata": {
-                        "name": str(meta.get("name", Path(original_input_name).stem)),
-                        "ticker": str(meta.get("ticker", Path(original_input_name).stem[:6].upper())),
-                        "industry": str(meta.get("display_standard", "Enterprise Financial Model")),
-                        "currency": str(meta.get("currency", "INR")) if str(meta.get("currency", "INR")) in {"INR", "USD", "EUR", "GBP", "CHF", "JPY", "CAD", "AUD", "SGD", "HKD", "CNY", "TWD", "KRW", "DKK", "SEK", "SAR", "AED", "BRL"} else "INR",
-                        "currency_unit": f"{meta.get('currency', 'INR')} {meta.get('unit', 'Crores')}",
-                        "shares_unit": str(meta.get("unit", "Crores")),
-                        "historical_years": hist_periods,
-                        "projection_years": list(getattr(mo, "periods", ["FY26E", "FY27E", "FY28E", "FY29E", "FY30E"])),
-                        "description": f"Persisted upload model for {meta.get('name', original_input_name)}",
-                    },
-                    "historicals": {
-                        "revenue": revs_h,
-                        "cogs": _series_vals("cogs") or [round(r * 0.58, 2) for r in revs_h],
-                        "employee_costs": _series_vals("employee_costs") or [round(r * 0.12, 2) for r in revs_h],
-                        "other_expenses": _series_vals("other_expenses") or [round(r * 0.12, 2) for r in revs_h],
-                        "depreciation": _series_vals("depreciation") or [round(r * 0.04, 2) for r in revs_h],
-                        "interest": _series_vals("interest") or [round(r * 0.02, 2) for r in revs_h],
-                        "tax": _series_vals("tax") or [round(r * 0.04, 2) for r in revs_h],
-                        "dividends": _series_vals("dividends") or [0.0] * n_h,
-                        "cash": _series_vals("cash") or [round(revs_h[-1] * 0.1, 2)] * n_h,
-                        "receivables": _series_vals("receivables") or [round(revs_h[-1] * 0.12, 2)] * n_h,
-                        "inventory": _series_vals("inventory") or [0.0] * n_h,
-                        "net_fixed_assets": _series_vals("net_fixed_assets") or [round(revs_h[-1] * 0.3, 2)] * n_h,
-                        "payables": _series_vals("payables") or [round(revs_h[-1] * 0.1, 2)] * n_h,
-                        "debt": _series_vals("debt") or [round(revs_h[-1] * 0.2, 2)] * n_h,
-                        "share_capital": _series_vals("share_capital") or [round(revs_h[-1] * 0.1, 2)] * n_h,
-                        "retained_earnings": _series_vals("retained_earnings") or [round(revs_h[-1] * 0.25, 2)] * n_h,
-                    },
-                    "assumptions": {
-                        "revenue_growth": [float(getattr(drv, "revenue_cagr", 0.10))] * 5,
-                        "cogs_pct_revenue": None,
-                        "employee_pct_revenue": [0.12] * 5,
-                        "other_opex_pct_revenue": [0.12] * 5,
-                        "receivable_days": [float(getattr(drv, "dso_days", 45.0))] * 5,
-                        "inventory_days": [float(getattr(drv, "dii_days", 30.0))] * 5,
-                        "payable_days": [float(getattr(drv, "dpo_days", 45.0))] * 5,
-                        "capex_pct_revenue": [float(getattr(drv, "capex_intensity", 0.05))] * 5,
-                        "depreciation_pct_opening_nb": [float(getattr(drv, "depreciation_rate", 0.10))] * 5,
-                        "interest_rate": [float(getattr(drv, "interest_rate", 0.09))] * 5,
-                        "debt_repayment": [float(getattr(drv, "debt_repayment_annual", 0.0))] * 5,
-                        "tax_rate": [float(getattr(drv, "effective_tax_rate", 0.25))] * 5,
-                        "dividend_payout": [float(getattr(drv, "dividend_payout", 0.25))] * 5,
-                    },
-                    "valuation_inputs": {
-                        "risk_free_rate": 0.068 if str(meta.get("currency", "INR")).upper() == "INR" else 0.042,
-                        "beta": 0.90,
-                        "equity_risk_premium": 0.070 if str(meta.get("currency", "INR")).upper() == "INR" else 0.055,
-                        "pretax_cost_of_debt": 0.090,
-                        "debt_weight": 0.20,
-                        "terminal_growth_rate": float(dcf_base.get("terminal_growth_rate", 0.05)),
-                        "shares_outstanding": float(dcf_base.get("shares", 10.0) or 10.0),
-                        "exit_multiple_ev_ebitda": 8.0,
-                        "current_market_price": float(meta.get("current_market_price") or dcf_base.get("price_per_share", 100.0) or 100.0),
-                    },
-                }
-                (workspace / "engine_config.json").write_text(json.dumps(cfg_payload, indent=2), encoding="utf-8")
+                save_upload_model(workspace, norm_obj, base_eng)
             except Exception as exc:
-                logger.warning("Non-fatal: could not persist upload engine_config.json for %s: %s", job_id, exc)
+                logger.warning("Non-fatal: could not save the model inputs for %s: %s", job_id, exc)
 
         # Write parity JSON & Markdown deliverables into client_outbox
         output_dir.mkdir(parents=True, exist_ok=True)

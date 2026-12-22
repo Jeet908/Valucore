@@ -1337,20 +1337,23 @@ export async function simulateAlphaFix() {
         const baseP = Number(simData.baseline.implied_share_price);
         const simP = Number(simData.simulated.implied_share_price);
         const deltaP = Number(simData.deltas.delta_implied_share_price);
-        const alphaPct = Number(simData.deltas.alpha_upside_pct);
+        const alphaPct = simData.deltas.alpha_upside_pct;
         const deltaEV = Number(simData.deltas.delta_enterprise_value);
         const deltaFCFF = Number(simData.deltas.delta_5yr_cumulative_fcff);
+        const signed = (value, text) => `${value < 0 ? '-' : '+'}${text}`;
+        const money = value => signed(value, `${curr}${Math.abs(value).toLocaleString()} ${unit}`);
+        const alphaText = alphaPct == null ? '' : ` (${signed(alphaPct, Math.abs(alphaPct))}%)`;
 
         alert(
-            `⚡ C-SUITE +ALPHA WHAT-IF SIMULATION RESULTS\n` +
+            `⚡ WHAT-IF SIMULATION RESULTS\n` +
             `===================================================\n` +
             `• Baseline Share Price: ${curr}${baseP.toFixed(2)}\n` +
-            `• Simulated Share Price: ${curr}${simP.toFixed(2)} (+${alphaPct}% Alpha)\n` +
-            `• Value Unlock per Share: +${curr}${deltaP.toFixed(2)}\n` +
-            `• Enterprise Value Unlock: +${curr}${deltaEV.toLocaleString()} ${unit}\n` +
-            `• 5-Year Cumulative FCFF Delta: +${curr}${deltaFCFF.toLocaleString()} ${unit}\n\n` +
-            `Accounting Invariants: All 6 Gates PASSED (Max Err: 0.000000e+00)\n` +
-            `Operational Levers Applied: DSO -> 35d, DIO -> 25d, EBITDA Margin -> +250 bps.`
+            `• Simulated Share Price: ${curr}${simP.toFixed(2)}${alphaText}\n` +
+            `• Change per Share: ${signed(deltaP, `${curr}${Math.abs(deltaP).toFixed(2)}`)}\n` +
+            `• Change in Enterprise Value: ${money(deltaEV)}\n` +
+            `• Change in 5-Year Free Cash Flow: ${money(deltaFCFF)}\n\n` +
+            `Accounting checks: ${simData.invariants_passed ? 'passed' : 'NOT passed'} (largest difference ${simData.max_discrepancy})\n` +
+            `Levers applied: DSO 35 days, DIO 25 days, DPO 60 days, EBITDA margin +250 bps, debt paydown ${simData.levers_applied.debt_paydown_amount ?? 0}.`
         );
     } catch (err) {
         showToast(`Simulation failed: ${err.message}`, 'error');

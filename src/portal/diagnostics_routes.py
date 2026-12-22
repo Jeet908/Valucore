@@ -9,6 +9,7 @@ import copy
 import json
 import logging
 import time
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -20,6 +21,7 @@ from financial_engine.engine import FinancialEngine
 from financial_engine.benchmarks import region_for_currency
 from financial_engine.reporting.pain_points import diagnose_pain_points
 from financial_engine.valuation.bank_model import is_bank_model
+from src.engine.upload_whatif import BALANCE_TOLERANCE, diagnose_upload, load_upload_model, solve_base, solve_what_if
 from src.mesh.regulatory_mesh import get_live_benchmark_multiples
 
 from .database import (
@@ -45,44 +47,32 @@ class WhatIfRequest(BaseModel):
     debt_paydown_amount: Optional[float] = Field(None, ge=0.0, description="Debt paydown in reporting currency")
 
 
+INPUTS_GONE = ("The inputs behind this valuation are no longer stored, so it cannot be re-run. "
+               "Run the valuation again, then retry.")
+
+
+def _saved_upload_for_job(job: Job) -> Optional[Dict[str, Any]]:
+    """The inputs an uploaded-accounts valuation was issued on, or None for any other job."""
+    if not job.workspace_path:
+        return None
+    try:
+        return load_upload_model(Path(job.workspace_path))
+    except (OSError, ValueError) as exc:
+        logger.warning("Could not load the saved upload model for %s: %s", job.id, exc)
+        return None
+
+
 def _resolve_base_config_for_job(job: Job) -> ModelConfiguration:
-    """
-    Constructs a deterministic ModelConfiguration for a given job.
-    Prioritizes the job's persisted workspace engine_config.json (for uploads)
-    or live-scraped inputs/*.json before falling back to template baseline.
-    """
-    from pathlib import Path
-
-    if getattr(job, "workspace_path", None):
-        ws = Path(job.workspace_path)
-        upload_cfg = ws / "engine_config.json"
-        if upload_cfg.is_file():
+    """The listed company's own configuration. Without it the request is refused: another
+    company's figures must never appear under this company's name."""
+    inputs_dir = Path(job.workspace_path) / "inputs" if job.workspace_path else None
+    if inputs_dir and inputs_dir.is_dir():
+        for cand in sorted(inputs_dir.glob("*_live_config.json")):
             try:
-                return ModelConfiguration.from_json_file(upload_cfg)
+                return ModelConfiguration.from_json_file(cand)
             except Exception as exc:
-                logger.warning("Could not load persisted upload config %s: %s", upload_cfg, exc)
-        inputs_dir = ws / "inputs"
-        if inputs_dir.is_dir():
-            for cand in sorted(inputs_dir.glob("*_live_config.json")):
-                try:
-                    return ModelConfiguration.from_json_file(cand)
-                except Exception as exc:
-                    logger.warning("Could not load live config %s: %s", cand, exc)
-
-    result = json.loads(job.result_json) if job.result_json else {}
-    company = result.get("company", {})
-
-    engine = FinancialEngine.from_template("kaveri_foods")
-    config = engine.config
-
-    if company.get("name"):
-        config.metadata.name = company["name"]
-    if company.get("ticker"):
-        config.metadata.ticker = company["ticker"]
-    if company.get("industry"):
-        config.metadata.industry = company["industry"]
-
-    return config
+                logger.warning("Could not load live config %s: %s", cand, exc)
+    raise HTTPException(status_code=409, detail=INPUTS_GONE)
 
 
 def _refuse_bank(config: ModelConfiguration) -> None:
@@ -116,20 +106,12 @@ def get_job_diagnostics(
 
     # Damodaran industry figures for the company's region and sector
     benchmark = get_live_benchmark_multiples(region=region, sector=sector)
-    config = _resolve_base_config_for_job(job)
-    _refuse_bank(config)
-    engine = FinancialEngine(config)
-    model = engine.solve(run_mc=False, run_scenarios=False)
-
-    wacc = model.wacc
-    pain_points = diagnose_pain_points(model, wacc=wacc, peer_benchmark=benchmark)
-
-    # Compute ROIC-vs-WACC spread in basis points
-    # The model's own report saw the full inputs; a second diagnosis of its summary cannot.
-    model_report = model.pain_points or {}
-    model_roic = model_report.get("roic") or {}
-    roic_wacc_spread_bps = (round(model_roic["spread_pct"] * 100.0, 1)
-                            if model_roic.get("available") and model_roic.get("spread_pct") is not None else None)
+    saved = _saved_upload_for_job(job)
+    if saved is not None:
+        found = diagnose_upload(saved, benchmark)
+    else:
+        found = _diagnose_listed(_resolve_base_config_for_job(job), benchmark)
+    pain_points = found["pain_points"]
 
     # Total alpha unlock, with what each part rests on, so a total built partly from
     # scenarios or with missing parts is never read as a full benchmark-backed estimate.
@@ -151,8 +133,8 @@ def get_job_diagnostics(
     return {
         "job_id": job.id,
         "tenant_id": auth.tenant_id,
-        "company_name": company.get("name", config.metadata.name),
-        "overall_health_score": round(float(model_report.get("overall_health_score", 0.0)), 1),
+        "company_name": company.get("name") or found.get("company_name"),
+        "overall_health_score": found["overall_health_score"],
         "peer_benchmark_context": {
             "available": benchmark.get("available", False),
             "region": benchmark.get("region", region),
@@ -176,13 +158,33 @@ def get_job_diagnostics(
             "median_ev_ebitda": None,
             "quartiles": {},
         },
-        "roic_vs_wacc_spread_bps": roic_wacc_spread_bps,
+        "roic_vs_wacc_spread_bps": found["roic_wacc_spread_bps"],
         "total_alpha_unlock_pct": total_alpha_unlock_pct,
         "alpha_unlock_breakdown": alpha_breakdown,
-        "alpha_unlock_complete": all(c["basis"] != "not_computed" for c in alpha_breakdown),
+        "alpha_unlock_complete": (not found["sections_not_available"]
+                                  and all(c["basis"] != "not_computed" for c in alpha_breakdown)),
+        # Diagnostics left out because the accounts lack the lines they need.
+        "sections_not_available": found["sections_not_available"],
         "pain_points": pain_points,
-        "top_recommendation": model_report.get("top_recommendation", ""),
+        "top_recommendation": found["top_recommendation"],
         "as_of": utc_now().isoformat(),
+    }
+
+
+def _diagnose_listed(config: ModelConfiguration, benchmark: Dict[str, Any]) -> Dict[str, Any]:
+    _refuse_bank(config)
+    model = FinancialEngine(config).solve(run_mc=False, run_scenarios=False)
+    # The model's own report saw the full inputs; a second diagnosis of its summary cannot.
+    report = model.pain_points or {}
+    roic = report.get("roic") or {}
+    spread = roic.get("spread_pct") if roic.get("available") else None
+    return {
+        "company_name": config.metadata.name,
+        "pain_points": diagnose_pain_points(model, wacc=model.wacc, peer_benchmark=benchmark),
+        "sections_not_available": [],
+        "overall_health_score": round(float(report.get("overall_health_score", 0.0)), 1),
+        "top_recommendation": report.get("top_recommendation", ""),
+        "roic_wacc_spread_bps": round(spread * 100.0, 1) if spread is not None else None,
     }
 
 
@@ -201,38 +203,20 @@ def _alpha_component(item: dict) -> dict:
     return {"category": item.get("category"), "valuation_alpha_pct": alpha, "basis": basis}
 
 
-@router.post("/what-if")
-def simulate_what_if_alpha(
-    payload: WhatIfRequest,
-    request: Request,
-    auth: AuthContext = Depends(require_diagnostics_read),
-    db: Session = Depends(get_db),
-) -> Dict[str, Any]:
-    """
-    Re-solves the 3-statement and DCF model deterministically against custom operational levers.
-    Verifies all 6 accounting invariants (Max Err: 0.000000e+00).
-    Returns exact baseline vs. simulated delta in EV, Equity Value, Implied Share Price, and 5yr FCFF.
-    """
-    if auth.auth_type == "session":
-        check_csrf(request)
+def _listed_figures(model: Any) -> Dict[str, float]:
+    return {
+        "enterprise_value": float(model.enterprise_value),
+        "equity_value": float(model.equity_value),
+        "value_per_share": float(model.value_per_share),
+        "fcff_total": float(sum(model.dcf_result.fcff)),
+    }
 
-    t0 = time.time()
-    job = get_tenant_job(db, payload.job_id, auth.tenant_id)
-    if job is None:
-        raise HTTPException(status_code=404, detail="Valuation job not found.")
 
-    # 1. Baseline Solve
-    base_config = _resolve_base_config_for_job(job)
+def _what_if_listed(base_config: ModelConfiguration, payload: WhatIfRequest) -> tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any]]:
+    """The listed company's value as issued, its value with the levers applied, and the levers."""
     _refuse_bank(base_config)
-    base_engine = FinancialEngine(base_config)
-    base_model = base_engine.solve(run_mc=False, run_scenarios=False)
+    base_model = FinancialEngine(base_config).solve(run_mc=False, run_scenarios=False)
 
-    baseline_ev = float(base_model.enterprise_value)
-    baseline_eq = float(base_model.equity_value)
-    baseline_share_price = float(base_model.value_per_share)
-    baseline_5yr_fcff = float(sum(base_model.dcf_result.fcff))
-
-    # 2. Clone & Apply Operational Levers to Simulation
     sim_config = copy.deepcopy(base_config)
     n_proj = len(sim_config.assumptions.revenue_growth)
     levers_applied: Dict[str, Any] = {}
@@ -267,30 +251,69 @@ def simulate_what_if_alpha(
         levers_applied["ebitda_margin_uplift_bps"] = payload.ebitda_margin_uplift_bps
 
     if payload.debt_paydown_amount is not None and payload.debt_paydown_amount > 0:
-        paydown = float(payload.debt_paydown_amount)
-        # Apply debt paydown across historical and debt schedule
-        sim_config.historicals.debt[-1] = max(0.0, sim_config.historicals.debt[-1] - paydown)
-        sim_config.historicals.cash[-1] = max(5.0, sim_config.historicals.cash[-1] - paydown)
-        levers_applied["debt_paydown_amount"] = paydown
+        history = sim_config.historicals
+        # Paid from cash the company has, against debt it owes, so net debt does not move.
+        paid = max(0.0, min(float(payload.debt_paydown_amount), history.debt[-1], history.cash[-1]))
+        history.debt[-1] -= paid
+        history.cash[-1] -= paid
+        levers_applied["debt_paydown_amount"] = paid
 
-    # 3. Deterministic Simulation Solve
-    sim_engine = FinancialEngine(sim_config)
-    sim_model = sim_engine.solve(run_mc=False, run_scenarios=False)
+    sim_model = FinancialEngine(sim_config).solve(run_mc=False, run_scenarios=False)
+    audit = sim_model.audit_certificate
+    simulated = {
+        **_listed_figures(sim_model),
+        "invariants_passed": audit.is_valid,
+        "max_discrepancy": max((c.max_discrepancy for c in audit.checks), default=0.0),
+    }
+    return _listed_figures(base_model), simulated, levers_applied
 
-    # 4. Strict 6-Gate Invariant Audit Certification
-    inv_passed = sim_model.audit_certificate.is_valid
-    max_disc = max((c.max_discrepancy for c in sim_model.audit_certificate.checks), default=0.0)
 
-    sim_ev = float(sim_model.enterprise_value)
-    sim_eq = float(sim_model.equity_value)
-    sim_share_price = float(sim_model.value_per_share)
-    sim_5yr_fcff = float(sum(sim_model.dcf_result.fcff))
+@router.post("/what-if")
+def simulate_what_if_alpha(
+    payload: WhatIfRequest,
+    request: Request,
+    auth: AuthContext = Depends(require_diagnostics_read),
+    db: Session = Depends(get_db),
+) -> Dict[str, Any]:
+    """
+    Re-runs the issued valuation with the given operational levers, on the inputs it was issued on.
+    Returns the issued and simulated EV, equity value, share price and 5-year FCFF, and the
+    accounting check of the simulated model. Refuses (409) when those inputs are no longer stored.
+    """
+    if auth.auth_type == "session":
+        check_csrf(request)
+
+    t0 = time.time()
+    job = get_tenant_job(db, payload.job_id, auth.tenant_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Valuation job not found.")
+
+    saved = _saved_upload_for_job(job)
+    if saved is not None:
+        base = solve_base(saved)
+        sim, levers_applied = solve_what_if(
+            saved,
+            dso=payload.target_dso_days,
+            dio=payload.target_dio_days,
+            dpo=payload.target_dpo_days,
+            margin_uplift_bps=payload.ebitda_margin_uplift_bps,
+            debt_paydown=payload.debt_paydown_amount,
+        )
+        sim = {**sim, "invariants_passed": sim["max_discrepancy"] < BALANCE_TOLERANCE,
+               "max_discrepancy": round(sim["max_discrepancy"], 6)}
+    else:
+        base, sim, levers_applied = _what_if_listed(_resolve_base_config_for_job(job), payload)
+
+    baseline_ev, sim_ev = base["enterprise_value"], sim["enterprise_value"]
+    baseline_eq, sim_eq = base["equity_value"], sim["equity_value"]
+    baseline_share_price, sim_share_price = base["value_per_share"], sim["value_per_share"]
+    baseline_5yr_fcff, sim_5yr_fcff = base["fcff_total"], sim["fcff_total"]
 
     delta_ev = round(sim_ev - baseline_ev, 2)
     delta_eq = round(sim_eq - baseline_eq, 2)
     delta_price = round(sim_share_price - baseline_share_price, 2)
     delta_fcff = round(sim_5yr_fcff - baseline_5yr_fcff, 2)
-    alpha_upside_pct = round(((sim_share_price / baseline_share_price - 1.0) * 100.0), 2) if baseline_share_price > 0 else 0.0
+    alpha_upside_pct = round(((sim_share_price / baseline_share_price - 1.0) * 100.0), 2) if baseline_share_price > 0 else None
 
     compute_ms = (time.time() - t0) * 1000.0
     record_api_usage(
@@ -308,8 +331,8 @@ def simulate_what_if_alpha(
         "status": "success",
         "job_id": job.id,
         "tenant_id": auth.tenant_id,
-        "invariants_passed": inv_passed,
-        "max_discrepancy": max_disc,
+        "invariants_passed": sim["invariants_passed"],
+        "max_discrepancy": sim["max_discrepancy"],
         "baseline": {
             "enterprise_value": round(baseline_ev, 2),
             "equity_value": round(baseline_eq, 2),
