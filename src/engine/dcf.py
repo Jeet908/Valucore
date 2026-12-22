@@ -40,7 +40,7 @@ class DCFEngine:
         """
         UFCF = EBIT * (1 - t) + D&A - CapEx - ΔNWC
         CapEx = -CFI (from CFS)
-        ΔNWC  = Δreceivables + Δinventory - Δpayables (derived from BS changes)
+        ΔNWC  = Δreceivables + Δinventory - Δpayables (as deducted in CFO)
         """
         n = len(model_output.is_ebit)
         ufcfs = []
@@ -56,14 +56,9 @@ class DCFEngine:
             da = model_output.is_depreciation[i]
             capex = -model_output.cf_cfi[i]  # CFI is negative for capex
 
-            if i == 0:
-                delta_nwc = (
-                    (model_output.bs_receivables[0] + model_output.bs_inventory[0] - model_output.bs_payables[0])
-                )
-            else:
-                nwc_curr = model_output.bs_receivables[i] + model_output.bs_inventory[i] - model_output.bs_payables[i]
-                nwc_prev = model_output.bs_receivables[i - 1] + model_output.bs_inventory[i - 1] - model_output.bs_payables[i - 1]
-                delta_nwc = nwc_curr - nwc_prev
+            # The increase during the year, exactly as in the cash flow statement. The first year is
+            # measured from the last reported balance sheet, not from zero.
+            delta_nwc = model_output.is_pat[i] + da - model_output.cf_cfo[i]
 
             ufcf = nopat + da - capex - delta_nwc
             ufcfs.append(ufcf)
