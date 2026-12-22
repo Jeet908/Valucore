@@ -59,7 +59,10 @@ def _offline_filings(request, monkeypatch):
     monkeypatch.setattr(LiveWebScraper, "_extract_live_company", staticmethod(fake_extract))
 
     from src.datalake.hydrator import EntityHydrator
+    from src.ingestion import market_beta
     from src.ingestion.market_universe import MarketUniverseManager
+
+    monkeypatch.setattr(market_beta, "measure_beta", lambda symbol, stock=None: None)
 
     monkeypatch.setattr(MarketUniverseManager, "sync_in_background", lambda self: False)
 
