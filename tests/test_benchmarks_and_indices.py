@@ -265,7 +265,7 @@ def test_guest_live_valuation_end_to_end():
     # 1. Trigger live scrape for domain as anonymous guest
     resp = client.post(
         "/api/v1/model/live-scrape",
-        json={"domain": "US AI & Cloud Semiconductors"},
+        json={"ticker": "NVDA"},
     )
     assert resp.status_code == 202, f"Expected 202, got {resp.status_code}: {resp.text}"
     body = resp.json()

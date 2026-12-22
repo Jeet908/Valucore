@@ -294,77 +294,22 @@ class EntityHydrator:
         return payload, tier_label, source_label
 
     def _hydrate_corporate(self, entity: UniverseEntity, force_refresh: bool = False) -> tuple[Dict[str, Any], str, str]:
-        """Hydrates a Fortune 500 / Global 500 corporate equity via LiveWebScraper + fallback."""
-        try:
-            from src.ingestion.live_web_scraper import LiveWebScraper
+        """Hydrates a listed corporate from real filings; raises LiveDataUnavailable without them."""
+        from src.ingestion.live_web_scraper import LiveWebScraper
 
-            scraper = LiveWebScraper()
-            company_data, _, _ = scraper.discover_and_extract(
-                domain=entity.gics_sector,
-                ticker=entity.ticker,
-                _skip_datalake=True,
-            )
-            company_data["entity_id"] = entity.entity_id
-            company_data["model_archetype"] = ModelArchetype.CORPORATE.value
-            company_data["entity_type"] = entity.entity_type.value
-            company_data["is_public"] = True
-            return company_data, "Tier 1 (Live Filings / Cached)", str(company_data.get("data_source", "LiveWebScraper"))
-        except Exception as exc:
-            logger.info("Using calibrated corporate lake seed for %s (%s)", entity.entity_id, exc)
-            from src.datalake.fx_service import get_fx_to_usd
-
-            fx = get_fx_to_usd(entity.currency)
-            rev_usd = float(entity.annual_revenue_usd or 25.0)
-            rev = rev_usd / fx if fx > 0 else rev_usd
-            mcap_usd = float(entity.market_cap_usd or rev_usd * 2.0)
-            mcap_local = mcap_usd / fx if fx > 0 else mcap_usd
-            if entity.currency == "INR":
-                rev *= 100.0
-                mcap_local *= 100.0
-                unit_label = "INR Crores"
-            else:
-                unit_label = f"{entity.currency} Billions"
-            shares = round(max(1.0, mcap_local / 25.0), 4)
-            price = round(mcap_local / shares, 2)
-            hist_revs = [round(rev * 0.88, 2), round(rev * 0.94, 2), round(rev, 2)]
-            return {
-                "entity_id": entity.entity_id,
-                "name": entity.name,
-                "ticker": entity.ticker,
-                "is_public": True,
-                "entity_type": entity.entity_type.value,
-                "model_archetype": ModelArchetype.CORPORATE.value,
-                "currency": entity.currency,
-                "currency_unit": unit_label,
-                "shares_unit": "Crores" if entity.currency == "INR" else "Billions",
-                "standard": entity.accounting_standard,
-                "fy_end_month": 3 if entity.region == "INDIA" else 12,
-                "sector": entity.gics_sector,
-                "years": ["FY23A", "FY24A", "FY25A"],
-                "revenue": hist_revs,
-                "cogs": [round(r * 0.58, 2) for r in hist_revs],
-                "employee_costs": [round(r * 0.14, 2) for r in hist_revs],
-                "other_expenses": [round(r * 0.10, 2) for r in hist_revs],
-                "depreciation": [round(r * 0.04, 2) for r in hist_revs],
-                "interest": [round(r * 0.015, 2) for r in hist_revs],
-                "tax": [round(r * 0.03, 2) for r in hist_revs],
-                "dividends": [round(r * 0.02, 2) for r in hist_revs],
-                "cash": [round(r * 0.12, 2) for r in hist_revs],
-                "receivables": [round(r * 0.14, 2) for r in hist_revs],
-                "inventory": [round(r * 0.10, 2) for r in hist_revs],
-                "net_fixed_assets": [round(r * 0.35, 2) for r in hist_revs],
-                "other_assets": [round(r * 0.15, 2) for r in hist_revs],
-                "payables": [round(r * 0.11, 2) for r in hist_revs],
-                "debt": [round(r * 0.25, 2) for r in hist_revs],
-                "other_liabilities": [round(r * 0.10, 2) for r in hist_revs],
-                "share_capital": [round(r * 0.10, 2) for r in hist_revs],
-                "retained_earnings": [round(r * 0.30, 2) for r in hist_revs],
-                "capex": [round(r * 0.05, 2) for r in hist_revs],
-                "shares_outstanding": shares,
-                "current_market_price": price,
-                "beta": 1.0,
-                "data_source": "ValuCore Fortune/Global 500 Lake Seed",
-            }, "Tier 3 (Calibrated Lake Seed)", "ValuCore Fortune/Global 500 Lake Seed"
+        company_data, _, _ = LiveWebScraper().discover_and_extract(
+            domain=entity.gics_sector,
+            ticker=entity.ticker,
+            _skip_datalake=True,
+        )
+        company_data = {
+            **company_data,
+            "entity_id": entity.entity_id,
+            "model_archetype": ModelArchetype.CORPORATE.value,
+            "entity_type": entity.entity_type.value,
+            "is_public": True,
+        }
+        return company_data, "Tier 1 (Live Filings / Cached)", str(company_data.get("data_source", "LiveWebScraper"))
 
 
 entity_hydrator = EntityHydrator()

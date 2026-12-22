@@ -20,7 +20,18 @@ from src.storage import object_store
 from .celery_app import celery_app
 from src.exporters.audit_annexure import source_label_for
 
+from src.ingestion.live_web_scraper import LiveDataUnavailable
+
 logger = logging.getLogger(__name__)
+
+JOB_ERROR_GUIDANCE = {
+    "live_data_unavailable": "Live company data is unavailable right now, so no valuation was run. Your monthly usage was not charged. Try again in a few minutes, or upload the company's accounts.",
+    "no_positive_value": "The DCF gives this company no positive value per share on its reported figures, so no report was issued. Your monthly usage was not charged. Try another company, or upload its accounts and set your own assumptions.",
+}
+
+
+class NoPositiveValue(ValueError):
+    """A listed company's DCF came out at or below zero, so there is no value to report."""
 
 CONTENT_TYPES = {
     "dashboard_html": "text/html; charset=utf-8",
@@ -121,6 +132,9 @@ def live_scrape_task(
             registered_online=True,
         )
         model = pipeline["engine_a_model"]
+        listed = pipeline["company"]
+        if listed.get("model_archetype", "corporate") == "corporate" and float(model.value_per_share) <= 0:
+            raise NoPositiveValue(f"The DCF gives {listed.get('ticker')} no positive value per share.")
         paths = pipeline["paths"]
         files = {
             "dashboard_html": paths["dashboard_html"],
@@ -469,6 +483,14 @@ def live_scrape_task(
         _update_job_status(job_id, status="succeeded", result=result)
         emit_job_progress(job_id, "completed", 100, "Valuation pipeline complete.", round(time.time() - t0, 2), data=result, event_type="completed")
         return result
+    except (LiveDataUnavailable, NoPositiveValue) as exc:
+        # Expected outcomes, not faults: tell the user plainly, issue nothing, charge nothing.
+        code = "live_data_unavailable" if isinstance(exc, LiveDataUnavailable) else "no_positive_value"
+        logger.warning("Live valuation for job %s not issued (%s): %s", job_id, code, exc)
+        _update_job_status(job_id, status="failed", error_code=code)
+        emit_job_progress(job_id, "error", 100, JOB_ERROR_GUIDANCE[code], round(time.time() - t0, 2),
+                          data={"error": JOB_ERROR_GUIDANCE[code]}, event_type="error")
+        return {"status": "error", "error_code": code}
     except Exception as exc:
         logger.exception("Live valuation failed for job %s (user %s): %s", job_id, user_id, exc)
         _update_job_status(job_id, status="failed", error_code="valuation_failed")

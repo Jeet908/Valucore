@@ -20,7 +20,7 @@ from src.cli import SUPPORTED_EXTS
 from src.engine.assumption_overrides import AssumptionError, parse_overrides, to_payload
 from src.storage import object_store
 from src.workers.celery_app import celery_app
-from src.workers.tasks import generate_pack_task, live_scrape_task
+from src.workers.tasks import JOB_ERROR_GUIDANCE, generate_pack_task, live_scrape_task
 
 from . import database
 from .progress_bus import subscribe_job_progress
@@ -484,6 +484,7 @@ def get_job(
         result["account"] = account_summary(db, user)
 
     _ERROR_GUIDANCE = {
+        **JOB_ERROR_GUIDANCE,
         "empty_upload": "The uploaded file was empty (0 bytes). Your monthly usage was not charged.",
         "upload_too_large": "The uploaded file exceeded the 25 MB limit. Your monthly usage was not charged.",
         "upload_validation_failed": "Could not detect valid financial statements (Revenue or Total Assets) in the uploaded file. Your monthly usage was not charged. Please download our .xlsx/.csv/.json template and retry.",

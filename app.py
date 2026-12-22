@@ -624,14 +624,9 @@ async def get_daily_stochastic_preview():
     except Exception as exc:
         logger.warning("Daily preview generation fallback triggered: %s", exc)
         return {
-            "status": "fallback",
+            "status": "unavailable",
             "as_of_date": today_key,
-            "ticker": "NVDA",
-            "name": "NVIDIA Corporation",
-            "currency": "USD",
-            "bear": {"price": 175.40, "vs_base_pct": -18.2, "wacc_pct": 9.4, "rev_growth_pct": 4.0, "ebitda_margin_pct": 20.5},
-            "base": {"price": 214.50, "wacc_pct": 8.8, "rev_growth_pct": 10.2, "ebitda_margin_pct": 25.0},
-            "bull": {"price": 262.50, "vs_base_pct": 22.4, "wacc_pct": 8.3, "rev_growth_pct": 16.5, "ebitda_margin_pct": 28.5},
+            "detail": "Live market data is unavailable right now.",
         }
 
 

@@ -19,6 +19,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.ingestion.live_web_scraper import LiveWebScraper, DOMAIN_CATALOG
+from src.ingestion.market_universe import INPUTS_DIR
 from financial_engine.cli import run_pipeline
 from src.cli import process_file
 from src.portal.progress_bus import emit_job_progress
@@ -66,6 +67,8 @@ def run_discovery_pipeline(
     scraper = LiveWebScraper(
         output_inbox=str(workspace / "client_inbox"),
         output_inputs=str(workspace / "inputs"),
+        # Public filings, so every job shares one cache; a per-job cache is always empty.
+        cache_dir=INPUTS_DIR / "live_cache",
     )
     company_data, xlsx_inbox_path, json_config_path = scraper.discover_and_extract(
         domain=domain,

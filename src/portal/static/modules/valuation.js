@@ -573,6 +573,8 @@ export function renderLiveDashboard(data) {
     if (resMeta) {
         const modelLabel = isBankFi ? 'Excess Return (Residual Income) Model' : 'Model output';
         resMeta.textContent = `${company.industry || (isBankFi ? 'Banking & Financial Institutions' : 'Public company')} · ${company.exchange || ''} · ${company.currency || ''} · ${modelLabel}`;
+        const source = data.audit_annexure && data.audit_annexure.source_label;
+        if (source) resMeta.textContent += ` · Source: ${source}`;
     }
     if (valFairPrice) valFairPrice.textContent = isPrivateBenchmark ? 'EV Only' : `${symbol}${value.toFixed(2)}`;
     if (valMarketComp) valMarketComp.textContent = isPrivateBenchmark

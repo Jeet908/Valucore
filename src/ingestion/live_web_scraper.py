@@ -10,6 +10,7 @@ Generates:
 from __future__ import annotations
 
 import json
+import logging
 import math
 import os
 import random
@@ -18,6 +19,7 @@ import urllib.request
 import urllib.parse
 from difflib import SequenceMatcher
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -70,7 +72,21 @@ def detect_schema_drift(
     return missing
 
 
-# Curated catalog of verified real listed companies across high-impact domains
+logger = logging.getLogger(__name__)
+
+# Live fetches tried for a "random company" request before using cached filings.
+MAX_RANDOM_FETCHES = 3
+
+
+class LiveDataUnavailable(RuntimeError):
+    """No real filings could be fetched for a listed company, and none are cached.
+
+    Raised instead of valuing the company on typed-in or borrowed figures.
+    """
+
+
+# Listed companies offered per domain. Identity and valuation assumptions only: the
+# financial statements, price and share count always come from the live source.
 DOMAIN_CATALOG: Dict[str, List[Dict[str, Any]]] = {
     "Indian IT & Defence": [
         {
@@ -81,33 +97,12 @@ DOMAIN_CATALOG: Dict[str, List[Dict[str, Any]]] = {
             "shares_unit": "crore",
             "exchange": "NSE",
             "industry": "Aerospace & Defence Electronics",
-            "shares_outstanding": 730.98,
-            "current_market_price": 298.50,
             "beta": 0.85,
             "risk_free_rate": 0.068,
             "equity_risk_premium": 0.065,
             "terminal_growth_rate": 0.055,
             "exit_multiple_ev_ebitda": 32.0,
             "debt_weight": 0.05,
-            "years": ["FY21A", "FY22A", "FY23A", "FY24A", "FY25A"],
-            "historicals": {
-                "revenue": [14108.7, 15368.2, 17734.4, 20268.2, 23750.0],
-                "cogs": [7850.2, 8520.1, 9820.5, 11050.4, 12820.0],
-                "employee_costs": [2100.5, 2250.4, 2480.2, 2750.6, 3120.0],
-                "other_expenses": [1050.0, 1180.2, 1380.5, 1610.2, 1910.0],
-                "depreciation": [366.3, 380.5, 410.2, 445.8, 490.0],
-                "interest": [6.2, 5.8, 7.1, 8.5, 9.2],
-                "tax": [678.5, 785.4, 980.2, 1120.5, 1380.0],
-                "dividends": [700.0, 850.0, 1050.0, 1300.0, 1550.0],
-                "cash": [4500.2, 5200.4, 6800.5, 8100.2, 9850.0],
-                "receivables": [5800.4, 6120.2, 6950.4, 7650.0, 8620.0],
-                "inventory": [4900.2, 5250.0, 5820.4, 6420.5, 7150.0],
-                "net_fixed_assets": [2650.0, 2820.5, 3150.2, 3550.4, 4120.0],
-                "payables": [3150.2, 3420.5, 3950.2, 4420.5, 5050.0],
-                "debt": [65.0, 52.0, 48.0, 42.0, 35.0],
-                "share_capital": [243.65, 243.65, 243.65, 243.65, 243.65],
-                "retained_earnings": [14391.75, 15674.45, 18478.65, 21014.45, 24411.35]
-            }
         },
         {
             "ticker": "HAL.NS",
@@ -117,33 +112,12 @@ DOMAIN_CATALOG: Dict[str, List[Dict[str, Any]]] = {
             "shares_unit": "crore",
             "exchange": "NSE",
             "industry": "Military Aircraft & Defence Manufacturing",
-            "shares_outstanding": 66.89,
-            "current_market_price": 4120.0,
             "beta": 0.90,
             "risk_free_rate": 0.068,
             "equity_risk_premium": 0.065,
             "terminal_growth_rate": 0.060,
             "exit_multiple_ev_ebitda": 28.0,
             "debt_weight": 0.02,
-            "years": ["FY21A", "FY22A", "FY23A", "FY24A", "FY25A"],
-            "historicals": {
-                "revenue": [22754.0, 24620.0, 26928.0, 30381.0, 34650.0],
-                "cogs": [9800.0, 10500.0, 11450.0, 12850.0, 14500.0],
-                "employee_costs": [4850.0, 5120.0, 5450.0, 5920.0, 6550.0],
-                "other_expenses": [2850.0, 3150.0, 3420.0, 3850.0, 4350.0],
-                "depreciation": [980.0, 1050.0, 1120.0, 1250.0, 1420.0],
-                "interest": [12.0, 10.0, 8.0, 7.0, 5.0],
-                "tax": [1120.0, 1320.0, 1540.0, 1820.0, 2180.0],
-                "dividends": [1100.0, 1350.0, 1650.0, 2050.0, 2450.0],
-                "cash": [12500.0, 14200.0, 17800.0, 21500.0, 25800.0],
-                "receivables": [6200.0, 6800.0, 7450.0, 8350.0, 9420.0],
-                "inventory": [11500.0, 12400.0, 13600.0, 15200.0, 17150.0],
-                "net_fixed_assets": [6800.0, 7250.0, 7850.0, 8650.0, 9650.0],
-                "payables": [5850.0, 6350.0, 7120.0, 8150.0, 9250.0],
-                "debt": [0.0, 0.0, 0.0, 0.0, 0.0],
-                "share_capital": [334.39, 334.39, 334.39, 334.39, 334.39],
-                "retained_earnings": [30815.61, 33965.61, 39245.61, 45215.61, 52435.61]
-            }
         }
     ],
     "US AI & Cloud Semiconductors": [
@@ -155,33 +129,12 @@ DOMAIN_CATALOG: Dict[str, List[Dict[str, Any]]] = {
             "shares_unit": "billion",
             "exchange": "NASDAQ",
             "industry": "AI Accelerated Computing & Semiconductors",
-            "shares_outstanding": 24.50,
-            "current_market_price": 142.50,
             "beta": 1.65,
             "risk_free_rate": 0.044,
             "equity_risk_premium": 0.055,
             "terminal_growth_rate": 0.040,
             "exit_multiple_ev_ebitda": 30.0,
             "debt_weight": 0.05,
-            "years": ["FY21A", "FY22A", "FY23A", "FY24A", "FY25A"],
-            "historicals": {
-                "revenue": [16.68, 26.91, 26.97, 60.92, 120.50],
-                "cogs": [6.28, 9.44, 11.62, 16.61, 30.12],
-                "employee_costs": [3.92, 5.27, 7.34, 8.68, 12.50],
-                "other_expenses": [1.94, 2.86, 3.77, 4.31, 6.45],
-                "depreciation": [1.10, 1.17, 1.54, 1.51, 2.10],
-                "interest": [0.18, 0.24, 0.26, 0.26, 0.25],
-                "tax": [0.08, 0.19, -0.19, 4.05, 10.50],
-                "dividends": [0.39, 0.40, 0.40, 0.40, 0.85],
-                "cash": [11.56, 21.21, 13.30, 25.98, 38.50],
-                "receivables": [2.43, 4.65, 3.83, 9.99, 18.25],
-                "inventory": [1.83, 2.61, 5.16, 5.28, 9.45],
-                "net_fixed_assets": [4.09, 6.78, 8.89, 10.93, 15.60],
-                "payables": [1.56, 2.45, 2.76, 4.67, 8.90],
-                "debt": [6.96, 10.95, 11.03, 9.71, 8.50],
-                "share_capital": [0.01, 0.01, 0.01, 0.01, 0.01],
-                "retained_earnings": [11.38, 21.84, 17.38, 37.79, 64.39]
-            }
         },
         {
             "ticker": "AMD",
@@ -191,33 +144,12 @@ DOMAIN_CATALOG: Dict[str, List[Dict[str, Any]]] = {
             "shares_unit": "billion",
             "exchange": "NASDAQ",
             "industry": "High-Performance Computing & AI Silicon",
-            "shares_outstanding": 1.62,
-            "current_market_price": 138.00,
             "beta": 1.55,
             "risk_free_rate": 0.044,
             "equity_risk_premium": 0.055,
             "terminal_growth_rate": 0.035,
             "exit_multiple_ev_ebitda": 22.0,
             "debt_weight": 0.04,
-            "years": ["FY21A", "FY22A", "FY23A", "FY24A", "FY25A"],
-            "historicals": {
-                "revenue": [16.43, 23.60, 22.68, 25.70, 31.50],
-                "cogs": [8.50, 11.80, 12.20, 12.85, 15.10],
-                "employee_costs": [2.85, 4.25, 4.85, 5.40, 6.60],
-                "other_expenses": [1.45, 2.15, 2.45, 2.75, 3.35],
-                "depreciation": [0.85, 3.45, 4.25, 4.10, 3.80],
-                "interest": [0.04, 0.12, 0.10, 0.08, 0.06],
-                "tax": [0.27, -0.15, 0.12, 0.22, 0.45],
-                "dividends": [0.0, 0.0, 0.0, 0.0, 0.0],
-                "cash": [3.61, 5.86, 5.77, 6.25, 7.85],
-                "receivables": [2.71, 4.13, 4.32, 4.85, 5.95],
-                "inventory": [1.96, 3.77, 4.35, 4.90, 5.60],
-                "net_fixed_assets": [1.25, 54.10, 53.40, 52.10, 50.80],
-                "payables": [1.85, 2.85, 2.95, 3.25, 3.85],
-                "debt": [0.65, 2.85, 2.45, 2.10, 1.75],
-                "share_capital": [0.01, 0.01, 0.01, 0.01, 0.01],
-                "retained_earnings": [7.02, 58.05, 58.43, 62.74, 64.59]
-            }
         }
     ],
     "Global FinTech & SaaS": [
@@ -229,33 +161,12 @@ DOMAIN_CATALOG: Dict[str, List[Dict[str, Any]]] = {
             "shares_unit": "billion",
             "exchange": "NYSE",
             "industry": "Enterprise Cloud CRM & Agentic Workflow AI",
-            "shares_outstanding": 0.965,
-            "current_market_price": 315.00,
             "beta": 1.15,
             "risk_free_rate": 0.044,
             "equity_risk_premium": 0.055,
             "terminal_growth_rate": 0.035,
             "exit_multiple_ev_ebitda": 20.0,
             "debt_weight": 0.08,
-            "years": ["FY21A", "FY22A", "FY23A", "FY24A", "FY25A"],
-            "historicals": {
-                "revenue": [21.25, 26.49, 31.35, 34.86, 38.20],
-                "cogs": [5.45, 6.95, 7.95, 8.55, 9.15],
-                "employee_costs": [9.85, 12.15, 13.85, 14.25, 15.20],
-                "other_expenses": [3.25, 4.15, 4.85, 4.95, 5.35],
-                "depreciation": [2.25, 2.85, 3.45, 3.85, 4.10],
-                "interest": [0.22, 0.32, 0.35, 0.32, 0.28],
-                "tax": [0.15, 0.25, 0.45, 0.85, 1.10],
-                "dividends": [0.0, 0.0, 0.0, 0.40, 1.55],
-                "cash": [11.97, 10.54, 12.51, 14.15, 16.85],
-                "receivables": [7.65, 9.85, 11.25, 12.65, 13.90],
-                "inventory": [0.0, 0.0, 0.0, 0.0, 0.0],
-                "net_fixed_assets": [45.85, 58.25, 62.45, 63.85, 64.90],
-                "payables": [6.25, 7.85, 8.95, 9.65, 10.45],
-                "debt": [10.85, 13.55, 12.85, 11.45, 9.85],
-                "share_capital": [0.01, 0.01, 0.01, 0.01, 0.01],
-                "retained_earnings": [48.36, 47.18, 51.90, 59.54, 65.34]
-            }
         }
     ],
     "Indian FMCG & Consumer": [
@@ -267,33 +178,12 @@ DOMAIN_CATALOG: Dict[str, List[Dict[str, Any]]] = {
             "shares_unit": "crore",
             "exchange": "NSE",
             "industry": "Packaged Foods, Beverages & Consumer Staples",
-            "shares_outstanding": 95.28,
-            "current_market_price": 985.00,
             "beta": 0.75,
             "risk_free_rate": 0.068,
             "equity_risk_premium": 0.065,
             "terminal_growth_rate": 0.055,
             "exit_multiple_ev_ebitda": 26.0,
             "debt_weight": 0.10,
-            "years": ["FY21A", "FY22A", "FY23A", "FY24A", "FY25A"],
-            "historicals": {
-                "revenue": [11602.0, 12425.0, 13783.0, 15206.0, 17150.0],
-                "cogs": [6850.0, 7250.0, 8050.0, 8950.0, 10100.0],
-                "employee_costs": [850.0, 920.0, 1020.0, 1150.0, 1290.0],
-                "other_expenses": [2350.0, 2520.0, 2850.0, 3150.0, 3550.0],
-                "depreciation": [255.0, 278.0, 305.0, 345.0, 395.0],
-                "interest": [68.0, 75.0, 82.0, 95.0, 85.0],
-                "tax": [320.0, 345.0, 385.0, 425.0, 485.0],
-                "dividends": [375.0, 425.0, 485.0, 560.0, 650.0],
-                "cash": [2450.0, 2680.0, 2950.0, 3450.0, 4120.0],
-                "receivables": [850.0, 920.0, 1050.0, 1180.0, 1350.0],
-                "inventory": [2250.0, 2450.0, 2750.0, 3050.0, 3450.0],
-                "net_fixed_assets": [14850.0, 15200.0, 15850.0, 16650.0, 17550.0],
-                "payables": [1950.0, 2120.0, 2380.0, 2680.0, 3050.0],
-                "debt": [1850.0, 1720.0, 1550.0, 1380.0, 1150.0],
-                "share_capital": [92.16, 92.16, 92.16, 95.28, 95.28],
-                "retained_earnings": [16507.84, 17317.84, 18577.84, 20174.72, 22174.72]
-            }
         }
     ],
     "Clean Energy & EV": [
@@ -305,33 +195,12 @@ DOMAIN_CATALOG: Dict[str, List[Dict[str, Any]]] = {
             "shares_unit": "billion",
             "exchange": "NASDAQ",
             "industry": "Electric Vehicles & Clean Energy Storage",
-            "shares_outstanding": 3.21,
-            "current_market_price": 325.00,
             "beta": 1.95,
             "risk_free_rate": 0.044,
             "equity_risk_premium": 0.055,
             "terminal_growth_rate": 0.040,
             "exit_multiple_ev_ebitda": 25.0,
             "debt_weight": 0.05,
-            "years": ["FY21A", "FY22A", "FY23A", "FY24A", "FY25A"],
-            "historicals": {
-                "revenue": [53.82, 81.46, 96.77, 97.50, 115.00],
-                "cogs": [40.21, 60.61, 79.11, 80.20, 92.50],
-                "employee_costs": [4.12, 5.85, 7.25, 7.80, 8.90],
-                "other_expenses": [2.98, 4.25, 5.15, 5.45, 6.20],
-                "depreciation": [2.91, 3.75, 4.67, 5.10, 5.85],
-                "interest": [0.37, 0.19, 0.16, 0.14, 0.12],
-                "tax": [0.70, 1.13, -5.00, 1.25, 1.55],
-                "dividends": [0.0, 0.0, 0.0, 0.0, 0.0],
-                "cash": [17.58, 22.18, 29.10, 33.65, 41.20],
-                "receivables": [1.91, 2.95, 3.50, 3.85, 4.65],
-                "inventory": [5.76, 12.84, 13.60, 14.20, 15.80],
-                "net_fixed_assets": [31.18, 36.63, 44.00, 48.50, 54.20],
-                "payables": [10.02, 15.25, 14.43, 15.10, 17.50],
-                "debt": [6.83, 3.10, 4.80, 4.25, 3.50],
-                "share_capital": [0.03, 0.03, 0.03, 0.03, 0.03],
-                "retained_earnings": [39.55, 55.22, 69.94, 78.82, 94.82]
-            }
         }
     ],
     "Healthcare & BioPharma": [
@@ -343,33 +212,12 @@ DOMAIN_CATALOG: Dict[str, List[Dict[str, Any]]] = {
             "shares_unit": "billion",
             "exchange": "NYSE",
             "industry": "Pharmaceuticals & Biotechnology",
-            "shares_outstanding": 0.95,
-            "current_market_price": 785.00,
             "beta": 0.80,
             "risk_free_rate": 0.044,
             "equity_risk_premium": 0.055,
             "terminal_growth_rate": 0.035,
             "exit_multiple_ev_ebitda": 22.0,
             "debt_weight": 0.10,
-            "years": ["FY21A", "FY22A", "FY23A", "FY24A", "FY25A"],
-            "historicals": {
-                "revenue": [24.5, 28.3, 28.5, 34.1, 45.0],
-                "cogs": [5.6, 6.5, 6.6, 7.2, 9.5],
-                "employee_costs": [7.2, 8.1, 8.5, 10.2, 13.5],
-                "other_expenses": [5.1, 5.8, 6.2, 7.8, 10.2],
-                "depreciation": [1.8, 2.0, 2.1, 2.4, 2.8],
-                "interest": [0.35, 0.40, 0.42, 0.45, 0.50],
-                "tax": [0.80, 0.90, 0.80, 1.20, 1.60],
-                "dividends": [3.10, 3.40, 3.80, 4.30, 4.80],
-                "cash": [3.8, 4.2, 2.8, 2.8, 4.5],
-                "receivables": [5.2, 5.9, 6.2, 7.5, 9.8],
-                "inventory": [4.1, 4.8, 5.2, 6.1, 7.8],
-                "net_fixed_assets": [34.5, 38.2, 42.1, 49.5, 58.2],
-                "payables": [3.5, 4.1, 4.5, 5.2, 6.8],
-                "debt": [15.2, 16.5, 18.2, 22.5, 26.5],
-                "share_capital": [0.60, 0.60, 0.60, 0.60, 0.60],
-                "retained_earnings": [28.3, 31.9, 33.0, 37.6, 46.4]
-            }
         }
     ]
 }
@@ -394,11 +242,11 @@ class LiveWebScraper:
     Autonomous multi-source financial scraper and dual-format output generator.
     """
 
-    def __init__(self, output_inbox: str | None = None, output_inputs: str | None = None):
+    def __init__(self, output_inbox: str | None = None, output_inputs: str | None = None, cache_dir: str | Path | None = None):
         # Env overrides let deployments (and the test suite) keep generated files out of the repo.
         self.output_inbox = Path(output_inbox or os.environ.get("VALUCORE_INBOX_DIR", "client_inbox"))
         self.output_inputs = Path(output_inputs or os.environ.get("VALUCORE_INPUTS_DIR", "inputs"))
-        self.live_cache_dir = self.output_inputs / "live_cache"
+        self.live_cache_dir = Path(cache_dir) if cache_dir else self.output_inputs / "live_cache"
         self.output_inbox.mkdir(parents=True, exist_ok=True)
         self.output_inputs.mkdir(parents=True, exist_ok=True)
         self.live_cache_dir.mkdir(parents=True, exist_ok=True)
@@ -419,7 +267,8 @@ class LiveWebScraper:
             if max_age_hours > 0 and cached_ts > 0 and (time.time() - cached_ts) > max_age_hours * 3600.0:
                 return None
             data = {k: v for k, v in payload.items() if k != "_cached_epoch"}
-            data["data_source"] = "Cached Filing Archive (Yahoo Finance)"
+            fetched = datetime.fromtimestamp(cached_ts, timezone.utc).strftime("%Y-%m-%d") if cached_ts > 0 else "an unrecorded date"
+            data["data_source"] = f"Yahoo Finance annual statements and quote, fetched {fetched}"
             return data
         except Exception:
             return None
@@ -432,6 +281,50 @@ class LiveWebScraper:
             path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         except Exception:
             pass
+
+    def _live_or_cached(self, candidate: Dict[str, Any]) -> Dict[str, Any]:
+        """Fetch real statements, or reuse ones fetched earlier. Never invents figures."""
+        ticker = candidate["ticker"]
+        try:
+            company = self._extract_live_company(candidate)
+        except Exception as exc:
+            logger.warning("Live fetch failed for %s: %s", ticker, exc)
+            cached = self._load_cached_company(ticker, max_age_hours=0)
+            if cached is None:
+                raise LiveDataUnavailable(f"No live or cached filings are available for {ticker}.") from exc
+            return cached
+        self._save_cached_company(ticker, company)
+        return company
+
+    def _first_available(self, candidates: List[Dict[str, Any]], any_cached: bool = False) -> Dict[str, Any]:
+        """Return the first candidate with real data, trying only a few live fetches."""
+        for candidate in candidates[:MAX_RANDOM_FETCHES]:
+            try:
+                return self._live_or_cached(candidate)
+            except LiveDataUnavailable:
+                continue
+        tickers = [c["ticker"] for c in candidates[MAX_RANDOM_FETCHES:]]
+        if any_cached:
+            tickers += [path.stem for path in sorted(self.live_cache_dir.glob("*.json"))]
+        for ticker in tickers:
+            cached = self._load_cached_company(ticker, max_age_hours=0)
+            if cached is not None:
+                return cached
+        raise LiveDataUnavailable("No live or cached filings are available for this selection.")
+
+    @classmethod
+    def _identity_candidate(cls, ticker: str, champ: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+        """Describe a company by identity only, with its own currency's CAPM defaults."""
+        champ = champ or {}
+        is_in = ticker.endswith((".NS", ".BO")) or champ.get("currency") == "INR"
+        currency = champ.get("currency") or ("INR" if is_in else "USD")
+        return {
+            "ticker": ticker,
+            "name": champ.get("name", ticker),
+            "currency": currency,
+            "exchange": champ.get("exchange", "NSE" if is_in else "NASDAQ"),
+            "industry": f"{champ.get('sector', '')} - {champ.get('sub_industry', '')}".strip(" -"),
+        }
 
     @staticmethod
     def _capm_defaults(currency: str) -> Tuple[float, float, float]:
@@ -548,6 +441,8 @@ class LiveWebScraper:
                         if not company_data["is_public"]:
                             company_data["current_market_price"] = 0.0
                         chosen_domain = ent.gics_sector
+                except LiveDataUnavailable:
+                    raise
                 except Exception as exc:
                     logger.debug("Data Lake resolution fallback for '%s': %s", lookup_key, exc)
 
@@ -558,11 +453,7 @@ class LiveWebScraper:
                     for item in d_list:
                         if item["ticker"].upper() == clean_ticker or item["ticker"].replace(".NS", "").upper() == clean_ticker:
                             chosen_domain = d_name
-                            try:
-                                company_data = self._extract_live_company(item)
-                                self._save_cached_company(item["ticker"], company_data)
-                            except Exception:
-                                company_data = self._load_cached_company(item["ticker"], max_age_hours=0) or self._synthesize_canonical_company(item)
+                            company_data = self._live_or_cached(item)
                             break
                     if company_data:
                         break
@@ -574,24 +465,8 @@ class LiveWebScraper:
                     except Exception:
                         champ = None
 
-                    is_in = clean_ticker.endswith(".NS") or clean_ticker.endswith(".BO") or (champ and champ.get("currency") == "INR")
-                    curr = champ["currency"] if champ and "currency" in champ else ("INR" if is_in else "USD")
-                    chosen_domain = self._resolve_domain(champ["sector"]) if champ and "sector" in champ else ("Indian IT & Defence" if is_in else "US AI & Cloud Semiconductors")
-                    fallback_template = DOMAIN_CATALOG[chosen_domain][0]
-                    dyn_candidate = dict(fallback_template)
-                    dyn_candidate["ticker"] = clean_ticker
-                    dyn_candidate["name"] = champ["name"] if champ else clean_ticker
-                    dyn_candidate["currency"] = curr
-                    dyn_candidate["currency_unit"] = f"{curr} {'crore' if is_in else 'billion'}"
-                    dyn_candidate["shares_unit"] = "crore" if is_in else "billion"
-                    dyn_candidate["exchange"] = champ["exchange"] if champ else ("NSE" if is_in else "NASDAQ")
-                    if champ and "sub_industry" in champ:
-                        dyn_candidate["industry"] = f"{champ['sector']} - {champ['sub_industry']}"
-                    try:
-                        company_data = self._extract_live_company(dyn_candidate)
-                        self._save_cached_company(clean_ticker, company_data)
-                    except Exception:
-                        company_data = self._load_cached_company(clean_ticker, max_age_hours=0) or self._synthesize_scaled_champion(dyn_candidate, champ)
+                    chosen_domain = self._resolve_domain(champ["sector"]) if champ and "sector" in champ else "Listed company"
+                    company_data = self._live_or_cached(self._identity_candidate(clean_ticker, champ))
 
             # Path B: Sector / Domain Query (First check live Top-100 GICS sector universe)
             if company_data is None:
@@ -600,9 +475,8 @@ class LiveWebScraper:
                     raise ValueError(f"Unsupported market '{market}'.")
 
                 gics_sector = self._match_gics_sector(domain)
-                if gics_sector is not None or (
-                    domain and domain.strip().casefold() in {"all global sectors (top 100 benchmark champions)", "all global sectors"}
-                ):
+                all_sectors = bool(domain) and domain.strip().casefold().startswith("all global sectors")
+                if gics_sector is not None or all_sectors:
                     try:
                         from src.ingestion.market_universe import market_universe
                         pool_champs = market_universe.get_top_100(sector=gics_sector, limit=100)
@@ -612,26 +486,15 @@ class LiveWebScraper:
                             pool_champs = [c for c in pool_champs if not str(c.get("ticker", "")).endswith(".NS")]
                         if pool_champs:
                             random.shuffle(pool_champs)
-                            chosen_champ = pool_champs[0]
-                            c_ticker = chosen_champ["ticker"]
-                            chosen_domain = self._resolve_domain(chosen_champ.get("sector"))
-                            is_in = c_ticker.endswith(".NS") or chosen_champ.get("currency") == "INR"
-                            curr = chosen_champ.get("currency", "INR" if is_in else "USD")
-                            fallback_template = DOMAIN_CATALOG[chosen_domain][0]
-                            dyn_candidate = dict(fallback_template)
-                            dyn_candidate["ticker"] = c_ticker
-                            dyn_candidate["name"] = chosen_champ["name"]
-                            dyn_candidate["currency"] = curr
-                            dyn_candidate["currency_unit"] = f"{curr} {'crore' if is_in else 'billion'}"
-                            dyn_candidate["shares_unit"] = "crore" if is_in else "billion"
-                            dyn_candidate["exchange"] = chosen_champ.get("exchange", "NSE" if is_in else "NASDAQ")
-                            dyn_candidate["industry"] = f"{chosen_champ.get('sector', '')} - {chosen_champ.get('sub_industry', '')}".strip(" -")
-                            try:
-                                company_data = self._extract_live_company(dyn_candidate)
-                                self._save_cached_company(c_ticker, company_data)
-                            except Exception:
-                                company_data = self._load_cached_company(c_ticker, max_age_hours=0) or self._synthesize_scaled_champion(dyn_candidate, chosen_champ)
-                    except Exception:
+                            company_data = self._first_available(
+                                [self._identity_candidate(c["ticker"], c) for c in pool_champs],
+                                any_cached=all_sectors and market_filter in {"random", "global"},
+                            )
+                            chosen_domain = gics_sector or "All sectors"
+                    except LiveDataUnavailable:
+                        raise
+                    except Exception as exc:
+                        logger.warning("Top-100 selection failed for '%s': %s", domain, exc)
                         company_data = None
 
             if company_data is None:
@@ -645,17 +508,7 @@ class LiveWebScraper:
                     raise ValueError(f"No {market_filter} companies are listed for '{chosen_domain}'.")
 
                 random.shuffle(candidates)
-                errors = []
-                for candidate in candidates:
-                    try:
-                        company_data = self._extract_live_company(candidate)
-                        self._save_cached_company(candidate["ticker"], company_data)
-                        break
-                    except (Exception) as exc:
-                        errors.append(f"{candidate['ticker']}: {exc}")
-                if company_data is None:
-                    fallback_candidate = candidates[0]
-                    company_data = self._load_cached_company(fallback_candidate["ticker"], max_age_hours=0) or self._synthesize_canonical_company(fallback_candidate)
+                company_data = self._first_available(candidates)
 
             slug_base = str(company_data.get("ticker") or company_data.get("entity_id") or "entity")
             ticker_slug = slug_base.replace(".NS", "").replace(":", "_").lower()
@@ -748,50 +601,10 @@ class LiveWebScraper:
         return random.choice(domains)
 
     @classmethod
-    def _synthesize_scaled_champion(
-        cls,
-        template_candidate: Dict[str, Any],
-        champ: Optional[Dict[str, Any]],
-    ) -> Dict[str, Any]:
-        """
-        Synthesizes a market-cap-scaled canonical company when neither live yfinance
-        nor cached filings are available for a non-DOMAIN_CATALOG Top-100 ticker.
-        """
-        if not champ or not champ.get("market_cap_usd"):
-            result = cls._synthesize_canonical_company(template_candidate)
-            result["data_source"] = "Sector-Calibrated Benchmark Fallback"
-            return result
-
-        from src.datalake.fx_service import get_fx_to_usd
-        curr = str(template_candidate.get("currency", "USD")).upper()
-        fx_to_usd = get_fx_to_usd(curr)
-        # 1 USD B in local reporting units (INR is in Crores = 10M, others in Billions = 1B)
-        local_per_usd_b = (100.0 / fx_to_usd) if curr == "INR" else (1.0 / fx_to_usd if fx_to_usd > 0 else 1.0)
-        target_mcap_local = float(champ["market_cap_usd"]) * local_per_usd_b
-        template_mcap_local = max(
-            1.0,
-            float(template_candidate.get("current_market_price", 100.0))
-            * float(template_candidate.get("shares_outstanding", 1.0)),
-        )
-        scale = max(0.10, min(50.0, target_mcap_local / template_mcap_local))
-
-        scaled = dict(template_candidate)
-        scaled_hist: Dict[str, List[float]] = {}
-        for key, series in template_candidate["historicals"].items():
-            scaled_hist[key] = [round(float(v) * scale, 4) for v in series]
-        scaled["historicals"] = scaled_hist
-        scaled["shares_outstanding"] = round(float(template_candidate["shares_outstanding"]) * scale, 4)
-        scaled["sector"] = champ.get("sector", template_candidate.get("industry", ""))
-
-        result = cls._synthesize_canonical_company(scaled)
-        result["data_source"] = "Sector-Calibrated Benchmark Model (Market Cap Scaled)"
-        return result
-
-    @classmethod
     def _synthesize_canonical_company(cls, candidate: Dict[str, Any]) -> Dict[str, Any]:
         """
-        Synthesizes a 100% mathematically balanced, 0.000000e+00 error verified company
-        from DOMAIN_CATALOG canonical fundamentals when live web scraping is rate-limited or offline.
+        Balances the modelled statements of a bank or advisory partnership from the data
+        lake. Never used for a listed corporate: those need real filings.
         """
         company = dict(candidate)
         hist = dict(candidate["historicals"])
@@ -893,7 +706,7 @@ class LiveWebScraper:
             "beta": float(candidate.get("beta", 1.0)),
             "years": years,
             "historicals": histories,
-            "data_source": "Regulatory Filing Archive & Verified Consensus Fundamentals",
+            "data_source": "Modelled from headline figures, not reported statements",
         })
         return company
 
