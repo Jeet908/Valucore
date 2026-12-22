@@ -134,22 +134,32 @@ def test_model_endpoints_require_verified_session_and_csrf(client):
     # 1st unauthenticated run uses frictionless 1-run guest allowance; 2nd is blocked
     first_guest = client.post(
         "/api/v1/model/live-scrape",
-        json={"domain": "Any Random Domain", "market": "random"},
+        json={"ticker": "TATACONSUM.NS"},
     )
     assert first_guest.status_code == 202
     second_guest = client.post(
         "/api/v1/model/live-scrape",
-        json={"domain": "Any Random Domain", "market": "random"},
+        json={"ticker": "TATACONSUM.NS"},
     )
     assert second_guest.status_code in (401, 429)
 
     csrf, _ = register_and_sign_in(client, "csrf@example.com")
     missing_token = client.post(
         "/api/v1/model/live-scrape",
-        json={"domain": "Any Random Domain", "market": "random"},
+        json={"ticker": "TATACONSUM.NS"},
     )
     assert missing_token.status_code == 403
     assert client.cookies.get("marketlens_csrf") == csrf
+
+
+def test_guest_free_run_survives_a_failed_run_but_not_a_successful_one(client):
+    def run(ticker: str) -> int:
+        return client.post("/api/v1/model/live-scrape", json={"ticker": ticker}).status_code
+
+    assert run("NOSUCH") == 202  # no filings: the job fails and is not charged
+    assert run("CRM") == 202  # fixture DCF is negative: no report, not charged
+    assert run("TATACONSUM.NS") == 202  # still allowed, and succeeds
+    assert run("TATACONSUM.NS") == 429
 
 
 def test_upload_job_completes_and_serves_private_pack(client, monkeypatch):
