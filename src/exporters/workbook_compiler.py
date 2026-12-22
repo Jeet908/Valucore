@@ -5,7 +5,6 @@ WorkbookCompiler compiles an institutional-grade .xlsx model using openpyxl.
 import os
 import openpyxl
 
-from src.exporters.styles import ExcelStyles
 from src.exporters.tabs.tab_01_exec_summary import build_exec_summary
 from src.exporters.tabs.tab_02_assumptions import build_assumptions
 from src.exporters.tabs.tab_03_income_statement import build_income_statement
@@ -15,6 +14,7 @@ from src.exporters.tabs.tab_06_schedules import build_schedules
 from src.exporters.tabs.tab_07_dcf import build_dcf
 from src.exporters.tabs.tab_08_raw_data import build_raw_data
 from src.exporters.tabs.tab_09_audit_ledger import build_audit_ledger
+from src.exporters.workbook_spec import OPENING_ITEMS, build_workbook_spec
 
 
 def _prepare_output(engine_output: dict, normalized_financials) -> dict:
@@ -63,6 +63,8 @@ def _prepare_output(engine_output: dict, normalized_financials) -> dict:
         proj_periods = mo.periods if mo and hasattr(mo, "periods") else []
 
         if not s_data.get("income_statement"):
+            # As reported, gaps included: the forecast starts from the last year that has a figure.
+            s_data["reported"] = {k: dict(zip(hist_periods, data.get(k) or [])) for k in OPENING_ITEMS}
             is_dict = {}
             for k, proj_attr in [
                 ("revenue", "is_revenue"),
@@ -145,7 +147,7 @@ class WorkbookCompiler:
 
     def compile(self, engine_output: dict, normalized_financials, metadata: dict, output_path: str) -> str:
         """
-        Compiles the 8-tab institutional financial model workbook.
+        Compiles the nine-sheet workbook. Its formulas reproduce the value the engine issued.
         
         engine_output: dict keyed by scenario (e.g. Base, Bull, Bear)
         normalized_financials: NormalizedFinancials model or dict
@@ -161,81 +163,16 @@ class WorkbookCompiler:
         # Ensure engine_output has all expected structures
         engine_output = _prepare_output(engine_output, normalized_financials)
         
-        # Extract drivers / scenarios if present
-        base_scenario = engine_output.get("Base", engine_output.get("base", {}))
-        bull_scenario = engine_output.get("Bull", engine_output.get("bull", {}))
-        bear_scenario = engine_output.get("Bear", engine_output.get("bear", {}))
-
-        drivers = base_scenario.get("drivers", {})
-        scenarios = engine_output.get("scenarios")
-
-        if not scenarios:
-            bull_d = bull_scenario.get("drivers")
-            bear_d = bear_scenario.get("drivers")
-
-            def _to_scalar(v, default):
-                if v is None:
-                    return default
-                if isinstance(v, (list, tuple)):
-                    nums = [float(x) for x in v if x is not None]
-                    return sum(nums) / len(nums) if nums else default
-                try:
-                    return float(v)
-                except (ValueError, TypeError):
-                    return default
-
-            if bull_d or bear_d:
-                scenarios = {
-                    "Revenue Growth %": {
-                        "Bull": _to_scalar(getattr(bull_d, "revenue_cagr", getattr(bull_d, "revenue_growth", 0.18)), 0.18),
-                        "Bear": _to_scalar(getattr(bear_d, "revenue_cagr", getattr(bear_d, "revenue_growth", 0.04)), 0.04),
-                    },
-                    "Gross Margin %": {
-                        "Bull": _to_scalar(getattr(bull_d, "avg_gross_margin", 0.50), 0.50),
-                        "Bear": _to_scalar(getattr(bear_d, "avg_gross_margin", 0.38), 0.38),
-                    },
-                    "EBITDA Margin %": {
-                        "Bull": _to_scalar(getattr(bull_d, "avg_ebitda_margin", 0.26), 0.26),
-                        "Bear": _to_scalar(getattr(bear_d, "avg_ebitda_margin", 0.13), 0.13),
-                    },
-                    "Receivable Days": {
-                        "Bull": _to_scalar(getattr(bull_d, "dso_days", 40), 40),
-                        "Bear": _to_scalar(getattr(bear_d, "dso_days", 55), 55),
-                    },
-                    "Inventory Days": {
-                        "Bull": _to_scalar(getattr(bull_d, "dii_days", 25), 25),
-                        "Bear": _to_scalar(getattr(bear_d, "dii_days", 40), 40),
-                    },
-                    "Payable Days": {
-                        "Bull": _to_scalar(getattr(bull_d, "dpo_days", 35), 35),
-                        "Bear": _to_scalar(getattr(bear_d, "dpo_days", 25), 25),
-                    },
-                    "CapEx % of Revenue": {
-                        "Bull": _to_scalar(getattr(bull_d, "capex_intensity", 0.04), 0.04),
-                        "Bear": _to_scalar(getattr(bear_d, "capex_intensity", 0.07), 0.07),
-                    },
-                    "Tax Rate %": {
-                        "Bull": _to_scalar(getattr(bull_d, "effective_tax_rate", 0.24), 0.24),
-                        "Bear": _to_scalar(getattr(bear_d, "effective_tax_rate", 0.26), 0.26),
-                    },
-                    "Interest Rate %": {
-                        "Bull": _to_scalar(getattr(bull_d, "interest_rate", 0.07), 0.07),
-                        "Bear": _to_scalar(getattr(bear_d, "interest_rate", 0.09), 0.09),
-                    },
-                    "Dividend Payout %": {
-                        "Bull": _to_scalar(getattr(bull_d, "dividend_payout", 0.35), 0.35),
-                        "Bear": _to_scalar(getattr(bear_d, "dividend_payout", 0.20), 0.20),
-                    },
-                }
+        spec = build_workbook_spec(engine_output)
 
         # Build tabs in order
-        build_exec_summary(wb, engine_output, metadata or {})
-        build_assumptions(wb, drivers, scenarios)
-        build_income_statement(wb, engine_output)
-        build_balance_sheet(wb, engine_output)
-        build_cash_flow(wb, engine_output)
-        build_schedules(wb, engine_output)
-        build_dcf(wb, engine_output)
+        build_exec_summary(wb, engine_output, metadata or {}, spec)
+        build_assumptions(wb, spec)
+        build_income_statement(wb, engine_output, spec)
+        build_balance_sheet(wb, engine_output, spec)
+        build_cash_flow(wb, engine_output, spec)
+        build_schedules(wb, spec)
+        build_dcf(wb, spec)
         build_raw_data(wb, normalized_financials)
         build_audit_ledger(wb, engine_output, normalized_financials, metadata or {})
 
@@ -252,5 +189,6 @@ class WorkbookCompiler:
         if out_dir and not os.path.exists(out_dir):
             os.makedirs(out_dir, exist_ok=True)
 
+        wb.calculation.fullCalcOnLoad = True
         wb.save(output_path)
         return output_path

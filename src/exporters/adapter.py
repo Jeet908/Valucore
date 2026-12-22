@@ -132,6 +132,7 @@ def financial_model_to_engine_output(
         is_pbt=is_stmt.pbt[n_hist:],
         is_tax=is_stmt.tax[n_hist:],
         is_pat=is_stmt.pat[n_hist:],
+        cf_cfo=cfo_proj,
         bs_cash=bs_stmt.cash[n_hist:],
         bs_debt=debt_series[n_hist:] if len(debt_series) > n_hist else debt_series,
         bs_total_assets=bs_stmt.total_assets[n_hist:],
@@ -316,5 +317,7 @@ def financial_model_to_engine_output(
 
     if is_bank_model(cfg):
         engine_output["bank_model"] = model
+    else:
+        engine_output["company_model"] = model
 
     return engine_output

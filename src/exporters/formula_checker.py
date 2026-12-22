@@ -6,6 +6,7 @@ import re
 from dataclasses import dataclass, field
 from typing import List, Tuple
 import openpyxl
+from openpyxl.formula.tokenizer import Token, Tokenizer
 
 
 @dataclass
@@ -19,8 +20,16 @@ class FormulaChecker:
     ERROR_TOKENS = ["#REF!", "#DIV/0!", "#VALUE!", "#NAME?", "#N/A", "#NUM!", "#NULL!", "#SPILL!", "#CALC!"]
     _SHEET_REF_RE = re.compile(r"'([^']+)'!")
 
+    _CELL_REF_RE = re.compile(
+        r"^(?:(?:'[^']+'|[A-Za-z_][\w.]*)!)?\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?$")
+
     def __init__(self):
         pass
+
+    @classmethod
+    def _unknown_names(cls, formula: str, defined: set) -> List[str]:
+        operands = [t.value for t in Tokenizer(formula).items if t.type == Token.OPERAND and t.subtype == Token.RANGE]
+        return [name for name in operands if name not in defined and not cls._CELL_REF_RE.match(name)]
 
     def scan(self, xlsx_path: str) -> FormulaCheckResult:
         """
@@ -40,7 +49,7 @@ class FormulaChecker:
                 for row in ws.iter_rows():
                     for cell in row:
                         val = cell.value
-                        if isinstance(val, str) and val.startswith("="):
+                        if cell.data_type == "f" and isinstance(val, str):
                             total_formulas += 1
                             if sheetname == "08_Raw_Data":
                                 key = (sheetname, cell.coordinate)
@@ -56,6 +65,12 @@ class FormulaChecker:
                                         error_cells.append((sheetname, cell.coordinate, val))
                                         seen_coords.add(key)
                                     break
+                            # Words that are not cells, such as =Revenue-COGS, stop Excel opening the file
+                            if self._unknown_names(val, set(wb.defined_names)):
+                                key = (sheetname, cell.coordinate)
+                                if key not in seen_coords:
+                                    error_cells.append((sheetname, cell.coordinate, val))
+                                    seen_coords.add(key)
                             # Check literal error tokens (ignore safe IFERROR/ISERROR fallbacks)
                             upper_val = val.upper()
                             if "IFERROR" not in upper_val and "ISERROR" not in upper_val:

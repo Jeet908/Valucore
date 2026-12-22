@@ -37,7 +37,7 @@ def build_audit_ledger(wb: openpyxl.Workbook, engine_output: dict, normalized_fi
             "revenue": getattr(mo, "is_revenue", [0.0])[-1] if mo and hasattr(mo, "is_revenue") and mo.is_revenue else 0.0,
             "ebitda": getattr(mo, "is_ebitda", [0.0])[-1] if mo and hasattr(mo, "is_ebitda") and mo.is_ebitda else 0.0,
             "bs_total_assets": getattr(mo, "bs_total_assets", [0.0]) if mo and hasattr(mo, "bs_total_assets") else [0.0],
-            "cf_operating": getattr(mo, "cf_operating", [0.0])[-1] if mo and hasattr(mo, "cf_operating") and mo.cf_operating else 0.0,
+            "cf_operating": mo.cf_cfo[-1] if mo is not None and getattr(mo, "cf_cfo", None) else None,
             "enterprise_value": float(dcf_data.get("enterprise_value", 0.0)),
             "equity_value": float(dcf_data.get("equity_value", 0.0)),
             "value_per_share": val_per_share,
@@ -133,7 +133,7 @@ def build_audit_ledger(wb: openpyxl.Workbook, engine_output: dict, normalized_fi
         ws.cell(row=row_idx, column=1, value=node.output_metric).font = font_label
         ws.cell(row=row_idx, column=2, value=node.target_cell_ref).font = font_mono
         ws.cell(row=row_idx, column=3, value=node.source_gl_or_xbrl).font = font_mono
-        ws.cell(row=row_idx, column=4, value=node.formula).font = font_mono
+        ws.cell(row=row_idx, column=4, value=node.formula.lstrip("=")).font = font_mono
         val_cell = ws.cell(row=row_idx, column=5, value=node.value)
         val_cell.font = font_label
         val_cell.alignment = Alignment(horizontal="right", vertical="center")
