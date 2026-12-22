@@ -12,10 +12,17 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 
+class LedgerNotRead(RuntimeError):
+    """The connector does not read the customer's ledger, so no valuation may be issued from it."""
+
+
 class BaseERPAdapter(abc.ABC):
     """Abstract Base Class for institutional read-only ERP connectors."""
 
     provider_name: str = "base"
+    # Set True only when normalize_to_engine_payload uses the fetched trial balance.
+    # While False it returns built-in sample figures, which only the labelled demo may use.
+    reads_ledger: bool = False
 
     def __init__(self, config: Optional[Dict[str, Any]] = None):
         self.config = config or {}

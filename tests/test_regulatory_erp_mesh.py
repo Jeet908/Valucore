@@ -12,6 +12,7 @@ import os
 import uuid
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -189,8 +190,10 @@ def test_erp_oauth_and_sync_api_routes():
         assert conn.encrypted_access_token != ""
 
 
+@patch.object(TallyAdapter, "reads_ledger", True)
 def test_end_to_end_monthly_board_pack_execution():
     """
+    Tally stands in for a connector that reads the ledger; until one does, real syncs are refused.
     Verify automated monthly Board Pack execution:
     ledger pull -> 3-statement solve -> C-Suite pain points -> Merkle provenance -> deliverable generation.
     """

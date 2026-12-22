@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from src.erp import ERP_ADAPTERS
+from src.erp.base import LedgerNotRead
 from src.portal.database import (
     DATA_DIR,
     ERPConnection,
@@ -247,6 +248,8 @@ def trigger_erp_sync(
         result = execute_erp_connection_sync(conn.id, db_session=db)
     except NoRevenueReported as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
+    except LedgerNotRead as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
 
     return {
         "status": "success",
