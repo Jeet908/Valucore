@@ -24,7 +24,15 @@ LAKE_SNAPSHOTS_DIR = PROJECT_ROOT / "data" / "lake" / "snapshots"
 class EntityHydrator:
     """Hydrates Corporate, Global Bank (`bank_fi`), and Big-4 Advisory (`advisory_partnership`) entities."""
 
-    def hydrate(self, entity_or_id: str | UniverseEntity, force_refresh: bool = False) -> HydrationResult:
+    def hydrate(
+        self,
+        entity_or_id: str | UniverseEntity,
+        force_refresh: bool = False,
+        cache_dir: Path | None = None,
+    ) -> HydrationResult:
+        """Hydrate an entity. `cache_dir` is the caller's cache of real filings for listed corporates."""
+        from src.ingestion.live_web_scraper import MODELLED_SOURCE
+
         if isinstance(entity_or_id, UniverseEntity):
             entity = entity_or_id
         else:
@@ -40,7 +48,13 @@ class EntityHydrator:
         elif entity.model_archetype == ModelArchetype.BANK_FI:
             company_data, tier, source_system = self._hydrate_bank(entity, force_refresh=force_refresh)
         else:
-            company_data, tier, source_system = self._hydrate_corporate(entity, force_refresh=force_refresh)
+            company_data, tier, source_system = self._hydrate_corporate(
+                entity, force_refresh=force_refresh, cache_dir=cache_dir
+            )
+
+        if entity.model_archetype in {ModelArchetype.ADVISORY_PARTNERSHIP, ModelArchetype.BANK_FI}:
+            # These statements are built from headline ratios, whatever the headline source.
+            company_data = {**company_data, "data_source": f"{MODELLED_SOURCE}. Headline source: {source_system}"}
 
         raw_bytes = json.dumps(company_data, sort_keys=True, default=str).encode("utf-8")
         sha256 = hashlib.sha256(raw_bytes).hexdigest()
@@ -293,11 +307,13 @@ class EntityHydrator:
         }
         return payload, tier_label, source_label
 
-    def _hydrate_corporate(self, entity: UniverseEntity, force_refresh: bool = False) -> tuple[Dict[str, Any], str, str]:
+    def _hydrate_corporate(
+        self, entity: UniverseEntity, force_refresh: bool = False, cache_dir: Path | None = None
+    ) -> tuple[Dict[str, Any], str, str]:
         """Hydrates a listed corporate from real filings; raises LiveDataUnavailable without them."""
         from src.ingestion.live_web_scraper import LiveWebScraper
 
-        company_data, _, _ = LiveWebScraper().discover_and_extract(
+        company_data, _, _ = LiveWebScraper(cache_dir=cache_dir).discover_and_extract(
             domain=entity.gics_sector,
             ticker=entity.ticker,
             _skip_datalake=True,

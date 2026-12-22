@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import json
 import uuid
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
 
 from src.ingestion.live_web_scraper import DOMAIN_CATALOG, LiveDataUnavailable, LiveWebScraper
 from src.portal import database
-from src.portal.database import Job, init_database
+from src.portal.database import APIUsageEvent, Job, init_database, record_api_usage
 from src.portal.plans import monthly_usage
 from src.workers import tasks
 
@@ -91,20 +92,166 @@ def _run_job(tmp_path, **task_kwargs):
         db.add(Job(id=job_id, user_id=user_id, tenant_id=user_id, kind="live_scrape", status="pending",
                    workspace_path=str(tmp_path)))
         db.commit()
+        record_api_usage(db, tenant_id=user_id, endpoint="/api/v1/model/live-scrape", job_id=job_id)
+        record_api_usage(db, tenant_id=user_id, endpoint=f"/api/v1/diagnostics/{job_id}", job_id=job_id)
     task = getattr(tasks.live_scrape_task, "run", None)
     args = (job_id, user_id, None, "random")
     task(*args, **task_kwargs) if task else tasks.live_scrape_task(None, *args, **task_kwargs)
     with database.SessionLocal() as db:
         job = db.get(Job, job_id)
-        return job.status, job.error_code, monthly_usage(db, user_id)
+        units = {e.endpoint.split("/")[3]: e.billable_units for e in db.query(APIUsageEvent).filter_by(job_id=job_id)}
+        assert units["diagnostics"] == 1  # only the run itself is settled by its outcome
+        return job.status, job.error_code, monthly_usage(db, user_id), units["model"]
 
 
 def test_unavailable_data_fails_the_job_without_charging(offline, tmp_path):
-    assert _run_job(tmp_path, ticker="CRM") == ("failed", "live_data_unavailable", 0)
+    assert _run_job(tmp_path, ticker="CRM") == ("failed", "live_data_unavailable", 0, 0)
 
 
 def test_non_positive_dcf_issues_no_report(monkeypatch, tmp_path):
     monkeypatch.setattr(tasks, "run_discovery_pipeline", lambda **_: {
         "engine_a_model": SimpleNamespace(value_per_share=-2.55), "company": {"ticker": "CRM"}, "paths": {},
     })
-    assert _run_job(tmp_path, ticker="CRM") == ("failed", "no_positive_value", 0)
+    assert _run_job(tmp_path, ticker="CRM") == ("failed", "no_positive_value", 0, 0)
+
+
+def _metered_job(status, **job_fields):
+    init_database()
+    job_id, user_id = str(uuid.uuid4()), f"meter_{uuid.uuid4().hex[:20]}"
+    with database.SessionLocal() as db:
+        db.add(database.User(id=user_id, email=f"{user_id}@example.test", org_id=user_id, email_verified=True))
+        db.commit()
+        db.add(Job(id=job_id, user_id=user_id, tenant_id=user_id, kind="file_upload", status=status,
+                   workspace_path="unused", **job_fields))
+        db.commit()
+        record_api_usage(db, tenant_id=user_id, endpoint="/api/v1/model/generate-pack", job_id=job_id)
+    return job_id
+
+
+def _units(job_id):
+    with database.SessionLocal() as db:
+        return db.query(APIUsageEvent).filter_by(job_id=job_id).one().billable_units
+
+
+@pytest.mark.parametrize("module_name", ["tasks", "jobs"])
+def test_metered_unit_follows_the_outcome_through_retries(module_name):
+    from src.portal import jobs
+
+    update = tasks._update_job_status if module_name == "tasks" else jobs._update_job
+    job_id = _metered_job("running")
+    seen = []
+    for status in ("failed", "failed", "running", "succeeded", "succeeded"):
+        update(job_id, status=status)
+        seen.append(_units(job_id))
+    assert seen == [0, 0, 1, 1, 1]
+
+
+def test_interrupted_jobs_are_not_billed(monkeypatch):
+    stale = _metered_job("running", updated_at=database.utc_now() - timedelta(hours=3))
+    active = _metered_job("running")
+    monkeypatch.setattr(database, "_database_initialized", False)
+    init_database()
+    assert (_units(stale), _units(active)) == (0, 1)
+
+
+def _real(ticker="MCD"):
+    return json.loads((tasks_inputs() / "live_cache" / f"{ticker}.json").read_text(encoding="utf-8"))
+
+
+def test_cached_filings_use_the_current_requests_assumptions(offline, tmp_path):
+    scraper = _scraper(tmp_path)
+    scraper._save_cached_company("NVDA", {**_real(), "ticker": "NVDA", "exit_multiple_ev_ebitda": 99.0, "debt_weight": 0.9})
+    assert "exit_multiple_ev_ebitda" not in json.loads(scraper._cache_path_for("NVDA").read_text(encoding="utf-8"))
+    # Files saved before this rule still hold another request's assumptions: ignore them.
+    old = {**_real(), "ticker": "NVDA", "exit_multiple_ev_ebitda": 99.0, "debt_weight": 0.9}
+    scraper._cache_path_for("NVDA").write_text(json.dumps(old), encoding="utf-8")
+
+    listed = next(c for d in DOMAIN_CATALOG.values() for c in d if c["ticker"] == "NVDA")
+    assert scraper._live_or_cached(listed)["exit_multiple_ev_ebitda"] == listed["exit_multiple_ev_ebitda"]
+    by_sector = scraper._live_or_cached(scraper._identity_candidate("NVDA", None))
+    assert not {"exit_multiple_ev_ebitda", "debt_weight"} & set(by_sector)
+    assert by_sector["beta"] == old["beta"]
+
+
+def test_an_assumed_beta_is_not_cached_as_reported(offline, tmp_path):
+    scraper = _scraper(tmp_path)
+    scraper._save_cached_company("MCD", {**_real(), "beta": 1.65, "beta_is_assumed": True})
+    assert scraper._live_or_cached({"ticker": "MCD", "beta": 0.7})["beta"] == 0.7
+    assert scraper._live_or_cached({"ticker": "MCD"})["beta"] == 1.0
+
+
+def test_older_cache_files_keep_reported_betas_and_drop_assumed_ones(offline, tmp_path):
+    scraper = _scraper(tmp_path)
+    for saved, expected in ((0.399, 0.399), (1.65, 0.7), (1.0, 0.7)):  # 1.65 is a catalog assumption
+        scraper._cache_path_for("MCD").write_text(json.dumps({**_real(), "beta": saved}), encoding="utf-8")
+        assert scraper._live_or_cached({"ticker": "MCD", "beta": 0.7})["beta"] == expected
+    scraper._save_cached_company("MCD", {**_real(), "beta": 1.65, "beta_is_assumed": False})
+    assert scraper._live_or_cached({"ticker": "MCD", "beta": 0.7})["beta"] == 1.65
+
+
+def test_cache_cleanup_failure_does_not_lose_fetched_filings(monkeypatch, tmp_path):
+    def denied(*_, **__):
+        raise PermissionError("read-only")
+
+    monkeypatch.setattr("src.ingestion.live_web_scraper.os.replace", denied)
+    monkeypatch.setattr("src.ingestion.live_web_scraper.Path.unlink", denied)
+    _scraper(tmp_path)._save_cached_company("MCD", _real())  # logs, never raises
+
+
+def test_a_failed_cache_write_keeps_the_previous_file(monkeypatch, tmp_path):
+    scraper = _scraper(tmp_path)
+    scraper._save_cached_company("MCD", _real())
+    before = scraper._cache_path_for("MCD").read_bytes()
+
+    def crash(payload, handle, **_):
+        handle.write('{"half')
+        raise OSError("disk full")
+
+    monkeypatch.setattr("src.ingestion.live_web_scraper.json.dump", crash)
+    scraper._save_cached_company("MCD", _real())
+    assert scraper._cache_path_for("MCD").read_bytes() == before
+    assert [p.name for p in scraper.live_cache_dir.iterdir()] == ["MCD.json"]
+
+
+def _lake_corporate():
+    from src.datalake.catalog_store import institutional_catalog
+
+    listed = {c["ticker"] for d in DOMAIN_CATALOG.values() for c in d}
+    items = institutional_catalog.query(universe_tag="fortune500", model_archetype="corporate", limit=200)["items"]
+    return next(e for e in items if e["ticker"] not in listed)
+
+
+def test_data_lake_lookup_uses_the_jobs_own_cache(offline, tmp_path):
+    entity = _lake_corporate()
+    scraper = _scraper(tmp_path)
+    scraper._save_cached_company(entity["ticker"], {**_real(), "ticker": entity["ticker"]})
+    company, _, _ = scraper.discover_and_extract(entity_id=entity["entity_id"])
+    assert company["ticker"] == entity["ticker"]
+    assert company["historicals"] == _real()["historicals"]
+
+
+def test_hydrate_endpoint_reports_unavailable_data(offline):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from src.portal.datalake_routes import router
+
+    app = FastAPI()
+    app.include_router(router)
+    entity = _lake_corporate()
+    response = TestClient(app).post(f"/api/v1/datalake/hydrate/{entity['entity_id']}")
+    assert response.status_code == 503
+    assert response.json()["status"] == "unavailable"
+    assert response.json()["error_code"] == "live_data_unavailable"
+
+
+@pytest.mark.parametrize("entity_id", ["US:JPM", "ADV:DELOITTE"])
+def test_modelled_statements_stay_labelled_with_their_headline_source(monkeypatch, tmp_path, entity_id):
+    import yfinance
+
+    monkeypatch.setattr(yfinance, "Ticker", lambda _: SimpleNamespace(info={}))  # no live quote
+    from src.exporters.audit_annexure import source_label_for
+
+    company, _, _ = _scraper(tmp_path).discover_and_extract(entity_id=entity_id)
+    label = source_label_for(company)
+    assert label.startswith("Modelled from headline figures, not reported statements. Headline source: ")

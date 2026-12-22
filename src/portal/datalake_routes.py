@@ -5,10 +5,16 @@ and Big-4 Private Advisory Benchmarks, plus on-demand entity hydration.
 """
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import JSONResponse
 
 from src.datalake.catalog_store import institutional_catalog
 from src.datalake.hydrator import entity_hydrator
+from src.ingestion.live_web_scraper import LiveDataUnavailable
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/datalake", tags=["Institutional Data Lake"])
 
@@ -72,7 +78,16 @@ def hydrate_datalake_entity(entity_id: str, force: bool = Query(default=False)):
     ent = institutional_catalog.get(entity_id)
     if ent is None:
         raise HTTPException(status_code=404, detail=f"Entity '{entity_id}' not found in Institutional Data Lake.")
-    hydrated = entity_hydrator.hydrate(ent, force_refresh=force)
+    try:
+        hydrated = entity_hydrator.hydrate(ent, force_refresh=force)
+    except LiveDataUnavailable as exc:
+        logger.warning("Hydration unavailable for %s: %s", ent.entity_id, exc)
+        return JSONResponse(status_code=503, content={
+            "status": "unavailable",
+            "error_code": "live_data_unavailable",
+            "entity_id": ent.entity_id,
+            "detail": "No live or saved filings are available for this company right now. Try again in a few minutes.",
+        })
     return {
         "status": "success",
         "entity_id": hydrated.entity_id,

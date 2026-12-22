@@ -7,6 +7,7 @@ import logging
 import os
 import secrets
 import threading
+from collections.abc import Collection
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -269,6 +270,10 @@ class APIKey(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 
+# Endpoints that start a valuation job and meter it by its outcome.
+MODEL_RUN_ENDPOINTS = ("/api/v1/model/live-scrape", "/api/v1/model/generate-pack")
+
+
 class APIUsageEvent(Base):
     __tablename__ = "api_usage_events"
 
@@ -418,12 +423,14 @@ def init_database() -> None:
                 Base.metadata.create_all(_engine)
                 _ensure_sqlite_columns(_engine)
                 with SessionLocal.begin() as session:
-                    session.execute(
+                    interrupted = session.scalars(
                         Job.__table__.update()
                         .where(Job.status.in_(("pending", "running")))
                         .where(Job.updated_at < utc_now() - timedelta(hours=2))
                         .values(status="failed", error_code="interrupted")
-                    )
+                        .returning(Job.__table__.c.id)
+                    ).all()
+                    settle_run_usage(session, interrupted, "failed")
                 _database_initialized = True
             except Exception as exc:
                 if is_production() and _engine.dialect.name != "sqlite":
@@ -735,6 +742,22 @@ def record_api_usage(
     session.add(event)
     session.commit()
     return event
+
+
+def settle_run_usage(session, job_ids: Collection[str], status: str) -> None:
+    """Make a valuation run's metered unit match its status: 0 once failed, otherwise 1.
+
+    Sets the value rather than adjusting it, so repeats and task retries never double-count.
+    The caller commits, so the unit changes together with the job's status.
+    """
+    units = {"running": 1, "succeeded": 1, "failed": 0}.get(status)
+    if units is None or not job_ids:
+        return
+    session.execute(
+        APIUsageEvent.__table__.update()
+        .where(APIUsageEvent.job_id.in_(job_ids), APIUsageEvent.endpoint.in_(MODEL_RUN_ENDPOINTS))
+        .values(billable_units=units)
+    )
 
 
 def get_tenant_api_usage_summary(session, tenant_id: str) -> dict[str, Any]:
