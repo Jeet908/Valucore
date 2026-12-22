@@ -6,7 +6,7 @@ from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter as col
 
 from src.exporters.styles import ExcelStyles as S
-from src.exporters.tabs.cells import put, statement_sheet
+from src.exporters.tabs.cells import put, safe_text, statement_sheet
 from src.exporters.workbook_spec import (
     ASSUMPTIONS, EBITDA_MARGIN_ROW, SCENARIO_HEIGHT, SCENARIO_TOP, SINGLE, SINGLE_HEADER_ROW, YEARLY, WorkbookSpec,
 )
@@ -45,6 +45,11 @@ def build_assumptions(wb, spec: WorkbookSpec):
             put(ws, row, 2 + i, float(scenario.single[name]), fmt)
         cells = ",".join(f"{col(2 + i)}{row}" for i in range(len(spec.scenarios)))
         put(ws, row, 5, f"=CHOOSE($B$2,{cells})", fmt)
+    if spec.notes:
+        top = ws.max_row + 2
+        ws.cell(top, 1, "WORKED OUT OR ASSUMED").font = Font(bold=True)
+        for i, note in enumerate(spec.notes, start=1):
+            ws.cell(top + i, 1, safe_text(note))
     for c in range(2, 6):
         ws.column_dimensions[col(c)].width = 16
     return ws

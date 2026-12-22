@@ -8,6 +8,8 @@ import math
 from dataclasses import dataclass, field
 from typing import Dict, List
 
+from src.engine.history import last_reported, numbers
+
 
 @dataclass
 class ProjectedDrivers:
@@ -25,24 +27,26 @@ class ProjectedDrivers:
     dividend_payout: float = 0.25
     # optional per-year growth override (populated in scenario copies)
     revenue_growth: float = 0.10
+    # What could not be measured from the accounts, and what was used instead
+    notes: tuple = ()
 
 
-def _safe(lst, default=0.0) -> List[float]:
-    """Return a list of floats with None replaced by default, or [default] if empty."""
-    if not lst:
-        return [default]
-    cleaned = []
-    last_valid = default
-    for v in lst:
-        if v is not None:
-            try:
-                last_valid = float(v)
-                cleaned.append(last_valid)
-            except (ValueError, TypeError):
-                cleaned.append(last_valid)
-        else:
-            cleaned.append(last_valid)
-    return cleaned if cleaned else [default]
+DEFAULT_GROWTH = 0.10
+DEFAULT_TAX_RATE = 0.25
+DEFAULT_INTEREST_RATE = 0.09
+DEFAULT_DEPRECIATION_RATE = 0.10
+DAYS = 365
+MARGIN_YEARS = 3
+
+
+def _ratios(top: list, bottom: list, positive_only: bool = False) -> List[float]:
+    """top/bottom for the years that report both; a missing figure is skipped, never read as zero."""
+    return [t / b for t, b in zip(top, bottom)
+            if t is not None and b is not None and (b > 0 if positive_only else b != 0)]
+
+
+def _mean(values: List[float], default: float) -> float:
+    return sum(values) / len(values) if values else default
 
 
 class DriverCalibrator:
@@ -55,93 +59,73 @@ class DriverCalibrator:
           receivables, inventory, payables, net_fixed_assets, debt, capex
         Returns a ProjectedDrivers object.
         """
-        rev = _safe(hist.get("revenue", []))
-        cogs = _safe(hist.get("cogs", []))
-        default_gp = [r - c for r, c in zip(rev, cogs)] if len(rev) == len(cogs) else [r * 0.4 for r in rev]
-        gp = _safe(hist.get("gross_profit") or default_gp)
-        ebitda = _safe(hist.get("ebitda", []))
-        dep = _safe(hist.get("depreciation", []))
-        interest = _safe(hist.get("interest", []))
-        tax = _safe(hist.get("tax", []))
-        pbt_list = _safe(hist.get("pbt", []))
-        pat = _safe(hist.get("pat", []))
+        width = len(hist.get("revenue") or [])
+        line = {key: numbers(hist.get(key), width) for key in (
+            "revenue", "cogs", "gross_profit", "ebitda", "depreciation", "interest", "tax", "pbt",
+            "receivables", "inventory", "payables", "capex", "debt", "net_fixed_assets")}
+        rev, cogs, debt, assets = line["revenue"], line["cogs"], line["debt"], line["net_fixed_assets"]
+        notes: List[str] = []
 
-        receivables = _safe(hist.get("receivables", []))
-        inventory = _safe(hist.get("inventory", []))
-        payables = _safe(hist.get("payables", []))
-        capex_list = _safe(hist.get("capex", []))
-        debt_list = _safe(hist.get("debt", []))
+        def percent(value: float) -> str:
+            return f"{value * 100:g}%"
 
         # --- Revenue CAGR ---
-        n = len(rev)
-        if n >= 2 and rev[0] > 0:
-            revenue_cagr = (rev[-1] / rev[0]) ** (1.0 / (n - 1)) - 1.0
+        first = next((i for i, r in enumerate(rev) if r is not None), None)
+        last = last_reported(rev)
+        if first is not None and last > first and rev[first] > 0 and rev[last] > 0:
+            revenue_cagr = (rev[last] / rev[first]) ** (1.0 / (last - first)) - 1.0
         else:
-            revenue_cagr = 0.10
+            revenue_cagr = DEFAULT_GROWTH
+            notes.append(f"Revenue growth cannot be measured from one year of accounts: {percent(DEFAULT_GROWTH)} a year is assumed.")
 
-        # --- Gross margin (3yr rolling avg) ---
-        gp_margins = [g / r for g, r in zip(gp, rev) if r != 0]
-        window = gp_margins[-3:] if len(gp_margins) >= 3 else gp_margins
-        avg_gross_margin = sum(window) / len(window) if window else 0.40
+        # --- Margins (3-year average) ---
+        gross_profit = [g if g is not None else (r - (c or 0.0) if r is not None else None)
+                        for g, r, c in zip(line["gross_profit"], rev, cogs)]
+        avg_gross_margin = _mean(_ratios(gross_profit, rev)[-MARGIN_YEARS:], 0.40)
+        # Whoever runs the model refuses accounts without operating profit, unless a valuer gave the margin.
+        avg_ebitda_margin = _mean(_ratios(line["ebitda"], rev)[-MARGIN_YEARS:], 0.18)
 
-        # --- EBITDA margin ---
-        if ebitda:
-            ebitda_margins = [e / r for e, r in zip(ebitda, rev) if r != 0]
-        else:
-            # approximate: gross_profit - opex_below_GP + depreciation (not available here → use GP - interest as proxy)
-            ebitda_approx = [g - i for g, i in zip(gp, interest)]
-            ebitda_margins = [e / r for e, r in zip(ebitda_approx, rev) if r != 0]
-        window_ebitda = ebitda_margins[-3:] if len(ebitda_margins) >= 3 else ebitda_margins
-        avg_ebitda_margin = sum(window_ebitda) / len(window_ebitda) if window_ebitda else 0.18
-
-        # --- Working capital days ---
-        def avg_days(balances, base, scale=365):
-            pairs = [(b / r * scale) for b, r in zip(balances, base) if r != 0]
-            return sum(pairs) / len(pairs) if pairs else 45.0
-
-        dso_days = avg_days(receivables, rev)
-        dii_days = avg_days(inventory, cogs)
-        dpo_days = avg_days(payables, cogs)
+        # --- Working capital days: a balance the accounts do not show is nil ---
+        dso_days = DAYS * _mean(_ratios(line["receivables"], rev), 0.0)
+        dii_days = DAYS * _mean(_ratios(line["inventory"], cogs), 0.0)
+        dpo_days = DAYS * _mean(_ratios(line["payables"], cogs), 0.0)
 
         # --- Effective tax rate ---
-        if pbt_list:
-            tax_rates = [t / p for t, p in zip(tax, pbt_list) if p > 0]
-        elif pat:
-            tax_rates = [t / (t + p) for t, p in zip(tax, pat) if (t + p) > 0]
-        else:
-            tax_rates = [0.25]
-        window_tax = tax_rates[-3:] if len(tax_rates) >= 3 else tax_rates
-        effective_tax_rate = sum(window_tax) / len(window_tax) if window_tax else 0.25
+        tax_rates = _ratios(line["tax"], line["pbt"], positive_only=True)[-MARGIN_YEARS:]
+        effective_tax_rate = _mean(tax_rates, DEFAULT_TAX_RATE)
+        if not tax_rates:
+            notes.append(f"No tax rate can be measured from the accounts: {percent(DEFAULT_TAX_RATE)} is assumed.")
 
-        # --- CapEx intensity ---
-        if capex_list:
-            capex_pcts = [abs(c) / r for c, r in zip(capex_list, rev) if r != 0]
-            capex_intensity = sum(capex_pcts) / len(capex_pcts) if capex_pcts else 0.05
+        # --- Interest rate (interest / average debt) ---
+        if width >= 2:
+            average_debt = [(a + b) / 2 if a is not None and b is not None else None for a, b in zip(debt, debt[1:])]
+            interest_rates = _ratios(line["interest"][:-1], average_debt, positive_only=True)
         else:
-            capex_intensity = 0.05
-
-        # --- Interest rate (interest / avg debt) ---
-        if len(debt_list) >= 2:
-            avg_debts = [(debt_list[i] + debt_list[i + 1]) / 2 for i in range(len(debt_list) - 1)]
-            int_rates = [i / d for i, d in zip(interest, avg_debts) if d > 0]
-            interest_rate = sum(int_rates) / len(int_rates) if int_rates else 0.09
-        else:
-            interest_rate = interest[-1] / debt_list[-1] if debt_list[-1] else 0.09
+            interest_rates = _ratios(line["interest"], debt, positive_only=True)
+        interest_rate = _mean(interest_rates, DEFAULT_INTEREST_RATE)
+        if not interest_rates and any(debt):
+            notes.append(f"No interest rate can be measured from the accounts: {percent(DEFAULT_INTEREST_RATE)} is assumed.")
 
         # --- Debt repayment (average annual reduction) ---
-        if len(debt_list) >= 2:
-            reductions = [max(debt_list[i] - debt_list[i + 1], 0) for i in range(len(debt_list) - 1)]
-            debt_repayment_annual = sum(reductions) / len(reductions)
-        else:
-            debt_repayment_annual = 30.0
+        debt_repayment_annual = _mean(
+            [max(a - b, 0.0) for a, b in zip(debt, debt[1:]) if a is not None and b is not None], 0.0)
 
-        # --- Depreciation rate on opening NFA ---
-        nfa = _safe(hist.get("net_fixed_assets") or [])
-        if nfa and len(nfa) >= 2:
-            dep_rates = [d / n for d, n in zip(dep[1:], nfa[:-1]) if n is not None and n > 0]
-            dep_rate = sum(dep_rates) / len(dep_rates) if dep_rates else 0.10
+        # --- Depreciation rate on opening net fixed assets ---
+        dep_rates = _ratios(line["depreciation"][1:], assets[:-1], positive_only=True)
+        dep_rate = _mean(dep_rates, DEFAULT_DEPRECIATION_RATE)
+        if not dep_rates and any(assets):
+            notes.append(f"No depreciation rate can be measured from the accounts: {percent(DEFAULT_DEPRECIATION_RATE)} is assumed.")
+
+        # --- Capital spending ---
+        capex_ratios = [abs(ratio) for ratio in _ratios(line["capex"], rev)]
+        latest_assets = last_reported(assets)
+        if capex_ratios:
+            capex_intensity = _mean(capex_ratios, 0.0)
+        elif latest_assets is not None and assets[latest_assets] > 0 and last is not None and rev[last] > 0:
+            capex_intensity = dep_rate * assets[latest_assets] / rev[last]
+            notes.append("Capital spending cannot be measured from the accounts: enough to replace each year's depreciation is assumed.")
         else:
-            dep_rate = 0.10
+            capex_intensity = 0.0
 
         return ProjectedDrivers(
             revenue_cagr=revenue_cagr,
@@ -156,6 +140,7 @@ class DriverCalibrator:
             debt_repayment_annual=debt_repayment_annual,
             depreciation_rate=dep_rate,
             revenue_growth=revenue_cagr,
+            notes=tuple(notes),
         )
 
     def generate_scenarios(self, drivers: ProjectedDrivers) -> Dict[str, ProjectedDrivers]:

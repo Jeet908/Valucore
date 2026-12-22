@@ -14,7 +14,7 @@ from financial_engine.reporting.bank_report import review_bank
 from financial_engine.reporting.quant_agents import review_quant_anomalies
 from financial_engine.valuation.bank_model import BankValueUndefined, bank_summary, is_bank_model
 from src.cli import process_file
-from src.engine.model3s import NoRevenueReported
+from src.engine.history import AccountsIncomplete
 from src.engine.upload_whatif import save_upload_model
 from src.portal import database
 from src.portal.database import AuditArtifact, AuditLedgerEntry, Job, init_database, utc_now
@@ -31,6 +31,8 @@ logger = logging.getLogger(__name__)
 JOB_ERROR_GUIDANCE = {
     "live_data_unavailable": "Live company data is unavailable right now, so no valuation was run. Your monthly usage was not charged. Try again in a few minutes, or upload the company's accounts.",
     "no_positive_value": "The valuation gives this company no positive value per share on its reported figures, so no report was issued. Your monthly usage was not charged. Try another company, or upload its accounts and set your own assumptions.",
+    "no_operating_profit": "We found no operating profit in this file and could not work it out, so no valuation was run. Your monthly usage was not charged. Add a line for EBITDA, or for Profit before tax with Interest and Depreciation, then upload it again.",
+    "accounts_incomplete": "This file does not have enough figures to value the company, so no valuation was run. Your monthly usage was not charged.",
     "no_revenue": "We found no revenue for the latest year in this file, so no valuation was run. Your monthly usage was not charged. Check that the income statement is included and has a line labelled Revenue or Sales, then upload it again.",
 }
 
@@ -477,6 +479,7 @@ def generate_pack_task(
                     str(meta.get("currency", "INR")),
                     pack.get("preview") or {},
                     unit=str(meta.get("unit") or ""),
+                    notes=base_eng.get("model_notes") or (),
                 ),
                 encoding="utf-8",
             )
@@ -816,6 +819,7 @@ def generate_pack_task(
             "monte_carlo": monte_carlo,
             "dupont_roe": dupont_roe,
             "assumption_log": list(base_eng.get("assumption_log") or []),
+            "model_notes": list(base_eng.get("model_notes") or []),
             "files": download_links,
             "_s3_keys": s3_keys,
             "_private_files": private_files,
@@ -823,13 +827,13 @@ def generate_pack_task(
         _update_job_status(job_id, status="succeeded", result=result)
         emit_job_progress(job_id, "completed", 100, "Valuation pipeline complete.", round(time.time() - t0, 2), data=result, event_type="completed")
         return result
-    except NoRevenueReported as exc:
+    except AccountsIncomplete as exc:
         # An incomplete file, not a fault: tell the user plainly, issue nothing, charge nothing.
         logger.warning("Upload valuation for job %s not issued: %s", job_id, exc)
-        _update_job_status(job_id, status="failed", error_code="no_revenue")
-        emit_job_progress(job_id, "error", 100, JOB_ERROR_GUIDANCE["no_revenue"], round(time.time() - t0, 2),
-                          data={"error": JOB_ERROR_GUIDANCE["no_revenue"]}, event_type="error")
-        return {"status": "error", "error_code": "no_revenue"}
+        _update_job_status(job_id, status="failed", error_code=exc.code)
+        emit_job_progress(job_id, "error", 100, JOB_ERROR_GUIDANCE[exc.code], round(time.time() - t0, 2),
+                          data={"error": JOB_ERROR_GUIDANCE[exc.code]}, event_type="error")
+        return {"status": "error", "error_code": exc.code}
     except Exception as exc:
         logger.exception("Upload valuation failed for job %s (user %s): %s", job_id, user_id, exc)
         _update_job_status(job_id, status="failed", error_code="upload_valuation_failed")

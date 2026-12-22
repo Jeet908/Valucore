@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import List
 
 from src.engine.drivers import ProjectedDrivers
+from src.engine.history import AccountsIncomplete
 
 
 @dataclass
@@ -65,8 +66,10 @@ def _last(lst, default=0.0) -> float:
     return default
 
 
-class NoRevenueReported(ValueError):
+class NoRevenueReported(AccountsIncomplete):
     """The accounts have no revenue to forecast from, so there is nothing to value."""
+
+    code = "no_revenue"
 
 
 class ThreeStatementModel:
