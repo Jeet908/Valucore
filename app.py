@@ -648,7 +648,7 @@ def _start_daily_background_refresh() -> None:
             try:
                 logger.info("[*] Daily Background Refresh: syncing sector benchmarks and Top 100 universe...")
                 from src.ingestion.market_universe import market_universe
-                market_universe.sync_market_data(force=False)
+                market_universe.sync_in_background()
             except Exception as exc:
                 logger.warning("Daily background refresh cycle encountered non-fatal note: %s", exc)
             time.sleep(86400)  # 24 hours

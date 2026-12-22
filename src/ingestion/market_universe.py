@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -263,6 +264,10 @@ EXTRA_CONTENDER_CHAMPIONS: List[Dict[str, Any]] = [
 ]
 
 
+SYNC_PAUSE_SECONDS = 2.0  # between companies in the background refresh
+SYNC_MAX_MISSES = 5  # in a row: Yahoo has stopped answering, so stop asking
+
+
 class MarketUniverseManager:
     """
     Zero-touch manager that handles ranking, searching, filtering, and autonomous updates
@@ -274,6 +279,7 @@ class MarketUniverseManager:
         self._universe: List[Dict[str, Any]] = []
         self._candidate_pool: List[Dict[str, Any]] = []
         self._last_synced_at: Optional[datetime] = None
+        self._background_sync = threading.Lock()
         self._initialize_universe()
 
     def _initialize_universe(self) -> None:
@@ -357,7 +363,7 @@ class MarketUniverseManager:
         if self._last_synced_at:
             age_hours = (datetime.now(timezone.utc) - self._last_synced_at).total_seconds() / 3600.0
             if age_hours > 24.0:
-                self.sync_market_data(force=False)
+                self.sync_in_background()
 
         results = self._universe
         if sector and sector.strip() and sector.strip().lower() not in {"all", "any", "all global sectors (top 100 benchmark champions)"}:
@@ -423,7 +429,23 @@ class MarketUniverseManager:
 
         return matches[:limit]
 
-    def sync_market_data(self, force: bool = False) -> Dict[str, Any]:
+    def sync_in_background(self) -> bool:
+        """Refresh market caps slowly on one thread, so customers' lookups are neither delayed nor crowded out."""
+        if not self._background_sync.acquire(blocking=False):
+            return False
+
+        def run() -> None:
+            try:
+                self.sync_market_data(pause_seconds=SYNC_PAUSE_SECONDS)
+            except Exception as exc:
+                logger.warning("Background market sync failed: %s", exc)
+            finally:
+                self._background_sync.release()
+
+        threading.Thread(target=run, daemon=True, name="market-universe-sync").start()
+        return True
+
+    def sync_market_data(self, force: bool = False, pause_seconds: float = 0.0) -> Dict[str, Any]:
         """
         Autonomous synchronization pipeline:
         Polls live market capitalizations via yfinance when available, converts to USD billions,
@@ -442,6 +464,7 @@ class MarketUniverseManager:
             "JPY": 1.0 / 152.0,
         }
         live_updated = 0
+        misses = 0
         yf_module = None
         try:
             import yfinance as yf_module  # type: ignore
@@ -452,7 +475,9 @@ class MarketUniverseManager:
         pool_source = self._candidate_pool or (SEED_TOP_100_CHAMPIONS + EXTRA_CONTENDER_CHAMPIONS)
         for item in pool_source:
             c = dict(item)
-            if yf_module is not None:
+            if yf_module is not None and misses < SYNC_MAX_MISSES:
+                misses += 1  # cleared by a real figure
+                time.sleep(pause_seconds)
                 try:
                     fast = yf_module.Ticker(c["ticker"]).fast_info
                     raw_cap = fast.get("marketCap") if hasattr(fast, "get") else getattr(fast, "market_cap", None)
@@ -462,9 +487,13 @@ class MarketUniverseManager:
                         if 1.0 <= usd_cap_billions <= 20000.0:
                             c["market_cap_usd"] = round(usd_cap_billions, 2)
                             live_updated += 1
+                            misses = 0
                 except Exception:
                     pass
             updated_champions.append(c)
+        if misses >= SYNC_MAX_MISSES:
+            logger.warning("Market sync stopped after %d misses in a row; %d updated, the rest keep their last figures.",
+                           misses, live_updated)
 
         self.recalculate_rankings(updated_champions, persist=True)
 

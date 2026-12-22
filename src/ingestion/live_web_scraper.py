@@ -30,6 +30,7 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
 import time
+from src.ingestion.yahoo_quote import fetch_quote_info
 from src.observability.telemetry import (
     record_schema_drift,
     record_scraper_latency,
@@ -311,7 +312,16 @@ class LiveWebScraper:
     @staticmethod
     def _with_assumptions(candidate: Dict[str, Any], filings: Dict[str, Any]) -> Dict[str, Any]:
         """Value cached filings on this request's own assumptions, as a live fetch would."""
-        return {"beta": 1.0, **candidate, **filings}
+        company = {"beta": 1.0, **candidate, **filings, "beta_is_assumed": "beta" not in filings}
+        return LiveWebScraper._disclose_assumed_beta(company)
+
+    @staticmethod
+    def _disclose_assumed_beta(company: Dict[str, Any]) -> Dict[str, Any]:
+        """Say so in the source line when beta is our assumption, not a reported figure."""
+        if not company.get("beta_is_assumed"):
+            return company
+        note = f"Beta of {float(company['beta']):.2f} is assumed, not reported"
+        return {**company, "data_source": f"{company['data_source']}. {note}"}
 
     def _live_or_cached(self, candidate: Dict[str, Any]) -> Dict[str, Any]:
         """Fetch real statements, or reuse ones fetched earlier. Never invents figures."""
@@ -325,7 +335,7 @@ class LiveWebScraper:
                 raise LiveDataUnavailable(f"No live or cached filings are available for {ticker}.") from exc
             return self._with_assumptions(candidate, cached)
         self._save_cached_company(ticker, company)
-        return company
+        return self._disclose_assumed_beta(company)
 
     def _first_available(self, candidates: List[Dict[str, Any]], any_cached: bool = False) -> Dict[str, Any]:
         """Return the first candidate with real data, trying only a few live fetches."""
@@ -748,7 +758,9 @@ class LiveWebScraper:
 
         ticker_symbol = candidate["ticker"]
         stock = yf.Ticker(ticker_symbol)
-        info = stock.info
+        info = fetch_quote_info(stock, ticker_symbol)
+        if info.get("statement_currency_missing"):
+            raise ValueError("the currency of the annual statements is unavailable")
         income = stock.income_stmt
         balance = stock.balance_sheet
         cashflow = stock.cashflow

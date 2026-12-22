@@ -176,7 +176,9 @@ class EntityHydrator:
     def _fetch_quote_info(ticker: str) -> Dict[str, Any]:
         import yfinance as yf
 
-        return yf.Ticker(ticker).info or {}
+        from src.ingestion.yahoo_quote import fetch_quote_info
+
+        return fetch_quote_info(yf.Ticker(ticker), ticker)
 
     def _bank_quote(self, entity: UniverseEntity, fx: float) -> tuple[float, float]:
         """Real (price, shares) in the bank's currency and units.
