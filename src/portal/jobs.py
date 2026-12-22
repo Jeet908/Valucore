@@ -132,7 +132,8 @@ def purge_expired_job_workspaces(retention_hours: int | None = None) -> dict[str
 def _update_job(job_id: str, *, status: str, result: dict[str, Any] | None = None, error_code: str | None = None) -> None:
     init_database()
     with database.SessionLocal() as db:
-        job = db.get(Job, job_id)
+        # Locked so overlapping completions can't leave the status and the metered unit disagreeing.
+        job = db.get(Job, job_id, with_for_update=True)
         if job is None:
             logger.error("Background valuation job %s disappeared from storage.", job_id)
             return

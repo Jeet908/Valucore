@@ -55,7 +55,8 @@ def _update_job_status(
 ) -> None:
     init_database()
     with database.SessionLocal() as db:
-        job = db.get(Job, job_id)
+        # Locked so overlapping completions can't leave the status and the metered unit disagreeing.
+        job = db.get(Job, job_id, with_for_update=True)
         if job is None:
             logger.error("Job %s not found in storage.", job_id)
             return
@@ -109,7 +110,8 @@ def live_scrape_task(
     """
     init_database()
     with database.SessionLocal() as db:
-        job = db.get(Job, job_id)
+        # Locked so overlapping completions can't leave the status and the metered unit disagreeing.
+        job = db.get(Job, job_id, with_for_update=True)
         if job is None:
             logger.error("Live valuation job %s not found.", job_id)
             return {"status": "error", "message": "Job not found"}
@@ -117,6 +119,7 @@ def live_scrape_task(
         workspace = Path(job.workspace_path)
         job.status = "running"
         job.updated_at = utc_now()
+        database.settle_run_usage(db, [job_id], "running")
         db.commit()
 
     s3_active = object_store.is_s3_configured()
@@ -527,7 +530,8 @@ def generate_pack_task(
     """
     init_database()
     with database.SessionLocal() as db:
-        job = db.get(Job, job_id)
+        # Locked so overlapping completions can't leave the status and the metered unit disagreeing.
+        job = db.get(Job, job_id, with_for_update=True)
         if job is None:
             logger.error("Upload valuation job %s not found.", job_id)
             return {"status": "error", "message": "Job not found"}
@@ -536,6 +540,7 @@ def generate_pack_task(
         original_input_name = getattr(job, "input_name", None) or Path(input_path).name
         job.status = "running"
         job.updated_at = utc_now()
+        database.settle_run_usage(db, [job_id], "running")
         db.commit()
 
     s3_active = object_store.is_s3_configured()

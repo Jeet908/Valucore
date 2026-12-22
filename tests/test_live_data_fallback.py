@@ -143,7 +143,7 @@ def test_metered_unit_follows_the_outcome_through_retries(module_name):
     for status in ("failed", "failed", "running", "succeeded", "succeeded"):
         update(job_id, status=status)
         seen.append(_units(job_id))
-    assert seen == [0, 0, 0, 1, 1]
+    assert seen == [0, 0, 1, 1, 1]
 
 
 def test_interrupted_jobs_are_not_billed(monkeypatch):
@@ -178,6 +178,24 @@ def test_an_assumed_beta_is_not_cached_as_reported(offline, tmp_path):
     scraper._save_cached_company("MCD", {**_real(), "beta": 1.65, "beta_is_assumed": True})
     assert scraper._live_or_cached({"ticker": "MCD", "beta": 0.7})["beta"] == 0.7
     assert scraper._live_or_cached({"ticker": "MCD"})["beta"] == 1.0
+
+
+def test_older_cache_files_keep_reported_betas_and_drop_assumed_ones(offline, tmp_path):
+    scraper = _scraper(tmp_path)
+    for saved, expected in ((0.399, 0.399), (1.65, 0.7), (1.0, 0.7)):  # 1.65 is a catalog assumption
+        scraper._cache_path_for("MCD").write_text(json.dumps({**_real(), "beta": saved}), encoding="utf-8")
+        assert scraper._live_or_cached({"ticker": "MCD", "beta": 0.7})["beta"] == expected
+    scraper._save_cached_company("MCD", {**_real(), "beta": 1.65, "beta_is_assumed": False})
+    assert scraper._live_or_cached({"ticker": "MCD", "beta": 0.7})["beta"] == 1.65
+
+
+def test_cache_cleanup_failure_does_not_lose_fetched_filings(monkeypatch, tmp_path):
+    def denied(*_, **__):
+        raise PermissionError("read-only")
+
+    monkeypatch.setattr("src.ingestion.live_web_scraper.os.replace", denied)
+    monkeypatch.setattr("src.ingestion.live_web_scraper.Path.unlink", denied)
+    _scraper(tmp_path)._save_cached_company("MCD", _real())  # logs, never raises
 
 
 def test_a_failed_cache_write_keeps_the_previous_file(monkeypatch, tmp_path):
@@ -228,7 +246,10 @@ def test_hydrate_endpoint_reports_unavailable_data(offline):
 
 
 @pytest.mark.parametrize("entity_id", ["US:JPM", "ADV:DELOITTE"])
-def test_modelled_statements_stay_labelled_with_their_headline_source(tmp_path, entity_id):
+def test_modelled_statements_stay_labelled_with_their_headline_source(monkeypatch, tmp_path, entity_id):
+    import yfinance
+
+    monkeypatch.setattr(yfinance, "Ticker", lambda _: SimpleNamespace(info={}))  # no live quote
     from src.exporters.audit_annexure import source_label_for
 
     company, _, _ = _scraper(tmp_path).discover_and_extract(entity_id=entity_id)

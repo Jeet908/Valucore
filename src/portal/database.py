@@ -745,12 +745,12 @@ def record_api_usage(
 
 
 def settle_run_usage(session, job_ids: Collection[str], status: str) -> None:
-    """Make a finished valuation run's metered unit match its outcome: 1 if issued, 0 if failed.
+    """Make a valuation run's metered unit match its status: 0 once failed, otherwise 1.
 
     Sets the value rather than adjusting it, so repeats and task retries never double-count.
     The caller commits, so the unit changes together with the job's status.
     """
-    units = {"succeeded": 1, "failed": 0}.get(status)
+    units = {"running": 1, "succeeded": 1, "failed": 0}.get(status)
     if units is None or not job_ids:
         return
     session.execute(

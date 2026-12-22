@@ -233,6 +233,8 @@ FILING_KEYS = (
     "ticker", "name", "currency", "currency_unit", "shares_unit", "exchange", "industry", "sector",
     "shares_outstanding", "current_market_price", "market_cap", "beta", "years", "historicals", "data_source",
 )
+# The only values an assumed beta could take in files saved before `_beta_reported` existed.
+ASSUMED_BETAS = {1.0} | {company["beta"] for companies in DOMAIN_CATALOG.values() for company in companies}
 
 
 def latest_days(balances: List[float], flows: List[float]) -> float:
@@ -276,6 +278,8 @@ class LiveWebScraper:
             if max_age_hours > 0 and cached_ts > 0 and (time.time() - cached_ts) > max_age_hours * 3600.0:
                 return None
             data = {k: payload[k] for k in FILING_KEYS if k in payload}
+            if not payload.get("_beta_reported") and data.get("beta") in ASSUMED_BETAS:
+                del data["beta"]
             fetched = datetime.fromtimestamp(cached_ts, timezone.utc).strftime("%Y-%m-%d") if cached_ts > 0 else "an unrecorded date"
             data["data_source"] = f"Yahoo Finance annual statements and quote, fetched {fetched}"
             return data
@@ -286,6 +290,7 @@ class LiveWebScraper:
         """Save filings for reuse. Jobs share this folder, so a reader must never see half a file."""
         borrowed = {"beta"} if company_data.get("beta_is_assumed") else set()
         payload = {k: company_data[k] for k in FILING_KEYS if k in company_data and k not in borrowed}
+        payload["_beta_reported"] = "beta" in payload
         payload["_cached_epoch"] = time.time()
         tmp_name = None
         try:
@@ -298,7 +303,10 @@ class LiveWebScraper:
         except Exception as exc:
             logger.warning("Could not cache filings for %s: %s", ticker, exc)
             if tmp_name:
-                Path(tmp_name).unlink(missing_ok=True)
+                try:
+                    Path(tmp_name).unlink(missing_ok=True)
+                except OSError as cleanup_exc:
+                    logger.warning("Could not remove %s: %s", tmp_name, cleanup_exc)
 
     @staticmethod
     def _with_assumptions(candidate: Dict[str, Any], filings: Dict[str, Any]) -> Dict[str, Any]:
