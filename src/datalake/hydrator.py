@@ -19,6 +19,8 @@ from src.datalake.schemas import HydrationResult, ModelArchetype, UniverseEntity
 
 logger = logging.getLogger(__name__)
 
+ASSUMED_BANK_BETA = 1.05
+
 LAKE_SNAPSHOTS_DIR = PROJECT_ROOT / "data" / "lake" / "snapshots"
 
 
@@ -262,7 +264,10 @@ class EntityHydrator:
         capex = [round(noi * 0.045, 2) for noi in net_op_inc]
 
         price, shares = self._bank_quote(entity, fx)
-        source_label = f"Yahoo Finance Live Quote + {entity.regulatory_regime or 'Basel III'} Bank Lake"
+        from src.ingestion import market_beta
+
+        beta = market_beta.measure_beta(entity.ticker) or market_beta.assumed_beta(ASSUMED_BANK_BETA)
+        source_label = f"Yahoo Finance Live Quote + {entity.regulatory_regime or 'Basel III'} Bank Lake. {beta.source}"
         tier_label = "Tier 1 (Live Bank Quote + Basel III Lake)"
 
         payload = {
@@ -302,7 +307,7 @@ class EntityHydrator:
             "capex": capex,
             "shares_outstanding": shares,
             "current_market_price": price,
-            "beta": 1.05,
+            "beta": beta.value,
             "peer_tickers": entity.peer_tickers,
             "bank_metrics": {
                 "nim_pct": nim_pct,

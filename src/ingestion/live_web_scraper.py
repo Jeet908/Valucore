@@ -30,6 +30,7 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
 import time
+from src.ingestion import market_beta
 from src.ingestion.yahoo_quote import fetch_quote_info
 from src.observability.telemetry import (
     record_schema_drift,
@@ -232,7 +233,7 @@ MODELLED_SOURCE = "Modelled from headline figures, not reported statements"
 # belong to the request that values the company, so they are never saved or reused.
 FILING_KEYS = (
     "ticker", "name", "currency", "currency_unit", "shares_unit", "exchange", "industry", "sector",
-    "shares_outstanding", "current_market_price", "market_cap", "beta", "years", "historicals", "data_source",
+    "shares_outstanding", "current_market_price", "market_cap", "beta", "beta_source", "years", "historicals", "data_source",
 )
 # The only values an assumed beta could take in files saved before `_beta_reported` existed.
 ASSUMED_BETAS = {1.0} | {company["beta"] for companies in DOMAIN_CATALOG.values() for company in companies}
@@ -281,6 +282,10 @@ class LiveWebScraper:
             data = {k: payload[k] for k in FILING_KEYS if k in payload}
             if not payload.get("_beta_reported") and data.get("beta") in ASSUMED_BETAS:
                 del data["beta"]
+            if "beta" in data and not data.get("beta_source"):  # saved before betas were measured
+                published = market_beta.reported_beta(ticker, data.pop("beta"))
+                if published:
+                    data.update(beta=published.value, beta_source=published.source)
             fetched = datetime.fromtimestamp(cached_ts, timezone.utc).strftime("%Y-%m-%d") if cached_ts > 0 else "an unrecorded date"
             data["data_source"] = f"Yahoo Finance annual statements and quote, fetched {fetched}"
             return data
@@ -289,7 +294,7 @@ class LiveWebScraper:
 
     def _save_cached_company(self, ticker: str, company_data: Dict[str, Any]) -> None:
         """Save filings for reuse. Jobs share this folder, so a reader must never see half a file."""
-        borrowed = {"beta"} if company_data.get("beta_is_assumed") else set()
+        borrowed = {"beta", "beta_source"} if company_data.get("beta_is_assumed") else set()
         payload = {k: company_data[k] for k in FILING_KEYS if k in company_data and k not in borrowed}
         payload["_beta_reported"] = "beta" in payload
         payload["_cached_epoch"] = time.time()
@@ -313,14 +318,14 @@ class LiveWebScraper:
     def _with_assumptions(candidate: Dict[str, Any], filings: Dict[str, Any]) -> Dict[str, Any]:
         """Value cached filings on this request's own assumptions, as a live fetch would."""
         company = {"beta": 1.0, **candidate, **filings, "beta_is_assumed": "beta" not in filings}
-        return LiveWebScraper._disclose_assumed_beta(company)
+        return LiveWebScraper._disclose_beta(company)
 
     @staticmethod
-    def _disclose_assumed_beta(company: Dict[str, Any]) -> Dict[str, Any]:
-        """Say so in the source line when beta is our assumption, not a reported figure."""
-        if not company.get("beta_is_assumed"):
+    def _disclose_beta(company: Dict[str, Any]) -> Dict[str, Any]:
+        """State in the source line where beta came from, and say so when it is our assumption."""
+        note = market_beta.assumed_beta(company["beta"]).source if company.get("beta_is_assumed") else company.get("beta_source")
+        if not note:
             return company
-        note = f"Beta of {float(company['beta']):.2f} is assumed, not reported"
         return {**company, "data_source": f"{company['data_source']}. {note}"}
 
     def _live_or_cached(self, candidate: Dict[str, Any]) -> Dict[str, Any]:
@@ -335,7 +340,7 @@ class LiveWebScraper:
                 raise LiveDataUnavailable(f"No live or cached filings are available for {ticker}.") from exc
             return self._with_assumptions(candidate, cached)
         self._save_cached_company(ticker, company)
-        return self._disclose_assumed_beta(company)
+        return self._disclose_beta(company)
 
     def _first_available(self, candidates: List[Dict[str, Any]], any_cached: bool = False) -> Dict[str, Any]:
         """Return the first candidate with real data, trying only a few live fetches."""
@@ -954,9 +959,8 @@ class LiveWebScraper:
                 market_cap = market_cap * conv
 
         ticker_exchange = "NSE" if ticker_symbol.endswith(".NS") else str(info.get("exchange") or "NASDAQ")
-        beta = info.get("beta")
-        beta_is_assumed = beta is None or not math.isfinite(float(beta))
-        beta = float(candidate.get("beta", 1.0)) if beta_is_assumed else float(beta)
+        found_beta = market_beta.measure_beta(ticker_symbol, stock) or market_beta.reported_beta(ticker_symbol, info.get("beta"))
+        beta = found_beta or market_beta.assumed_beta(candidate.get("beta", 1.0))
         company = dict(candidate)
         company.update({
             "name": info.get("longName") or info.get("shortName") or candidate["name"],
@@ -970,8 +974,9 @@ class LiveWebScraper:
             "current_market_price": float(current_price),
             "shares_outstanding": float(shares_outstanding) / scale,
             "market_cap": float(market_cap) / scale,
-            "beta": beta,
-            "beta_is_assumed": beta_is_assumed,
+            "beta": beta.value,
+            "beta_source": beta.source,
+            "beta_is_assumed": found_beta is None,
             "years": years,
             "historicals": histories,
             "data_source": "Yahoo Finance annual statements and current quote",
