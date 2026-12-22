@@ -26,7 +26,7 @@ from src.exporters.tabs.tab_01_exec_summary import build_exec_summary
 from src.exporters.tabs.tab_07_dcf import build_dcf
 from src.exporters.tabs.tab_08_raw_data import build_raw_data
 from src.exporters.tabs.tab_09_audit_ledger import build_audit_ledger
-from src.ingestion.live_web_scraper import LiveWebScraper
+from src.ingestion.live_web_scraper import LiveDataUnavailable, LiveWebScraper
 from src.portal.security import _secure_cookies, check_csrf
 
 
@@ -55,14 +55,9 @@ def test_wave1_sovereign_capm_defaults_and_tier3_fx_scaling():
         market_cap_usd=260.0,
         universe_tags=["global500"],
     )
-    with patch.object(LiveWebScraper, "discover_and_extract", side_effect=RuntimeError("offline")):
-        payload, tier, _ = EntityHydrator()._hydrate_corporate(ent)
-
-    assert "Tier 3" in tier
-    # Revenue in JPY Billions (~312 USD / 0.0066 ~ 47,000B), never unscaled 312.0
-    assert payload["revenue"][-1] > 1000.0
-    assert payload["shares_outstanding"] > 1.0
-    assert payload["current_market_price"] < payload["revenue"][-1]
+    # Offline with nothing cached: refuse, rather than invent statements from revenue.
+    with pytest.raises(LiveDataUnavailable):
+        EntityHydrator()._hydrate_corporate(ent)
 
 
 def test_wave1_bank_clean_surplus_fcfe_and_dcf_ufcf_and_comps():
