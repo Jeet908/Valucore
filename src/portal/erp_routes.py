@@ -241,8 +241,12 @@ def trigger_erp_sync(
     if not conn:
         raise HTTPException(status_code=404, detail="ERP connection not found.")
 
+    from src.engine.model3s import NoRevenueReported
     from src.workers.erp_sync_tasks import execute_erp_connection_sync
-    result = execute_erp_connection_sync(conn.id, db_session=db)
+    try:
+        result = execute_erp_connection_sync(conn.id, db_session=db)
+    except NoRevenueReported as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
 
     return {
         "status": "success",
