@@ -59,6 +59,9 @@ def _offline_filings(request, monkeypatch):
     monkeypatch.setattr(LiveWebScraper, "_extract_live_company", staticmethod(fake_extract))
 
     from src.datalake.hydrator import EntityHydrator
+    from src.ingestion.market_universe import MarketUniverseManager
+
+    monkeypatch.setattr(MarketUniverseManager, "sync_in_background", lambda self: False)
 
     monkeypatch.setattr(EntityHydrator, "_fetch_quote_info",
                         staticmethod(lambda ticker: {"currentPrice": 40.0, "sharesOutstanding": 5e9}))
