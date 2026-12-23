@@ -598,6 +598,18 @@ class InstitutionalExcelBuilder:
             cell.number_format = FORMAT_PERCENT
             cell.alignment = align_right
 
+        ws_dcf["B18"] = "[First year after the forecast]"
+        ws_dcf["B18"].font = font_section
+        ws_dcf["B19"] = "Closing working capital, net of other"
+        ws_dcf["C19"] = f"=Schedules!{last}12-BS!{last}15*Inputs!C54"
+        ws_dcf["B20"] = "FCFF, working capital growing at g"
+        ws_dcf["C20"] = f"=({last}11+{last}10)*(1+Inputs!C52)-C19*Inputs!C52"
+        for r in [19, 20]:
+            cell = ws_dcf[f"C{r}"]
+            cell.font = font_formula
+            cell.number_format = FORMAT_AMOUNT
+            cell.alignment = align_right
+
         # Discounting section
         ws_dcf["B23"] = "[Discounting]"
         ws_dcf["B23"].font = font_section
@@ -625,7 +637,7 @@ class InstitutionalExcelBuilder:
         ws_dcf["B28"].font = font_section
         val_rows = [
             (29, "Sum of PV of FCFF", f"=SUM({first}26:{last}26)", FORMAT_AMOUNT),
-            (30, "Terminal value", f"={last}11*(1+Inputs!C52)/(C16-Inputs!C52)", FORMAT_AMOUNT),
+            (30, "Terminal value", "=C20/(C16-Inputs!C52)", FORMAT_AMOUNT),
             (31, "PV of terminal value", f"=C30*{last}25", FORMAT_AMOUNT),
             (32, "Enterprise value", "=C29+C31", FORMAT_AMOUNT),
             (33, f"Less: debt ({years[n_hist - 1]})", f"=BS!{base}12", FORMAT_AMOUNT),
@@ -677,8 +689,8 @@ class InstitutionalExcelBuilder:
 
         # Two-way sensitivity formula
         sens_formula = (
-            '=IF($C{r}<={col}$41,"n/a",(NPV($C{r},$' + first + "$11:$" + last + "$11)+$" + last
-            + "$11*(1+{col}$41)/($C{r}-{col}$41)/(1+$C{r})^" + str(len(proj_cols)) + "-$C$33+$C$34)/$C$36)"
+            '=IF($C{r}<={col}$41,"n/a",(NPV($C{r},$' + first + "$11:$" + last + "$11)+(($" + last + "$11+$" + last
+            + "$10)*(1+{col}$41)-$C$19*{col}$41)/($C{r}-{col}$41)/(1+$C{r})^" + str(len(proj_cols)) + "-$C$33+$C$34)/$C$36)"
         )
         for r in range(42, 47):
             for col in sens_cols:

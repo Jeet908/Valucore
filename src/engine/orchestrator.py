@@ -223,6 +223,7 @@ class ModelOrchestrator:
                 debt_weight=vi["debt_weight"],
             )
             ufcf = self.dcf_engine.compute_ufcf(model_output)
+            ending = self.dcf_engine.ending_working_capital(model_output)
             computed_wacc = wacc
             wacc, tgr, rate_log = resolve_rates(wacc, vi["terminal_growth_rate"], overrides)
             ebitda_terminal = model_output.is_ebitda[-1] if model_output.is_ebitda else None
@@ -231,6 +232,7 @@ class ModelOrchestrator:
                 exit_multiple=vi["exit_multiple_ev_ebitda"],
                 ebitda_terminal=ebitda_terminal,
                 method="gordon",
+                ending=ending,
             )
             dcf_results = self.dcf_engine.compute_dcf(
                 ufcf, tv, wacc,
@@ -239,7 +241,7 @@ class ModelOrchestrator:
                 net_debt=valuation_date_net_debt(hist),
             )
 
-            grid = sensitivity_table(ufcf, wacc, tgr, dcf_results["net_debt"], dcf_results["shares"])
+            grid = sensitivity_table(ufcf, wacc, tgr, dcf_results["net_debt"], dcf_results["shares"], ending)
             # The rates in use travel with the result, so no report has to guess them.
             dcf_results = {
                 **dcf_results,
@@ -285,6 +287,7 @@ class ModelOrchestrator:
                 "model_output": model_output,
                 "wacc": wacc,
                 "ufcf": ufcf,
+                "ending_working_capital": ending,
                 "terminal_value": tv,
                 "dcf_results": dcf_results,
                 "sensitivity_wacc_tgr": grid["matrix"],

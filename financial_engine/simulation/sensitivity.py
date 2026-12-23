@@ -5,6 +5,8 @@ Two-way sensitivity analysis engine for WACC vs Terminal Growth and Driver Varia
 from dataclasses import dataclass, field
 from typing import List, Dict, Any, Optional
 
+from financial_engine.valuation.terminal import NO_WORKING_CAPITAL, EndingWorkingCapital
+
 
 @dataclass
 class SensitivityMatrix:
@@ -26,13 +28,14 @@ def build_wacc_growth_sensitivity(
     center_growth: float,
     wacc_steps: Optional[List[float]] = None,
     growth_steps: Optional[List[float]] = None,
+    ending: EndingWorkingCapital = NO_WORKING_CAPITAL,
 ) -> SensitivityMatrix:
     """
     Constructs the 5x5 WACC vs Terminal Growth Rate sensitivity table:
     Row: WACC (WACC - 2%, WACC - 1%, WACC, WACC + 1%, WACC + 2%)
     Col: Growth (4.0%, 4.5%, 5.0%, 5.5%, 6.0%)
     Formula:
-    EV = SUM(FCFF_t / (1 + WACC)^t) + [FCFF_N * (1 + g) / (WACC - g)] / (1 + WACC)^N
+    EV = SUM(FCFF_t / (1 + WACC)^t) + [FCFF_(N+1) / (WACC - g)] / (1 + WACC)^N
     Equity = EV - Debt + Cash
     Per Share = Equity / Shares
     """
@@ -70,7 +73,7 @@ def build_wacc_growth_sensitivity(
             pv_fcff_sum = sum(fcff_list[t] / ((1.0 + w) ** (t + 1)) for t in range(n_proj))
 
             # 2. Terminal Value
-            tv = terminal_fcff * (1.0 + g) / (w - g)
+            tv = ending.next_year_cash(terminal_fcff, g) / (w - g)
             pv_tv = tv / ((1.0 + w) ** n_proj)
 
             # 3. Enterprise Value & Equity Bridge

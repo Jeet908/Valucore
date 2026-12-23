@@ -5,6 +5,7 @@ import logging
 import os
 import shutil
 import time
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -269,6 +270,7 @@ def live_scrape_task(
             "center_wacc": float(model.wacc),
             "center_growth": float(model.dcf_result.terminal_growth_rate),
             "fcff_list": [float(x) for x in model.dcf_result.fcff],
+            "ending_working_capital": asdict(model.dcf_result.ending_working_capital),
             "base_debt": float(model.dcf_result.base_debt),
             "base_cash": float(model.dcf_result.base_cash),
             "shares_outstanding": float(model.dcf_result.shares_outstanding),
