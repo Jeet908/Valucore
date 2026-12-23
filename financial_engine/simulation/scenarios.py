@@ -17,6 +17,7 @@ class ScenarioOutcome:
     value_per_share: float
     revenue_cagr: float
     terminal_ebitda: float
+    ebitda_margin: float  # in the last forecast year
     wacc: float
 
 
@@ -33,13 +34,13 @@ def create_scenario_configurations(base_config: ModelConfiguration) -> Dict[Scen
     # Base
     base = base_config
 
-    # Bull: +2% revenue growth, -100 bps COGS, +50 bps terminal growth
+    # Bull: +2% revenue growth a year, +50 bps terminal growth
     bull_dict = base_config.to_dict()
     bull_dict["assumptions"]["revenue_growth"] = [g + 0.02 for g in base_config.assumptions.revenue_growth]
     bull_dict["valuation_inputs"]["terminal_growth_rate"] = base_config.valuation_inputs.terminal_growth_rate + 0.005
     bull = ModelConfiguration.from_dict(bull_dict)
 
-    # Bear: -2% revenue growth, +100 bps COGS, -50 bps terminal growth
+    # Bear: -2% revenue growth a year, -50 bps terminal growth
     bear_dict = base_config.to_dict()
     bear_dict["assumptions"]["revenue_growth"] = [max(0.01, g - 0.02) for g in base_config.assumptions.revenue_growth]
     bear_dict["valuation_inputs"]["terminal_growth_rate"] = max(0.01, base_config.valuation_inputs.terminal_growth_rate - 0.005)
