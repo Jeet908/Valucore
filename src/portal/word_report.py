@@ -140,7 +140,8 @@ def _methodology(doc: Document, company: Mapping[str, Any], bank: Mapping[str, A
         "Income approach: discounted cash flow (DCF). Free cash flows were projected from a linked, "
         "balanced three-statement model and discounted at the weighted average cost of capital (WACC), "
         f"estimated at {_pct(company.get('wacc'))} in the company's reporting currency. A terminal value "
-        "captures cash flows beyond the explicit forecast period."
+        "captures cash flows beyond the explicit forecast period, when sales, fixed assets and working capital "
+        "all grow at the long-run rate."
     )
     doc.add_paragraph(
         "Market approach: comparable listed companies were used as a cross-check where peer data was available."

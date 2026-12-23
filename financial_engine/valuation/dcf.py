@@ -5,7 +5,7 @@ Discounted Cash Flow (DCF) valuation engine: FCFF, Gordon Growth, Exit Multiples
 from dataclasses import dataclass, field
 from typing import List, Optional
 from financial_engine.core.types import ValuationInputs, TerminalValueMethod
-from financial_engine.valuation.terminal import NO_WORKING_CAPITAL, EndingWorkingCapital
+from financial_engine.valuation.terminal import YearAfterForecast
 from financial_engine.valuation.wacc import calculate_wacc, WACCResult
 from financial_engine.core.exceptions import ValuationDivergenceError
 
@@ -30,7 +30,7 @@ class DCFResult:
     sum_pv_fcff: float = 0.0
 
     # Terminal Value
-    ending_working_capital: EndingWorkingCapital = NO_WORKING_CAPITAL
+    year_after_forecast: YearAfterForecast = YearAfterForecast(0.0, 0.0)
     first_cash_flow_after_forecast: float = 0.0
     terminal_value_gordon: float = 0.0
     pv_terminal_value_gordon: float = 0.0
@@ -59,7 +59,7 @@ def run_dcf_valuation(
     proj_depreciation: List[float],
     proj_capex: List[float],
     proj_delta_nwc: List[float],
-    closing_working_capital: float,
+    year_after_forecast: YearAfterForecast,
     base_debt: float,
     base_cash: float,
     marginal_tax_rate: float,
@@ -100,9 +100,7 @@ def run_dcf_valuation(
 
     # Terminal Value (Gordon Growth)
     # Step 11.8: TV = FCFF_(N+1) / (WACC - g)
-    terminal_fcff = fcff_list[-1]
-    ending = EndingWorkingCapital(balance=closing_working_capital, change=proj_delta_nwc[-1])
-    next_year_cash = ending.next_year_cash(terminal_fcff, g)
+    next_year_cash = year_after_forecast.cash(g)
     tv_gordon = next_year_cash / (wacc - g)
     pv_tv_gordon = tv_gordon * discount_factors[-1]
 
@@ -121,10 +119,9 @@ def run_dcf_valuation(
     val_per_share_mult = eq_mult / inputs.shares_outstanding
 
     # Implied perpetual growth rate from exit multiple
-    # tv_mult = next_year_cash(g_imp) / (wacc - g_imp), where next_year_cash(g) = cash + slope * g
-    cash_before_growth = ending.next_year_cash(terminal_fcff, 0.0)
-    slope = cash_before_growth - closing_working_capital
-    implied_g = (tv_mult * wacc - cash_before_growth) / (tv_mult + slope) if (tv_mult + slope) != 0 else None
+    # tv_mult = (without_growth + per_growth * g_imp) / (wacc - g_imp), solved for g_imp
+    divisor = tv_mult + year_after_forecast.per_growth
+    implied_g = (tv_mult * wacc - year_after_forecast.without_growth) / divisor if divisor != 0 else None
 
     return DCFResult(
         wacc_details=wacc_res,
@@ -140,7 +137,7 @@ def run_dcf_valuation(
         fcff=fcff_list,
         pv_fcff=pv_fcff_list,
         sum_pv_fcff=sum_pv_fcff,
-        ending_working_capital=ending,
+        year_after_forecast=year_after_forecast,
         first_cash_flow_after_forecast=next_year_cash,
         terminal_value_gordon=tv_gordon,
         pv_terminal_value_gordon=pv_tv_gordon,

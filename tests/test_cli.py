@@ -37,7 +37,7 @@ def test_cli_pipeline_execution(tmp_path):
     )
 
     assert model.is_balanced
-    assert round(model.value_per_share) == 257
+    assert round(model.value_per_share) == 267
 
     # Check generated files
     assert (output_dir / "kaveri_dashboard.html").exists()

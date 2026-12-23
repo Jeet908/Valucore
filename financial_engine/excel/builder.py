@@ -164,6 +164,7 @@ class InstitutionalExcelBuilder:
         ws_in["B19"] = "[Historical balance sheet]"
         ws_in["B19"].font = font_section
         bs_items = [
+            (20, "Goodwill, investments and other assets", hist.other_assets, FORMAT_AMOUNT),
             (21, "Cash", hist.cash, FORMAT_AMOUNT),
             (22, "Receivables", hist.receivables, FORMAT_AMOUNT),
             (23, "Inventory", hist.inventory, FORMAT_AMOUNT),
@@ -372,7 +373,7 @@ class InstitutionalExcelBuilder:
             ws_sch[f"{col}13"] = f"={col}12-{prev}12"
 
         for prev, col in zip([base, *proj_cols], proj_cols):
-            ws_sch[f"{col}14"] = f"=BS!{col}15-BS!{prev}15"
+            ws_sch[f"{col}14"] = f"=BS!{col}16-BS!{prev}16"
 
         # Fixed Assets Schedule
         ws_sch["B15"] = "[Fixed assets]"
@@ -494,17 +495,18 @@ class InstitutionalExcelBuilder:
         ws_bs["B6"] = "Receivables"
         ws_bs["B7"] = "Inventory"
         ws_bs["B8"] = "Net fixed assets"
-        ws_bs["B9"] = "Total assets"
+        ws_bs["B9"] = "Goodwill, investments and other assets"
+        ws_bs["B10"] = "Total assets"
 
-        ws_bs["B10"] = "[Liabilities and equity]"
-        ws_bs["B10"].font = font_section
-        ws_bs["B11"] = "Payables"
-        ws_bs["B12"] = "Debt"
-        ws_bs["B13"] = "Share capital"
-        ws_bs["B14"] = "Retained earnings"
-        ws_bs["B15"] = "Other liabilities"
-        ws_bs["B16"] = "Total liabilities and equity"
-        ws_bs["B17"] = "Balance check (must be 0)"
+        ws_bs["B11"] = "[Liabilities and equity]"
+        ws_bs["B11"].font = font_section
+        ws_bs["B12"] = "Payables"
+        ws_bs["B13"] = "Debt"
+        ws_bs["B14"] = "Share capital"
+        ws_bs["B15"] = "Retained earnings"
+        ws_bs["B16"] = "Other liabilities"
+        ws_bs["B17"] = "Total liabilities and equity"
+        ws_bs["B18"] = "Balance check (must be 0)"
 
         # Historical BS Links
         for col in hist_cols:
@@ -512,11 +514,12 @@ class InstitutionalExcelBuilder:
             ws_bs[f"{col}6"] = f"=Inputs!{col}22"
             ws_bs[f"{col}7"] = f"=Inputs!{col}23"
             ws_bs[f"{col}8"] = f"=Inputs!{col}24"
-            ws_bs[f"{col}11"] = f"=Inputs!{col}26"
-            ws_bs[f"{col}12"] = f"=Inputs!{col}27"
-            ws_bs[f"{col}13"] = f"=Inputs!{col}28"
-            ws_bs[f"{col}14"] = f"=Inputs!{col}29"
-            ws_bs[f"{col}15"] = f"=Inputs!{col}25"
+            ws_bs[f"{col}9"] = f"=Inputs!{col}20"
+            ws_bs[f"{col}12"] = f"=Inputs!{col}26"
+            ws_bs[f"{col}13"] = f"=Inputs!{col}27"
+            ws_bs[f"{col}14"] = f"=Inputs!{col}28"
+            ws_bs[f"{col}15"] = f"=Inputs!{col}29"
+            ws_bs[f"{col}16"] = f"=Inputs!{col}25"
 
         # Projected BS Links
         for col in proj_cols:
@@ -524,28 +527,29 @@ class InstitutionalExcelBuilder:
             ws_bs[f"{col}6"] = f"=Schedules!{col}9"
             ws_bs[f"{col}7"] = f"=Schedules!{col}10"
             ws_bs[f"{col}8"] = f"=Schedules!{col}19"
-            ws_bs[f"{col}11"] = f"=Schedules!{col}11"
-            ws_bs[f"{col}12"] = f"=Schedules!{col}24"
-            ws_bs[f"{col}13"] = f"={base}13"
+            ws_bs[f"{col}12"] = f"=Schedules!{col}11"
+            ws_bs[f"{col}13"] = f"=Schedules!{col}24"
+            ws_bs[f"{col}14"] = f"={base}14"
+            ws_bs[f"{col}9"] = f"={base}9"
 
         for prev, col in zip([base, *proj_cols], proj_cols):
-            ws_bs[f"{col}14"] = f"={prev}14+IS!{col}16+CF!{col}14"
-            ws_bs[f"{col}15"] = f"={prev}15*(1+Inputs!{col}32*Inputs!$C$54)"
+            ws_bs[f"{col}15"] = f"={prev}15+IS!{col}16+CF!{col}14"
+            ws_bs[f"{col}16"] = f"={prev}16*(1+Inputs!{col}32*Inputs!$C$54)"
 
         for col in all_cols:
-            ws_bs[f"{col}9"] = f"=SUM({col}5:{col}8)"
-            ws_bs[f"{col}16"] = f"=SUM({col}11:{col}15)"
-            ws_bs[f"{col}17"] = f"=ROUND({col}9-{col}16,6)"
+            ws_bs[f"{col}10"] = f"=SUM({col}5:{col}9)"
+            ws_bs[f"{col}17"] = f"=SUM({col}12:{col}16)"
+            ws_bs[f"{col}18"] = f"=ROUND({col}10-{col}17,6)"
 
         for col in all_cols:
-            for r in [5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17]:
+            for r in [5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18]:
                 cell = ws_bs[f"{col}{r}"]
-                cell.font = font_total if r in [9, 16, 17] else font_formula
+                cell.font = font_total if r in [10, 17, 18] else font_formula
                 cell.number_format = FORMAT_AMOUNT
                 cell.alignment = align_right
-                if r in [9, 16]:
+                if r in [10, 17]:
                     cell.border = border_total
-                elif r == 17:
+                elif r == 18:
                     cell.border = Border(top=Side(style="thin", color="000000"), bottom=Side(style="thin", color="000000"))
 
         # ==========================================
@@ -600,11 +604,14 @@ class InstitutionalExcelBuilder:
 
         ws_dcf["B18"] = "[First year after the forecast]"
         ws_dcf["B18"].font = font_section
-        ws_dcf["B19"] = "Closing working capital, net of other"
-        ws_dcf["C19"] = f"=Schedules!{last}12-BS!{last}15*Inputs!C54"
-        ws_dcf["B20"] = "FCFF, working capital growing at g"
-        ws_dcf["C20"] = f"=({last}11+{last}10)*(1+Inputs!C52)-C19*Inputs!C52"
-        for r in [19, 20]:
+        kept = f"(1-Inputs!{last}43)"
+        ws_dcf["B19"] = "FCFF if growth stopped (capex = wear)"
+        ws_dcf["C19"] = f"=(IS!{last}10-Schedules!{last}19*Inputs!{last}40)*{kept}"
+        ws_dcf["B20"] = "Added per 100% growth, less assets needed"
+        ws_dcf["C20"] = f"=IS!{last}10*{kept}-Schedules!{last}19-(Schedules!{last}12-BS!{last}16*Inputs!C54)"
+        ws_dcf["B21"] = "FCFF, everything growing at g"
+        ws_dcf["C21"] = "=C19+C20*Inputs!C52"
+        for r in [19, 20, 21]:
             cell = ws_dcf[f"C{r}"]
             cell.font = font_formula
             cell.number_format = FORMAT_AMOUNT
@@ -637,10 +644,10 @@ class InstitutionalExcelBuilder:
         ws_dcf["B28"].font = font_section
         val_rows = [
             (29, "Sum of PV of FCFF", f"=SUM({first}26:{last}26)", FORMAT_AMOUNT),
-            (30, "Terminal value", "=C20/(C16-Inputs!C52)", FORMAT_AMOUNT),
+            (30, "Terminal value", "=C21/(C16-Inputs!C52)", FORMAT_AMOUNT),
             (31, "PV of terminal value", f"=C30*{last}25", FORMAT_AMOUNT),
             (32, "Enterprise value", "=C29+C31", FORMAT_AMOUNT),
-            (33, f"Less: debt ({years[n_hist - 1]})", f"=BS!{base}12", FORMAT_AMOUNT),
+            (33, f"Less: debt ({years[n_hist - 1]})", f"=BS!{base}13", FORMAT_AMOUNT),
             (34, f"Add: cash ({years[n_hist - 1]})", f"=BS!{base}5", FORMAT_AMOUNT),
             (35, "Equity value", "=C32-C33+C34", FORMAT_AMOUNT),
             (36, f"Shares outstanding ({meta.shares_unit})", "=Inputs!C53", "#,##0.0000"),
@@ -689,8 +696,8 @@ class InstitutionalExcelBuilder:
 
         # Two-way sensitivity formula
         sens_formula = (
-            '=IF($C{r}<={col}$41,"n/a",(NPV($C{r},$' + first + "$11:$" + last + "$11)+(($" + last + "$11+$" + last
-            + "$10)*(1+{col}$41)-$C$19*{col}$41)/($C{r}-{col}$41)/(1+$C{r})^" + str(len(proj_cols)) + "-$C$33+$C$34)/$C$36)"
+            '=IF($C{r}<={col}$41,"n/a",(NPV($C{r},$' + first + "$11:$" + last + "$11)"
+            "+($C$19+$C$20*{col}$41)/($C{r}-{col}$41)/(1+$C{r})^" + str(len(proj_cols)) + "-$C$33+$C$34)/$C$36)"
         )
         for r in range(42, 47):
             for col in sens_cols:
@@ -717,7 +724,7 @@ class InstitutionalExcelBuilder:
         ws_chk["B4"].font = font_section
         ws_chk["B5"] = "Balance sheet balances every year"
         ws_chk["B5"].font = font_formula
-        ws_chk["C5"] = f'=IF(MAX(BS!C17:{last}17)-MIN(BS!C17:{last}17)<0.01,"OK","ERROR")'
+        ws_chk["C5"] = f'=IF(MAX(BS!C18:{last}18)-MIN(BS!C18:{last}18)<0.01,"OK","ERROR")'
         ws_chk["C5"].font = Font(name="Calibri", size=12, bold=True, color="008000")
         ws_chk["C5"].alignment = align_center
 

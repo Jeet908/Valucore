@@ -44,6 +44,12 @@ $$\text{Capex}_t = \text{Revenue}_t \times \text{Capex}\%_t$$
 $$\text{Depreciation}_t = \text{Opening Net Block}_t \times \text{Depr}\%_t$$
 $$\text{Closing Net Block}_t = \text{Opening Net Block}_t + \text{Capex}_t - \text{Depreciation}_t$$
 
+For a listed company:
+* **What counts as fixed assets:** property and equipment plus patents, customer lists and other bought intangibles, because these wear out and have to be replaced. Goodwill, investments, tax assets and everything else owned is a separate Other Assets line. It stays at its latest balance, is never depreciated and needs no cash. Where a filing gives only one total for goodwill and intangibles, that total stays in Other Assets. Uploaded accounts already report the two lines separately.
+* **Depreciation:** the full charge for the year, including the part counted in cost of sales. The depreciation row on the income statement alone can leave most of it out.
+* **Capex %:** reported spending over reported revenue, all years together, held between 2% and 15%.
+* **Depr %:** depreciation over the average of opening and closing fixed assets, all years together, at most 100%. Depreciation those assets cannot explain is kept as an operating cost.
+
 ### C. Debt Schedule
 $$\text{Opening Debt}_t = \text{Closing Debt}_{t-1}$$
 $$\text{Closing Debt}_t = \max(0, \text{Opening Debt}_t - \text{Repayment}_t)$$
@@ -79,11 +85,11 @@ $$\text{FCFF}_t = \text{NOPAT}_t + \text{Depreciation}_t - \text{Capex}_t - \Del
 ### C. Discounting & Terminal Value
 $$\text{PV}(\text{FCFF}) = \sum_{t=1}^N \frac{\text{FCFF}_t}{(1 + \text{WACC})^t}$$
 $$\text{Terminal Value (Gordon Growth)} = \frac{\text{FCFF}_{N+1}}{\text{WACC} - g}$$
-$$\text{FCFF}_{N+1} = (\text{FCFF}_N + \Delta W_N) \times (1 + g) - W_N \times g$$
+$$\text{FCFF}_{N+1} = \left[\text{EBITDA}_N \times (1 + g) - d \times K_N\right] \times (1 - t) - g \times (K_N + W_N)$$
 $$\text{PV}(\text{Terminal Value}) = \frac{\text{Terminal Value}}{(1 + \text{WACC})^N}$$
 $$\text{Enterprise Value (EV)} = \text{PV}(\text{FCFF}) + \text{PV}(\text{Terminal Value})$$
 
-$W_N$ is working capital at the end of the forecast, less Other Liabilities where those grow with revenue, and $\Delta W_N$ is its change in the last forecast year. After the forecast the company grows at $g$, so working capital does too. Repeating $\Delta W_N$ instead would carry the last forecast year's faster growth on forever, overstating companies that collect cash as they grow and understating those that tie it up. The sensitivity table, the simulation, the market cross-check and both Excel models use the same rule.
+$K_N$ is fixed assets at the end of the forecast, $d$ their yearly depreciation rate, $t$ the tax rate, and $W_N$ working capital, less Other Liabilities where those grow with revenue. This is one more forecast year in which sales, fixed assets and working capital all grow at $g$: spending replaces what wears out, $d \times K_N$, and adds growth, $g \times K_N$. Repeating the last forecast year's cash flow instead would carry its spending and faster growth on forever, understating companies that are investing heavily and overstating those living off assets they are not replacing. Forecasting further years at $g$ gives the same value. The sensitivity table, the simulation, the market cross-check and both Excel models use the same rule.
 
 ### D. Enterprise Value to Equity Value Bridge
 $$\text{Equity Value} = \text{EV} - \text{Debt}_{\text{base}} + \text{Cash}_{\text{base}} - \text{Minority Interest} - \text{Preferred Stock}$$

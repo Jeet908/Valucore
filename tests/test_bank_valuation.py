@@ -104,6 +104,16 @@ def test_engine_value_equals_residual_income_and_balances():
     assert model.balance_sheet.total_assets[4:] == pytest.approx(forecast.closing_equity)
 
 
+def test_faster_growth_costs_a_bank_the_equity_it_needs():
+    """Across the whole table, growth is paid for with retained profit, as in the bank formula."""
+    model = _solve(_company())
+    forecast, table = bank_model.bank_forecast_of(model), model.sensitivity
+    for rate, row in zip(table.row_values, table.matrix):
+        expected = [bank_model.residual_income_value(forecast, rate, growth) / model.dcf_result.shares_outstanding
+                    for growth in table.col_values]
+        assert row == pytest.approx(expected, rel=0.02)
+
+
 def test_a_bank_earning_exactly_its_cost_of_equity_is_worth_book():
     rate = bank_model.average_roe(PROFIT, EQUITY)
     forecast = bank_model.forecast_bank(PROFIT, DIVIDENDS, EQUITY, rate, 0.025)

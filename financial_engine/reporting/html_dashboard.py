@@ -365,7 +365,8 @@ tr.highlight-row td {{ background: rgba(56, 189, 248, 0.08); font-weight: 600; }
           <tr><td>Cash & Equivalents</td>{''.join(f'<td>{v:,.1f}</td>' for v in m.balance_sheet.cash)}</tr>
           <tr><td>Accounts Receivable</td>{''.join(f'<td>{v:,.1f}</td>' for v in m.balance_sheet.receivables)}</tr>
           <tr><td>Inventory</td>{''.join(f'<td>{v:,.1f}</td>' for v in m.balance_sheet.inventory)}</tr>
-          <tr><td>Net Fixed Assets (PP&E)</td>{''.join(f'<td>{v:,.1f}</td>' for v in m.balance_sheet.net_fixed_assets)}</tr>
+          <tr><td>Net Fixed Assets (PP&E and Intangibles)</td>{''.join(f'<td>{v:,.1f}</td>' for v in m.balance_sheet.net_fixed_assets)}</tr>
+          <tr><td>Goodwill, Investments & Other Assets</td>{''.join(f'<td>{v:,.1f}</td>' for v in m.balance_sheet.other_assets)}</tr>
           <tr class="total-row"><td>TOTAL ASSETS</td>{''.join(f'<td>{v:,.1f}</td>' for v in m.balance_sheet.total_assets)}</tr>
           <tr class="header-row"><th colspan="{len(all_years)+1}" style="text-align:left;">LIABILITIES & SHAREHOLDERS EQUITY</th></tr>
           <tr><td>Accounts Payable</td>{''.join(f'<td>{v:,.1f}</td>' for v in m.balance_sheet.payables)}</tr>

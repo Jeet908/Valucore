@@ -147,3 +147,50 @@ def test_extraction_rejects_fewer_than_four_common_statement_years(monkeypatch):
 
     with pytest.raises(ValueError, match="at least 4"):
         LiveWebScraper._extract_live_company({"ticker": "EXAMPLE"})
+
+
+def _read(monkeypatch, income_rows=None, balance_rows=None, cash_rows=None, drop=()):
+    ticker = _fake_ticker()
+    for name, rows in (("income_stmt", income_rows), ("balance_sheet", balance_rows), ("cashflow", cash_rows)):
+        frame = getattr(ticker, name).drop(index=list(drop), errors="ignore")
+        for label, values in (rows or {}).items():
+            frame.loc[label] = values
+        setattr(ticker, name, frame)
+    monkeypatch.setitem(sys.modules, "yfinance", SimpleNamespace(Ticker=lambda symbol: ticker))
+    return LiveWebScraper._extract_live_company({"ticker": "EXAMPLE", "name": "Example", "industry": "Technology"})
+
+
+INCOME_ROW = "Depreciation And Amortization In Income Statement"
+FULL, IN_COSTS = [40e6, 44e6, 48e6, 52e6], [0.04, 0.044, 0.048, 0.052]
+
+
+@pytest.mark.parametrize("rows", [
+    {"income_rows": {"Reconciled Depreciation": FULL}},
+    {"cash_rows": {"Depreciation And Amortization": FULL}},
+])
+def test_depreciation_counted_in_cost_of_sales_is_not_missed(monkeypatch, rows):
+    """The income statement's own row often leaves out most of it."""
+    part, full = _read(monkeypatch), _read(monkeypatch, **rows)
+    assert part["historicals"]["depreciation"] == [0.01, 0.011, 0.012, 0.013]
+    assert full["historicals"]["depreciation"] == IN_COSTS
+    profit = [[h["revenue"][i] - h["cogs"][i] - h["other_expenses"][i] - h["depreciation"][i] for i in range(4)]
+              for h in (part["historicals"], full["historicals"])]
+    assert profit[0] == pytest.approx(profit[1]), "operating profit is as reported either way"
+
+
+PPE = {"Net PPE": [300e6, 320e6, 350e6, 400e6]}
+GOODWILL, BOTH = {"Goodwill": [200e6] * 4}, {"Goodwill And Other Intangible Assets": [280e6, 270e6, 260e6, 250e6]}
+
+
+@pytest.mark.parametrize("rows, patents", [
+    ({**GOODWILL, **BOTH, "Other Intangible Assets": [90e6] * 4}, [0.09] * 4),
+    ({**GOODWILL, **BOTH}, [0.08, 0.07, 0.06, 0.05]),
+    (BOTH, [0.0] * 4),  # nothing says how much of the total is goodwill
+    ({}, [0.0] * 4),
+])
+def test_patents_wear_out_and_goodwill_does_not(monkeypatch, rows, patents):
+    hist = _read(monkeypatch, balance_rows={**PPE, **rows})["historicals"]
+    assert hist["reported_intangibles"] == pytest.approx(patents)
+    assert hist["net_fixed_assets"] == pytest.approx([p / 1e9 + i for p, i in zip(PPE["Net PPE"], patents)])
+    owned = zip(*(hist[k] for k in ("cash", "receivables", "inventory", "net_fixed_assets", "other_assets")))
+    assert [sum(year) for year in owned] == pytest.approx(hist["total_assets"])

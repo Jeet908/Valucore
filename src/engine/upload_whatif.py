@@ -53,7 +53,8 @@ def _solve(saved: Dict[str, Any], drivers: ProjectedDrivers, hist: Dict[str, Any
     )
     ufcf = engine.dcf_engine.compute_ufcf(model)
     terminal = engine.dcf_engine.compute_terminal_value(
-        ufcf, wacc, vi["terminal_growth_rate"], ending=engine.dcf_engine.ending_working_capital(model),
+        ufcf, wacc, vi["terminal_growth_rate"],
+        year_after=engine.dcf_engine.year_after_forecast(model, drivers.depreciation_rate),
     )
     dcf = engine.dcf_engine.compute_dcf(
         ufcf, terminal, wacc, periods=model.periods,

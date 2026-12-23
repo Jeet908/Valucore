@@ -28,9 +28,8 @@ def _config(n_hist: int = 3) -> ModelConfiguration:
     data["metadata"].update(name="Alder Tools AG", ticker="ALDR", currency="CHF", currency_unit="CHF million",
                             shares_unit="million", description="Made-up company for tests",
                             historical_years=["FY22A", "FY23A", "FY24A", "FY25A"][-n_hist:])
-    owed = [30.0, 36.0, 41.0]  # not debt or supplier bills
-    data["historicals"].update(
-        other_liabilities=owed, net_fixed_assets=[n + o for n, o in zip(data["historicals"]["net_fixed_assets"], owed)])
+    # Owed, but not debt or supplier bills, and owned, but never wearing out.
+    data["historicals"].update(other_liabilities=[30.0, 36.0, 41.0], other_assets=[30.0, 36.0, 41.0])
     data["assumptions"]["other_liabilities_follow_revenue"] = n_hist == 4  # held flat in the three-year case
     if n_hist == 4:
         data["historicals"] = {k: [v[0] * 0.9, *v] for k, v in data["historicals"].items()}

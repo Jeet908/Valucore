@@ -37,6 +37,11 @@ def _discount_rate(ws, last: str) -> None:
         put(ws, row, 2, formula, fmt, bold=row == 13)
 
 
+def _tax_rate(spec: WorkbookSpec, year: str) -> str:
+    profit, tax = f"'{INCOME}'!{year}16", f"'{INCOME}'!{year}17"
+    return f"IF({profit}=0,0.25,{tax}/{profit})" if spec.dcf_uses_tax_paid else "$B$9"
+
+
 def _cash_flows(ws, spec: WorkbookSpec) -> str:
     """Free cash flow for each forecast year; returns the last year's column."""
     _heading(ws, 16, "UFCF TABLE")
@@ -47,10 +52,8 @@ def _cash_flows(ws, spec: WorkbookSpec) -> str:
         c, source = 2 + i, col(spec.first_projected + i)
         x = col(c)
         ws.cell(17, c, safe_text(period)).font = Font(bold=True)
-        profit, tax = f"'{INCOME}'!{source}16", f"'{INCOME}'!{source}17"
-        rate = f"IF({profit}=0,0.25,{tax}/{profit})" if spec.dcf_uses_tax_paid else "$B$9"
         formulas = {
-            18: f"='{INCOME}'!{source}14", 19: f"={x}18*{rate}", 20: f"={x}18-{x}19", 21: f"='{INCOME}'!{source}13",
+            18: f"='{INCOME}'!{source}14", 19: f"={x}18*{_tax_rate(spec, source)}", 20: f"={x}18-{x}19", 21: f"='{INCOME}'!{source}13",
             22: f"='{SCHEDULES}'!{source}14", 23: f"='{SCHEDULES}'!{source}10-'{SCHEDULES}'!{source}11",
             24: f"={x}20+{x}21-{x}22-{x}23",
             25: f"=1/(1+$B$13)^{i + 1}", 26: f"={x}24*{x}25",
@@ -62,14 +65,16 @@ def _cash_flows(ws, spec: WorkbookSpec) -> str:
 
 def _value(ws, spec: WorkbookSpec, last: str) -> None:
     latest, final = col(spec.first_projected - 1), col(spec.last_column)
+    kept = f"(1-{_tax_rate(spec, final)})"
+    fixed_assets, wear = f"'{SCHEDULES}'!{final}16", yearly("depreciation", final)
+    working_capital = f"('{SCHEDULES}'!{final}9-'{BALANCE}'!{final}16*{single('other_follow')})"
     _heading(ws, 28, "TERMINAL VALUE")
     _heading(ws, 37, "ENTERPRISE & EQUITY VALUE")
     rows = (
         (29, "Terminal Growth Rate (g)", f"={single('terminal_growth')}", S.pct_format),
-        (30, "Last Year UFCF", f"={last}24", S.currency_format),
-        (31, "Closing Working Capital, net of Growing Liabilities",
-         f"='{SCHEDULES}'!{final}9-'{BALANCE}'!{final}16*{single('other_follow')}", S.currency_format),
-        (32, "Next Year UFCF (all growing at g)", f"=(B30+{last}23)*(1+B29)-B31*B29", S.currency_format),
+        (30, "Next Year UFCF if Growth Stopped (CapEx = D&A)", f"=(B35-{fixed_assets}*{wear})*{kept}", S.currency_format),
+        (31, "Added per 100% Growth, less Assets Needed", f"=B35*{kept}-{fixed_assets}-{working_capital}", S.currency_format),
+        (32, "Next Year UFCF (all growing at g)", "=B30+B31*B29", S.currency_format),
         (33, "TV — Gordon Growth (used)", f"=B32/IF(B13<=B29,{MIN_RATE_GAP},B13-B29)", S.currency_format),
         (34, "Exit Multiple (EV/EBITDA)", f"={single('exit_multiple')}", '0.0"x"'),
         (35, "Last Year EBITDA", f"='{INCOME}'!{final}11", S.currency_format),
@@ -96,7 +101,7 @@ def _sensitivity(ws, last: str, n_years: int) -> None:
         put(ws, row, 1, f"=$B$13+({step})", S.pct_format, bold=True)
         for c in range(2, 2 + len(GROWTH_STEPS)):
             x = col(c)
-            put(ws, row, c, f'=IF($A{row}<={x}$47,"n/a",(NPV($A{row},$B$24:${last}$24)+(($B$30+${last}$23)*(1+{x}$47)-$B$31*{x}$47)'
+            put(ws, row, c, f'=IF($A{row}<={x}$47,"n/a",(NPV($A{row},$B$24:${last}$24)+($B$30+$B$31*{x}$47)'
                             f"/($A{row}-{x}$47)/(1+$A{row})^{n_years}-$B$41)/$B$43)")
 
 

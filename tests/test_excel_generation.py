@@ -39,11 +39,11 @@ def test_excel_generation(tmp_path):
 
     ws_bs = wb["BS"]
     assert ws_bs["F5"].value == "=CF!F19"
-    assert ws_bs["C17"].value == "=ROUND(C9-C16,6)"
+    assert ws_bs["C18"].value == "=ROUND(C10-C17,6)"
 
     ws_dcf = wb["DCF"]
     assert ws_dcf["C14"].value == "=Inputs!C47+Inputs!C48*Inputs!C49"
     assert ws_dcf["C37"].value == "=C35/C36"
 
     ws_chk = wb["Checks"]
-    assert ws_chk["C5"].value == '=IF(MAX(BS!C17:J17)-MIN(BS!C17:J17)<0.01,"OK","ERROR")'
+    assert ws_chk["C5"].value == '=IF(MAX(BS!C18:J18)-MIN(BS!C18:J18)<0.01,"OK","ERROR")'
