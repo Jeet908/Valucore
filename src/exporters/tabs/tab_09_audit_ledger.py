@@ -1,6 +1,6 @@
 """
 tab_09_audit_ledger.py
-Cryptographic SHA-256 Provenance & Lineage Ledger tab for Excel deliverables.
+Audit trail tab: fingerprints of the data and results, the balance check, and where each headline figure sits.
 """
 
 from __future__ import annotations
@@ -10,12 +10,13 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 from financial_engine.audit.provenance import LineageNode, build_provenance_ledger
+from src.exporters.model_checks import model_checks
 from src.exporters.styles import ExcelStyles as S
 
 
 def build_audit_ledger(wb: openpyxl.Workbook, engine_output: dict, normalized_financials=None, metadata: dict | None = None) -> str:
     """
-    Constructs the 09_Audit_&_Lineage_Ledger worksheet and sets workbook keywords metadata.
+    Constructs the 09_Audit_Trail worksheet and sets workbook keywords metadata.
     Returns the deterministic Merkle root SHA-256.
     """
     meta = metadata or {}
@@ -58,10 +59,9 @@ def build_audit_ledger(wb: openpyxl.Workbook, engine_output: dict, normalized_fi
         )
 
     merkle_root = provenance.stage_4_merkle_root_sha256
-    audit_passed = bool(meta.get("audit_passed", True))
-    max_disc = float(meta.get("max_discrepancy", 0.0) or 0.0)
+    balance, _ = model_checks(meta)
 
-    ws = wb.create_sheet("09_Audit_&_Lineage_Ledger")
+    ws = wb.create_sheet("09_Audit_Trail")
     ws.views.sheetView[0].showGridLines = True
 
     # Header styling
@@ -71,6 +71,7 @@ def build_audit_ledger(wb: openpyxl.Workbook, engine_output: dict, normalized_fi
     font_label = Font(name="Calibri", size=10, bold=True, color="333333")
     font_mono = Font(name="Consolas", size=9, bold=False, color="1F2937")
     font_mono_bold = Font(name="Consolas", size=9, bold=True, color="059669")
+    font_not_passed = Font(name="Consolas", size=9, bold=True, color="B91C1C")
     font_th = Font(name="Calibri", size=10, bold=True, color="FFFFFF")
 
     fill_navy = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
@@ -80,26 +81,21 @@ def build_audit_ledger(wb: openpyxl.Workbook, engine_output: dict, normalized_fi
     border_thin = Side(style="thin", color="E2E8F0")
     border_cell = Border(left=border_thin, right=border_thin, top=border_thin, bottom=border_thin)
 
-    ws["A1"] = "CRYPTOGRAPHIC SHA-256 AUDIT & LINEAGE LEDGER"
+    ws["A1"] = "AUDIT TRAIL"
     ws["A1"].font = font_title
-    ws["A2"] = f"Deterministic Big-4 Verifiability & Provenance Attestation — {company_name}"
+    ws["A2"] = f"{company_name}: fingerprints of the data and results, made by the software. This is not an audit."
     ws["A2"].font = font_subtitle
 
     # Section 1: Provenance Hashes Block
     ws["A4"] = "4-STAGE TAMPER-EVIDENT PROVENANCE CHAIN"
     ws["A4"].font = font_sec
 
-    inv_label = (
-        f"PASSED (Max Discrepancy: {max_disc:.6e})"
-        if audit_passed
-        else f"DISCREPANCY_DETECTED (Max Discrepancy: {max_disc:.6e})"
-    )
     provenance_rows = [
         ("Merkle Root SHA-256 (Stage 4)", provenance.stage_4_merkle_root_sha256, font_mono_bold),
         ("Stage 1: Raw Ingestion Input SHA-256", provenance.stage_1_raw_input_sha256, font_mono),
         ("Stage 2: Chart-of-Accounts Mapping SHA-256", provenance.stage_2_coa_mapping_sha256, font_mono),
         ("Stage 3: Solved 3-Statement & DCF Output SHA-256", provenance.stage_3_model_solve_sha256, font_mono),
-        ("Accounting Invariant Verification", inv_label, font_mono_bold),
+        (balance.name, balance.result, font_mono_bold if balance.passed else font_not_passed),
     ]
 
     for idx, (label, val, f_val) in enumerate(provenance_rows, start=5):
@@ -107,7 +103,7 @@ def build_audit_ledger(wb: openpyxl.Workbook, engine_output: dict, normalized_fi
         c = ws.cell(row=idx, column=2, value=val)
         c.font = f_val
         c.alignment = Alignment(horizontal="left", vertical="center")
-        if "PASSED" in str(val):
+        if label == balance.name and balance.passed:
             c.fill = fill_pass
 
     # Section 2: Lineage Table
@@ -155,7 +151,7 @@ def build_audit_ledger(wb: openpyxl.Workbook, engine_output: dict, normalized_fi
 
     # Embed Merkle Root into Workbook properties keywords
     try:
-        wb.properties.keywords = f"MerkleRoot:{merkle_root};AuditStatus:Verified;Invariants:6/6"
+        wb.properties.keywords = f"MerkleRoot:{merkle_root};BalanceCheck:{balance.result.split(' (')[0]}"
     except Exception:
         pass
 

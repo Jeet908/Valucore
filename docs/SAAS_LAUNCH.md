@@ -35,5 +35,5 @@ Do not accept public customer files or payments until these steps are complete:
 ## Customer Data Retention & Disclaimers
 
 - Uploads are limited to `25 MB` by default (`MAX_UPLOAD_BYTES`) and isolated under `DATA_DIR/accounts/<user_id>/jobs/<job_id>`.
-- Job workspaces on disk are automatically purged after **24 hours** (`JOB_RETENTION_HOURS=24`) by `_start_workspace_ttl_purger()`, while SHA-256 Merkle audit ledger records remain verifiable in the database.
+- Job workspaces on disk are automatically purged after **24 hours** (`JOB_RETENTION_HOURS=24`) by `_start_workspace_ttl_purger()`, while SHA-256 certificate records remain verifiable in the database.
 - ValuCore is an informational modeling tool, not investment, legal, tax, or accounting advice. Customers must independently review source data and assumptions.

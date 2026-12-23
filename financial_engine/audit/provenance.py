@@ -1,7 +1,6 @@
 """
 Cryptographic Provenance and SHA-256 Merkle Audit Ledger.
-Provides Big-4 verifiability and tamper-evident lineage linking every output
-metric to its underlying Trial Balance General Ledger voucher or SEC EDGAR XBRL tag.
+Fingerprints of what a valuation was run on and what it gave, so that a later change shows.
 """
 
 from __future__ import annotations
@@ -165,7 +164,7 @@ class ProvenanceChain:
         invariants_passed = self.invariant_status.get("all_passed", False) or (
             self.invariant_status.get("overall_status") == "PASSED"
         )
-        max_error = float(self.invariant_status.get("max_discrepancy", 0.0))
+        max_error = float(self.invariant_status.get("max_discrepancy") or 0.0)
         invariants_valid = invariants_passed and (max_error <= 1e-4)
 
         all_valid = stage_1_valid and nodes_valid and merkle_root_valid and invariants_valid
@@ -268,12 +267,7 @@ def build_provenance_ledger(
     stage_4_root = compute_merkle_root(
         certificate_leaves(job_id, (stage_1_hash, stage_2_hash, stage_3_hash), node_hashes))
 
-    inv_summary = invariant_status or {
-        "all_passed": True,
-        "overall_status": "PASSED",
-        "max_discrepancy": 0.0,
-        "checks_count": 6,
-    }
+    inv_summary = invariant_status or {"all_passed": False, "overall_status": "NOT_RUN", "max_discrepancy": None}
 
     return ProvenanceChain(
         job_id=job_id,

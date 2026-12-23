@@ -184,20 +184,19 @@ class _FallbackExecutivePackCompiler:
             c.rect(0, height - 70, width, 70, fill=True, stroke=False)
             c.setFillColor(colors.white)
             c.setFont("Helvetica-Bold", 16)
-            c.drawString(50, height - 45, "Scenario Analysis & Audit Gate Verification")
+            c.drawString(50, height - 45, "How the Model Works")
 
             c.setFillColor(colors.HexColor("#1e293b"))
             c.setFont("Helvetica-Bold", 13)
-            c.drawString(50, height - 100, "2. Institutional Audit Verification")
+            c.drawString(50, height - 100, "2. Method")
 
             c.setFont("Helvetica", 11)
             lines = [
                 "• Three-statement integrated loop: Dynamic linking of P&L, Balance Sheet, and Cash Flow.",
-                "• Balance Sheet identity check: Total Assets = Total Liabilities + Equity ($0.00 variance across all projection periods).",
-                "• Cash Flow calibration: CFO, CFI, CFF reconciled directly with cash balance continuity.",
+                "• No automatic checks were run for this short report. See the balance check row in the Excel model.",
                 "• DCF methodology: Unlevered Free Cash Flow (UFCF) discounted at calibrated WACC.",
-                "• Dual terminal value validation: Gordon Growth Model and EV/EBITDA exit multiple checked.",
-                "• Live dynamic Excel formulas: Zero hardcoded projections; full auditability in compiled .xlsx workbook.",
+                "• Terminal value: Gordon Growth Model.",
+                "• The Excel model holds the formulas behind the projections.",
             ]
             y = height - 130
             for line in lines:
@@ -239,7 +238,7 @@ class _FallbackExecutivePackCompiler:
             p = tf2.add_paragraph()
             p.text = f"Implied Share Price: {curr} {base_dcf.get('price_per_share', 0.0):,.2f} / share"
             p = tf2.add_paragraph()
-            p.text = "Fully integrated 3-statement forecast with zero formula audit errors."
+            p.text = "3-statement forecast. The formulas are in the Excel model."
 
             prs.save(str(path))
         except Exception:
@@ -553,7 +552,7 @@ async def live_scrape(req: LiveScrapeRequest):
 
         dashboard_rel_url = f"/artifacts/{ticker_slug}_live/{ticker_slug}_dashboard.html"
         memo_rel_url = f"/artifacts/{ticker_slug}_live/{ticker_slug}_investment_memo.md"
-        audit_rel_url = f"/artifacts/{ticker_slug}_live/{ticker_slug}_audit_certificate.json"
+        audit_rel_url = f"/artifacts/{ticker_slug}_live/{ticker_slug}_model_checks.json"
 
         zip_name = Path(pack.get("zip_path", "")).name if pack.get("zip_path") else ""
         xlsx_name = Path(pack.get("xlsx_path", "")).name if pack.get("xlsx_path") else ""

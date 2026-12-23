@@ -201,7 +201,7 @@ def review_quant_anomalies(
     has_high = any(a.severity == "HIGH" for a in anomalies)
     status = "critical" if has_high and len(anomalies) >= 2 else ("attention" if anomalies else "clean")
     summary = (
-        "All quantitative diagnostics within institutional guardrails."
+        "The automatic review found nothing unusual."
         if not anomalies
         else f"Flagged {len(anomalies)} quantitative review item(s): " + "; ".join(a.title for a in anomalies[:3]) + "."
     )
@@ -322,7 +322,7 @@ def generate_ic_thesis(
             "amber",
         ),
         (
-            "Valuation & Quant Guardrails",
+            "Valuation & Review",
             [
                 f"Intrinsic DCF implies {upside_str} at {wacc:.2%} WACC.",
                 f"Terminal Value accounts for {tv_share:.1f}% of Base Enterprise Value." if ev_base > 0 else None,

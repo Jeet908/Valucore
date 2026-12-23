@@ -1,4 +1,4 @@
-"""The audit annexure: one page a valuer can attach to a report and hand to anyone.
+"""The certificate annexure: one page a valuer can attach to a report and hand to anyone.
 
 Shared by the PDF and Word reports so both say the same thing. It states only what
 the system knows: where the numbers came from, which checks ran, and the IDs needed
@@ -10,22 +10,19 @@ import os
 from collections.abc import Mapping
 from typing import Any
 
-TITLE = "Annexure: audit certificate"
+from src.exporters.model_checks import model_checks
+
+TITLE = "Annexure: authenticity certificate"
 SCOPE_NOTE = (
     "This certificate shows what went into the model and lets anyone confirm the file is unchanged "
-    "since it was issued. It does not certify the conclusion of value, which is the valuer's own."
+    "since it was issued. The checks below are automatic checks run by the software. This is not an audit, and no "
+    "auditor has examined the figures. The conclusion of value is the valuer's own."
 )
 
 
 def verify_address() -> str:
     base = (os.environ.get("PUBLIC_APP_URL") or "").strip().rstrip("/")
     return f"{base}/verify" if base else "the /verify page on the ValuCore site"
-
-
-def _pass_fail(passed: bool | None) -> str:
-    if passed is None:
-        return "Not run"
-    return "Passed" if passed else "Failed"
 
 
 def source_label_for(company: Mapping[str, Any]) -> str:
@@ -46,14 +43,12 @@ def _source_line(meta: Mapping[str, Any]) -> str:
 
 
 def annexure_rows(meta: Mapping[str, Any], issued_on: str) -> list[tuple[str, str]] | None:
-    """Rows for the annexure, or None when no real audit certificate exists for this report."""
+    """Rows for the annexure, or None when no real certificate exists for this report."""
     certificate_id = str(meta.get("merkle_root_sha256") or "")
     if len(certificate_id) != 64:
         return None
     provenance = meta.get("provenance_ledger")
     source_hash = str(getattr(provenance, "stage_1_raw_input_sha256", "") or meta.get("source_sha256") or "")
-    max_disc = meta.get("max_discrepancy")
-    balanced = None if max_disc is None else float(max_disc) < 1e-4
     rows = [
         ("Company", str(meta.get("name") or "")),
         ("Issued on", issued_on),
@@ -63,11 +58,9 @@ def annexure_rows(meta: Mapping[str, Any], issued_on: str) -> list[tuple[str, st
         rows.append(("Source fingerprint (SHA-256)", "Not available: the source could not be re-read"))
     elif len(source_hash) == 64:
         rows.append(("Source fingerprint (SHA-256)", source_hash))
-    largest = "" if max_disc is None else f" (largest difference {float(max_disc):.2f})"
     rows += [
-        ("Balance sheet balances in every year", _pass_fail(balanced) + largest),
-        ("Excel formulas scanned for errors", _pass_fail(meta.get("formula_scan_clean"))),
-        ("Audit certificate ID (SHA-256)", certificate_id),
+        *((check.name, check.result) for check in model_checks(meta)),
+        ("Certificate ID (SHA-256)", certificate_id),
         ("How to check a copy", _how_to_check(meta)),
     ]
     return rows

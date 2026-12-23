@@ -11,7 +11,7 @@ python run_engine.py
 This single command automatically:
 1. Loads the benchmark Kaveri Foods corporate profile.
 2. Solves the 3-statement financial model across all historical and 5 projection periods.
-3. Audits all 6 core accounting identities (Balance Sheet, Cash Flow, Retained Earnings, Fixed Assets, Debt, Working Capital).
+3. Checks six accounting identities (Balance Sheet, Cash Flow, Retained Earnings, Fixed Assets, Debt, Working Capital).
 4. Solves DCF valuation, CAPM WACC, Trading Multiples, and Sponsor LBO screening.
 5. Runs 2D sensitivity analysis and 10,000 Monte Carlo stochastic simulation iterations.
 6. Generates institutional deliverables in the `artifacts/` folder:
@@ -19,7 +19,7 @@ This single command automatically:
    - `kaveri_dashboard.html`: Standalone interactive responsive web dashboard.
    - `kaveri_investment_memo.md`: Investment committee executive memo.
    - `kaveri_valuation_output.json`: Structured quantitative payload.
-   - `kaveri_audit_certificate.json`: Invariant audit verification certificate.
+   - `kaveri_model_checks.json`: How each accounting check came out.
 
 ---
 

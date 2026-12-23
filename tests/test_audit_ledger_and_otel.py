@@ -265,7 +265,7 @@ def test_public_audit_verification_endpoints():
 
 
 def test_excel_deliverable_provenance_tab_embedding():
-    """Verify that workbook compilation creates the 09_Audit_&_Lineage_Ledger tab with keywords."""
+    """Verify that workbook compilation creates the 09_Audit_Trail tab with keywords."""
     wb = openpyxl.Workbook()
     engine_output = {
         "Base": {
@@ -276,10 +276,10 @@ def test_excel_deliverable_provenance_tab_embedding():
 
     merkle_root = build_audit_ledger(wb, engine_output, metadata=meta)
     assert len(merkle_root) == 64
-    assert "09_Audit_&_Lineage_Ledger" in wb.sheetnames
+    assert "09_Audit_Trail" in wb.sheetnames
 
-    ws = wb["09_Audit_&_Lineage_Ledger"]
-    assert "CRYPTOGRAPHIC SHA-256 AUDIT & LINEAGE LEDGER" in ws["A1"].value
+    ws = wb["09_Audit_Trail"]
+    assert "AUDIT TRAIL" in ws["A1"].value
     assert ws["B5"].value == merkle_root
     assert "MerkleRoot:" in wb.properties.keywords
 

@@ -15,6 +15,7 @@ try:
 except ImportError:
     OPENPYXL_AVAILABLE = False
 
+from financial_engine.core.accounting import CHECK_TOLERANCE, difference_text
 from financial_engine.core.config import ModelConfiguration
 from financial_engine.audit.provenance import build_provenance_ledger
 from financial_engine.excel.styles import (
@@ -731,18 +732,18 @@ class InstitutionalExcelBuilder:
         ws_chk["B4"].font = font_section
         ws_chk["B5"] = "Balance sheet balances every year"
         ws_chk["B5"].font = font_formula
-        ws_chk["C5"] = f'=IF(MAX(BS!C18:{last}18)-MIN(BS!C18:{last}18)<0.01,"OK","ERROR")'
+        ws_chk["C5"] = f'=IF(MAX(BS!C18:{last}18,-MIN(BS!C18:{last}18))<{CHECK_TOLERANCE},"OK","ERROR")'
         ws_chk["C5"].font = Font(name="Calibri", size=12, bold=True, color="008000")
         ws_chk["C5"].alignment = align_center
 
         # ==========================================
-        # 9. Audit & Lineage Ledger Sheet
+        # 9. Audit Trail Sheet
         # ==========================================
-        ws_aud = wb.create_sheet(title="09_Audit_&_Lineage_Ledger")
+        ws_aud = wb.create_sheet(title="09_Audit_Trail")
         ws_aud.views.sheetView[0].showGridLines = True
-        ws_aud["B1"] = "CRYPTOGRAPHIC SHA-256 AUDIT & LINEAGE LEDGER"
+        ws_aud["B1"] = "AUDIT TRAIL"
         ws_aud["B1"].font = font_title
-        ws_aud["B2"] = "Deterministic Big-4 Verifiability & Provenance Attestation"
+        ws_aud["B2"] = "Fingerprints of the data and results, made by the software. This is not an audit."
         ws_aud["B2"].font = Font(name="Calibri", size=10, italic=True, color="595959")
 
         solved = self._solved_model()
@@ -769,18 +770,20 @@ class InstitutionalExcelBuilder:
         ws_aud["B4"] = "[Tamper-Evident Provenance Chain]"
         ws_aud["B4"].font = font_section
 
+        checks = f"{'Passed' if certificate.is_valid else 'Need review'} (largest difference {difference_text(max_discrepancy)})"
         p_items = [
             (5, "Merkle Root SHA-256 (Stage 4)", merkle_root, True),
             (6, "Stage 1: Raw Ingestion Input SHA-256", prov.stage_1_raw_input_sha256, False),
             (7, "Stage 2: Chart-of-Accounts Mapping SHA-256", prov.stage_2_coa_mapping_sha256, False),
             (8, "Stage 3: Solved 3-Statement & DCF Output SHA-256", prov.stage_3_model_solve_sha256, False),
-            (9, "Accounting checks", f"{certificate.overall_status} (Max Discrepancy: {max_discrepancy:.6e})", True),
+            (9, "Accounting checks", checks, True),
         ]
         for row, label, val, is_bold in p_items:
             ws_aud[f"B{row}"] = label
             ws_aud[f"B{row}"].font = font_section if is_bold else font_formula
             ws_aud[f"C{row}"] = val
-            ws_aud[f"C{row}"].font = Font(name="Consolas", size=9, bold=is_bold, color="008000" if is_bold else "000000")
+            colour = "B91C1C" if val == checks and not certificate.is_valid else "008000" if is_bold else "000000"
+            ws_aud[f"C{row}"].font = Font(name="Consolas", size=9, bold=is_bold, color=colour)
 
         ws_aud["B11"] = "[Line-Level Financial Deliverable Lineage Nodes]"
         ws_aud["B11"].font = font_section
@@ -800,7 +803,7 @@ class InstitutionalExcelBuilder:
             ws_aud.cell(row=idx, column=7, value=node.node_sha256).font = Font(name="Consolas", size=9)
 
         try:
-            wb.properties.keywords = f"MerkleRoot:{merkle_root};AuditStatus:{certificate.overall_status}"
+            wb.properties.keywords = f"MerkleRoot:{merkle_root};AccountingChecks:{certificate.overall_status}"
         except Exception:
             pass
 

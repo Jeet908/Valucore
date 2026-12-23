@@ -127,7 +127,7 @@ def main():
         ("4-Stage Cryptographic Provenance Chain & Gate Checks", test_four_stage_provenance_chain_integrity),
         ("Audit Ledger Database Persistence & Strict Tenant Isolation", test_audit_ledger_database_persistence_and_query_isolation),
         ("Public Audit Verification API Endpoints (/verify & /verify-hash)", test_public_audit_verification_endpoints),
-        ("Excel Deliverable Provenance Tab (09_Audit_&_Lineage_Ledger)", test_excel_deliverable_provenance_tab_embedding),
+        ("Excel Deliverable Provenance Tab (09_Audit_Trail)", test_excel_deliverable_provenance_tab_embedding),
         ("OpenTelemetry Observability, SLA Monitoring & Schema Drift", test_opentelemetry_observability_and_schema_drift),
         ("Regulatory Data Mesh Ingestion & SectorBenchmark Store", test_regulatory_mesh_multi_region_polling_and_benchmarks),
         ("Fernet Token Vault Encryption & Tenant Isolation", test_fernet_token_encryption_and_tenant_isolation),

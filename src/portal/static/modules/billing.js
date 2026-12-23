@@ -669,7 +669,7 @@ export async function syncERP(connectionId) {
             method: 'POST',
             headers: csrfHeaders()
         });
-        showToast('ERP Synchronization Completed! Monthly Board Pack compiled and verified.', 'success');
+        showToast('Sync finished. Your monthly Board Pack is ready.', 'success');
         if (typeof window._refreshJobHistory === 'function') {
             window._refreshJobHistory();
         }

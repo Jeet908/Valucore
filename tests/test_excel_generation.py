@@ -46,4 +46,4 @@ def test_excel_generation(tmp_path):
     assert ws_dcf["C37"].value == "=C35/C36"
 
     ws_chk = wb["Checks"]
-    assert ws_chk["C5"].value == '=IF(MAX(BS!C18:J18)-MIN(BS!C18:J18)<0.01,"OK","ERROR")'
+    assert ws_chk["C5"].value == '=IF(MAX(BS!C18:J18,-MIN(BS!C18:J18))<0.0001,"OK","ERROR")'

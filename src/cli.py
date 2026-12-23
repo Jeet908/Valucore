@@ -29,6 +29,7 @@ OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
 
 from financial_engine.core.fiscal_years import in_time_order, year_notes
 from src.ingestion.ingester import UniversalIngester
+from src.engine.balance_check import check_record, largest_balance_difference
 from src.engine.history import assumed_unit_notes
 from src.engine.orchestrator import ModelOrchestrator, _to_hist_dict
 from src.exporters.executive_pack import ExecutivePackCompiler
@@ -131,14 +132,7 @@ def process_file(
     base_eng = engine_output.get("Base") or engine_output.get("base") or {}
     mo = base_eng.get("model_output")
     dcf_b = base_eng.get("dcf") or base_eng.get("dcf_results") or {}
-    audit_passed = True
-    max_disc = 0.0
-    if mo and hasattr(mo, "bs_total_assets") and hasattr(mo, "bs_total_liab_equity") and mo.bs_total_assets:
-        for ta, tle in zip(mo.bs_total_assets, mo.bs_total_liab_equity):
-            diff = abs(float(ta) - float(tle))
-            if diff > max_disc:
-                max_disc = diff
-        audit_passed = max_disc < 1e-4
+    balance_record = check_record(largest_balance_difference(history, mo))
 
     from financial_engine.audit.provenance import build_provenance_ledger
 
@@ -171,12 +165,12 @@ def process_file(
         raw_input=raw_bytes,
         coa_mapping=coa_map,
         model_data=model_metrics,
-        invariant_status={"all_passed": audit_passed, "max_discrepancy": round(max_disc, 6)},
+        invariant_status=balance_record,
     )
     metadata["provenance_ledger"] = provenance
     metadata["merkle_root_sha256"] = provenance.stage_4_merkle_root_sha256
-    metadata["audit_passed"] = audit_passed
-    metadata["max_discrepancy"] = round(max_disc, 6)
+    metadata["audit_passed"] = balance_record["all_passed"]
+    metadata["max_discrepancy"] = balance_record["max_discrepancy"]
 
     print(f"[*] Compiling institutional 3-deliverable valuation pack into: {output_dir}")
     compiler = ExecutivePackCompiler()
@@ -206,8 +200,9 @@ def process_file(
     pack_res["engine_output"] = engine_output
     pack_res["normalized"] = normalized
     pack_res["provenance_ledger"] = provenance
-    pack_res["audit_passed"] = audit_passed
-    pack_res["max_discrepancy"] = round(max_disc, 6)
+    pack_res["audit_passed"] = balance_record["all_passed"]
+    pack_res["max_discrepancy"] = balance_record["max_discrepancy"]
+    pack_res["balance_record"] = balance_record
     pack_res["coa_mapping_report"] = (
         normalized.get("coa_mapping_report")
         if isinstance(normalized, dict)

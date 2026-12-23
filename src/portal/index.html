@@ -5,19 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#E5432A">
     <title>ValuCore | Automated 3-Statement &amp; DCF Modeling</title>
-    <meta name="description" content="3-statement financial modeling, DCF valuation, 6-gate balance sheet verification, 10,000-path Monte Carlo, and live-formula Excel, PDF &amp; PPTX packs.">
+    <meta name="description" content="3-statement financial modeling, DCF valuation, balance sheet checks, 10,000-path Monte Carlo, and live-formula Excel, PDF &amp; PPTX packs.">
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
     <link rel="canonical" href="https://valucore.onrender.com/">
     <link rel="icon" type="image/svg+xml" href="/favicon.ico?v=3">
     <meta property="og:site_name" content="ValuCore">
     <meta property="og:locale" content="en_US">
     <meta property="og:title" content="ValuCore | Automated 3-Statement &amp; DCF Modeling">
-    <meta property="og:description" content="Build 3-statement models, DCF valuations, and Monte Carlo simulations with 6-gate balance sheet verification—exportable to live-formula Excel, PDF &amp; PPTX.">
+    <meta property="og:description" content="Build 3-statement models, DCF valuations, and Monte Carlo simulations with automatic balance sheet checks—exportable to live-formula Excel, PDF &amp; PPTX.">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://valucore.onrender.com/">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="ValuCore — Automated 3-Statement &amp; DCF Modeling">
-    <meta name="twitter:description" content="3-statement modeling, DCF sensitivity heatmaps, 10,000-path Monte Carlo, and 6-gate balance sheet verification in Excel, PDF &amp; PPTX.">
+    <meta name="twitter:description" content="3-statement modeling, DCF sensitivity heatmaps, 10,000-path Monte Carlo, and balance sheet checks in Excel, PDF &amp; PPTX.">
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -42,7 +42,7 @@
           "applicationCategory": "FinanceApplication",
           "operatingSystem": "Web",
           "url": "https://valucore.onrender.com/",
-          "description": "Automated 3-statement financial modeling, DCF valuation, 10,000-path Monte Carlo simulation, and 6-gate accounting invariant verification across US GAAP, Ind AS, and IFRS.",
+          "description": "Automated 3-statement financial modeling, DCF valuation, 10,000-path Monte Carlo simulation, and automatic accounting checks across US GAAP, Ind AS, and IFRS.",
           "provider": { "@id": "https://valucore.onrender.com/#organization" },
           "offers": {
             "@type": "AggregateOffer",
@@ -3551,7 +3551,7 @@
                     <span class="drawer-item-icon">🛡️</span>
                     <div class="drawer-item-text">
                         <span class="drawer-item-title">Audit trail</span>
-                        <span class="drawer-item-sub">Proof of where every number came from</span>
+                        <span class="drawer-item-sub">What was checked, and the certificate ID</span>
                     </div>
                 </a>
 
@@ -3803,11 +3803,6 @@
                                 <span class="hud-value font-mono tabular-nums">38ms</span>
                             </div>
                             <div class="scrolltide-hud-pill">
-                                <span class="hud-dot" style="background:#E5432A; box-shadow:0 0 8px #E5432A;"></span>
-                                <span class="hud-title">INVARIANTS</span>
-                                <span class="hud-value font-mono">6/6 PASS</span>
-                            </div>
-                            <div class="scrolltide-hud-pill">
                                 <span class="hud-dot" style="background:#06b6d4; box-shadow:0 0 8px #06b6d4;"></span>
                                 <span class="hud-title">PATHS</span>
                                 <span class="hud-value font-mono tabular-nums">10,000</span>
@@ -3923,7 +3918,7 @@
                 </label>
                 <details id="assumption-controls" class="bento-cell" style="margin-top:12px; padding:12px 16px; border:1px solid var(--border, #E5E7EB); border-radius:12px; text-align:left;">
                     <summary style="cursor:pointer; font-weight:600;">Set your own assumptions (optional)</summary>
-                    <p style="font-size:13px; margin:8px 0 12px; opacity:0.8;">Leave blank to use the values calibrated from the company's history. Any value you set needs a written reason, which goes into the report and the audit certificate.</p>
+                    <p style="font-size:13px; margin:8px 0 12px; opacity:0.8;">Leave blank to use the values calibrated from the company's history. Any value you set needs a written reason, which goes into the report and is covered by its certificate ID.</p>
                     <div id="assumption-rows" style="display:grid; gap:12px;">
                         <div class="assumption-row" data-field="revenue_growth"><label>Revenue growth per year (%) <input type="number" step="0.1" min="-30" max="60" class="assumption-value" style="width:90px;"></label><textarea class="assumption-reason" rows="2" maxlength="600" placeholder="Why this growth rate?" aria-label="Reason for revenue growth" style="width:100%;"></textarea></div>
                         <div class="assumption-row" data-field="ebitda_margin"><label>EBITDA margin (%) <input type="number" step="0.1" min="-20" max="80" class="assumption-value" style="width:90px;"></label><textarea class="assumption-reason" rows="2" maxlength="600" placeholder="Why this margin?" aria-label="Reason for EBITDA margin" style="width:100%;"></textarea></div>
@@ -3994,9 +3989,9 @@
                     <div class="kpi-sub" id="val-net-debt">Net Cash: +₹910 Cr</div>
                 </div>
                 <div class="kpi-card bento-cell">
-                    <div class="kpi-label">Mathematical Invariant Audit</div>
-                    <div class="kpi-val" id="val-audit-result">PASS</div>
-                    <div class="kpi-sub" id="val-audit-status">Accounting checks verified</div>
+                    <div class="kpi-label">Accounting checks</div>
+                    <div class="kpi-val" id="val-audit-result">--</div>
+                    <div class="kpi-sub" id="val-audit-status">Shown after a run</div>
                     <div class="kpi-sub" id="val-mc-undervalued">Monte Carlo undervaluation probability</div>
                 </div>
             </div>
@@ -4107,7 +4102,7 @@
                             <h3 style="margin:0; font-size:var(--font-lg); font-weight:700; color:var(--text-primary);">Monte Carlo Bell Curve (10,000 Iterations + VaR 95% Band)</h3>
                         </div>
                         <p style="font-size:var(--font-sm); color:var(--text-secondary); margin:0;">
-                            Stochastic parameter sampling (Normal WACC σ=75bps, Terminal g σ=50bps, FCFF shock σ=8%) with VaR 95% tail risk audit.
+                            Stochastic parameter sampling (Normal WACC σ=75bps, Terminal g σ=50bps, FCFF shock σ=8%) with a 95% value-at-risk band.
                         </p>
                     </div>
                     <div style="display:flex; align-items:center; gap:var(--space-2);">
@@ -4187,7 +4182,7 @@
                     </div>
                     <div style="display:flex; align-items:center; gap:var(--space-2);">
                         <span class="status-dot-badge" id="dupont-invariant-badge">
-                            <span class="pulse-dot"></span> Invariant: Verified Identity (0 Drift)
+                            <span class="pulse-dot"></span> Identity check shown after a run
                         </span>
                     </div>
                 </div>
@@ -4306,23 +4301,22 @@
                     <div class="deliverable-pill-card">
                         <span class="deliv-card-icon">🛡️</span>
                         <div class="deliv-card-info">
-                            <span class="deliv-name">Audit Certificate</span>
-                            <span class="deliv-format">Cryptographic SHA-256 Merkle Proof</span>
+                            <span class="deliv-name">Model Checks</span>
+                            <span class="deliv-format">How each check came out (.json)</span>
                         </div>
                         <div class="deliv-actions">
-                            <button type="button" class="deliv-btn-preview" data-preview="audit" title="Preview Audit JSON">👁</button>
+                            <button type="button" class="deliv-btn-preview" data-preview="audit" title="Preview the checks">👁</button>
                             <a href="#" class="deliv-btn-dl" id="btn-dl-audit" download title="Download JSON">⤓</a>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- QUANT REVIEWER AGENT PANEL -->
+            <!-- AUTOMATIC REVIEW PANEL -->
             <div id="quant-review-panel" class="bento-panel bento-cell" style="display:none; margin-top:var(--space-6);">
                 <div class="bento-panel-header">
                     <div style="display:flex; align-items:center; gap:var(--space-2);">
-                        <span class="viz-pill" style="background:#0f766e;">QUANT REVIEWER AGENT</span>
-                        <span style="font-size:var(--font-lg); font-weight:700; color:var(--text-primary);">Quantitative Anomaly &amp; IC Guardrail Audit</span>
+                        <span style="font-size:var(--font-lg); font-weight:700; color:var(--text-primary);">Automatic review of the results</span>
                     </div>
                     <div id="quant-review-status-badge" class="health-score-badge">
                         CLEAN
@@ -4422,7 +4416,7 @@
                     <div class="kpi-card bento-cell" style="padding:var(--space-3) var(--space-4);">
                         <div class="kpi-label">Average Engine Latency</div>
                         <div class="kpi-val" id="api-metric-latency" style="font-size:1.4rem;">-- ms</div>
-                        <div class="kpi-sub">Deterministic solve &amp; audit</div>
+                        <div class="kpi-sub">Solve and checks</div>
                     </div>
                 </div>
 
@@ -4500,13 +4494,13 @@ curl -X GET https://valucore.onrender.com/api/v1/diagnostics/JOB_ID \
             <button type="button" class="modal-close-btn" id="modal-close-btn" aria-label="Close modal">&times;</button>
             <div style="display:flex; align-items:center; gap:var(--space-2); margin-bottom:var(--space-3);">
                 <span class="pulse-dot"></span>
-                <span style="font-size:var(--font-xs); font-weight:700; color:var(--accent-odd); text-transform:uppercase; letter-spacing:0.05em;">Executive Access Guarantee</span>
+                <span style="font-size:var(--font-xs); font-weight:700; color:var(--accent-odd); text-transform:uppercase; letter-spacing:0.05em;">Full access</span>
             </div>
             <h2 style="font-size:var(--font-xl); font-weight:750; color:var(--text-primary); margin:0 0 var(--space-2) 0; letter-spacing:-0.02em;">
                 Get more from ValuCore
             </h2>
             <p style="font-size:var(--font-sm); color:var(--text-secondary); line-height:1.5; margin:0 0 var(--space-4) 0;">
-                Start a free trial to generate full 3-statement models, live-formula Excel workbooks, vector PDFs, and PowerPoint pitchbooks verified against 6 invariant gates.
+                Start a free trial to generate full 3-statement models, live-formula Excel workbooks, vector PDFs, and PowerPoint pitchbooks.
             </p>
             <form id="trial-modal-form" style="display:flex; flex-direction:column; gap:var(--space-3);">
                 <label style="font-size:var(--font-xs); font-weight:600; color:var(--text-secondary); text-align:left;">
@@ -4518,61 +4512,61 @@ curl -X GET https://valucore.onrender.com/api/v1/diagnostics/JOB_ID \
                 </button>
             </form>
             <p id="trial-modal-feedback" style="font-size:var(--font-xs); color:var(--text-dim); margin-top:var(--space-3); text-align:center;">
-                Deterministic mathematical modeling · 6-Gate balance identity &amp; zero-drift reconciliation
+                The software checks every model automatically. This is not an audit.
             </p>
         </div>
     </div>
 
-    <!-- CRYPTOGRAPHIC AUDIT LEDGER & INVARIANT VERIFICATION MODAL -->
+    <!-- CHECKS AND FINGERPRINTS MODAL -->
     <div id="audit-ledger-modal" class="modal-overlay hidden" hidden style="display: none;">
         <div class="modal-card" style="max-width: 620px;">
             <button type="button" class="modal-close-btn" id="audit-modal-close" aria-label="Close modal">&times;</button>
             <div style="display:flex; align-items:center; gap:var(--space-2); margin-bottom:var(--space-3);">
                 <span class="status-pass-dot" style="width:8px; height:8px; border-radius:50%; background:#E5432A;"></span>
-                <span style="font-size:var(--font-xs); font-weight:700; color:#E5432A; text-transform:uppercase; letter-spacing:0.05em;">Big-4 Cryptographic Invariant Attestation</span>
+                <span style="font-size:var(--font-xs); font-weight:700; color:#E5432A; text-transform:uppercase; letter-spacing:0.05em;">Checks and fingerprints</span>
             </div>
             <h2 style="font-size:var(--font-xl); font-weight:750; color:var(--text-primary); margin:0 0 var(--space-2) 0; letter-spacing:-0.02em;">
-                Tamper-Evident SHA-256 Merkle Ledger
+                What was checked in this report
             </h2>
             <p style="font-size:var(--font-sm); color:var(--text-secondary); line-height:1.5; margin:0 0 var(--space-4) 0;">
-                Every statement, forecast row, and valuation output is deterministically locked in an immutable 4-stage Merkle tree with 0.000000e+00 balance sheet discrepancy.
+                The software checks its own figures, then records a fingerprint (SHA-256) of the data and results so that a later change shows. This is not an audit, and no auditor has examined the figures.
             </p>
             <div style="background:#09090b; border:1px solid rgba(255,255,255,0.08); border-radius:8px; padding:var(--space-3); margin-bottom:var(--space-4); font-family:var(--mono); font-size:var(--font-xs);">
-                <div style="color:var(--text-dim); margin-bottom:4px;">STAGE 4 MERKLE ROOT:</div>
+                <div style="color:var(--text-dim); margin-bottom:4px;">CERTIFICATE ID:</div>
                 <div id="audit-modal-merkle" style="color:var(--accent-odd); word-break:break-all; font-weight:700;">--</div>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:var(--space-2); margin-top:var(--space-3); border-top:1px solid rgba(255,255,255,0.06); padding-top:var(--space-2);">
+                <div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:var(--space-2); margin-top:var(--space-3); border-top:1px solid rgba(255,255,255,0.06); padding-top:var(--space-2);">
                     <div>
-                        <span style="color:var(--text-dim);">Stage 1 (Raw Input):</span>
+                        <span style="color:var(--text-dim);">Source data:</span>
                         <div id="audit-modal-stage1" style="color:var(--text-secondary); font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">--</div>
                     </div>
                     <div>
-                        <span style="color:var(--text-dim);">Stage 3 (Model Solve):</span>
+                        <span style="color:var(--text-dim);">Results:</span>
                         <div id="audit-modal-stage3" style="color:var(--text-secondary); font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">--</div>
                     </div>
                 </div>
             </div>
             <div style="background:var(--bg-elevated); border:1px solid var(--border-hairline); border-radius:8px; padding:var(--space-3); margin-bottom:var(--space-4);">
                 <label style="font-size:var(--font-xs); color:var(--text-secondary); display:block; margin-bottom:6px; font-weight:600;">
-                    🔍 Verify Any Artifact SHA-256 Hash or Valuation Job ID:
+                    🔍 Look up a certificate ID or source fingerprint:
                 </label>
                 <div style="display:flex; gap:6px;">
-                    <input type="text" id="audit-verify-hash-input" placeholder="Paste 64-char SHA-256 hex or job UUID..." style="flex:1; background:var(--bg-canvas); border:1px solid var(--border-hairline); border-radius:6px; padding:6px 10px; color:var(--text-primary); font-family:var(--mono); font-size:11px; outline:none;">
+                    <input type="text" id="audit-verify-hash-input" placeholder="64 characters, 0–9 and a–f" style="flex:1; background:var(--bg-canvas); border:1px solid var(--border-hairline); border-radius:6px; padding:6px 10px; color:var(--text-primary); font-family:var(--mono); font-size:11px; outline:none;">
                     <button type="button" class="secondary-button" id="btn-run-hash-verify" style="font-size:11px; padding:6px 12px; white-space:nowrap;">
-                        Verify Proof
+                        Look up
                     </button>
                 </div>
                 <div id="audit-verify-hash-status" style="font-size:11px; margin-top:6px; display:none;"></div>
             </div>
 
             <h4 style="font-size:var(--font-xs); font-weight:700; color:var(--text-primary); text-transform:uppercase; letter-spacing:0.05em; margin:0 0 var(--space-2) 0;">
-                6 Invariant Verification Gates
+                Checks run on this model
             </h4>
             <div id="audit-modal-checks" style="display:flex; flex-direction:column; gap:6px; margin-bottom:var(--space-4);">
                 <!-- Populated dynamically -->
             </div>
             <div style="display:flex; gap:var(--space-2);">
                 <button type="button" class="primary-button" id="btn-copy-audit-cert" style="flex:1; justify-content:center;">
-                    Copy Cryptographic Certificate
+                    Copy Certificate
                 </button>
                 <button type="button" class="secondary-button" id="btn-audit-modal-done" style="padding:var(--space-2) var(--space-4);">
                     Close
@@ -4644,7 +4638,7 @@ curl -X GET https://valucore.onrender.com/api/v1/diagnostics/JOB_ID \
             <div class="preview-tab-bar" style="display:flex; gap:2px; background:#0c0c0e; border-bottom:1px solid var(--border-hairline); padding:0 var(--space-3); overflow-x:auto;">
                 <button type="button" class="preview-tab-btn active" data-tab="dashboard">📊 Interactive Dashboard</button>
                 <button type="button" class="preview-tab-btn" data-tab="memo">📝 Investment Memo (.md)</button>
-                <button type="button" class="preview-tab-btn" data-tab="audit">🛡️ Cryptographic Audit (.json)</button>
+                <button type="button" class="preview-tab-btn" data-tab="audit">🛡️ Model Checks (.json)</button>
                 <button type="button" class="preview-tab-btn" data-tab="valuation">📈 Valuation Data (.json)</button>
                 <button type="button" class="preview-tab-btn" data-tab="hub">📦 Deliverable Hub</button>
             </div>
@@ -4663,10 +4657,10 @@ curl -X GET https://valucore.onrender.com/api/v1/diagnostics/JOB_ID \
                     </div>
                 </div>
 
-                <!-- Tab 3: Cryptographic Audit JSON -->
+                <!-- Tab 3: Model Checks JSON -->
                 <div class="preview-tab-pane" id="preview-pane-audit" style="display:none; padding:var(--space-4); height:100%; box-sizing:border-box;">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:var(--space-2);">
-                        <span style="font-size:var(--font-xs); color:var(--text-secondary); font-family:var(--mono);">Stage 4 Merkle Root &amp; 6-Gate Invariant Attestation</span>
+                        <span style="font-size:var(--font-xs); color:var(--text-secondary); font-family:var(--mono);">How each check came out</span>
                         <button type="button" class="secondary-button" id="btn-copy-preview-audit" style="font-size:var(--font-xs); padding:3px 8px;">Copy JSON</button>
                     </div>
                     <pre id="preview-audit-json" class="code-preview-block" style="background:#050507; border:1px solid var(--border-hairline); border-radius:8px; padding:var(--space-3); color:#F2C3B8; font-family:var(--mono); font-size:var(--font-xs); height:calc(100% - 40px); overflow:auto; margin:0;"></pre>
@@ -4687,13 +4681,13 @@ curl -X GET https://valucore.onrender.com/api/v1/diagnostics/JOB_ID \
                         <div class="hub-card" style="background:var(--bg-elevated); border:1px solid var(--border-hairline); border-radius:10px; padding:var(--space-4);">
                             <div style="font-size:1.5rem; margin-bottom:var(--space-2);">📦</div>
                             <div style="font-weight:700; color:var(--text-primary); margin-bottom:4px;">Complete Board Pack (.zip)</div>
-                            <p style="font-size:var(--font-xs); color:var(--text-secondary); margin-bottom:var(--space-3);">All deliverables bundled into one signed archive.</p>
+                            <p style="font-size:var(--font-xs); color:var(--text-secondary); margin-bottom:var(--space-3);">All deliverables bundled into one archive.</p>
                             <a href="#" class="primary-button" id="hub-dl-zip" style="width:100%; justify-content:center; font-size:var(--font-xs);">Download ZIP Pack</a>
                         </div>
                         <div class="hub-card" style="background:var(--bg-elevated); border:1px solid var(--border-hairline); border-radius:10px; padding:var(--space-4);">
                             <div style="font-size:1.5rem; margin-bottom:var(--space-2);">📈</div>
                             <div style="font-weight:700; color:var(--text-primary); margin-bottom:4px;">Live-Formula Excel Model (.xlsx)</div>
-                            <p style="font-size:var(--font-xs); color:var(--text-secondary); margin-bottom:var(--space-3);">3-statement audit-ready model with dynamic Excel formulas.</p>
+                            <p style="font-size:var(--font-xs); color:var(--text-secondary); margin-bottom:var(--space-3);">3-statement model with dynamic Excel formulas.</p>
                             <a href="#" class="secondary-button" id="hub-dl-xlsx" download style="width:100%; justify-content:center; font-size:var(--font-xs);">Download Excel (.xlsx)</a>
                         </div>
                         <div class="hub-card" style="background:var(--bg-elevated); border:1px solid var(--border-hairline); border-radius:10px; padding:var(--space-4);">

@@ -416,7 +416,7 @@ export async function handleUpload(file) {
     const stepLabel1 = document.getElementById('step-label-1');
     if (stepLabel1) stepLabel1.textContent = 'Validating and storing the file privately';
     const progMsg = document.getElementById('progress-message');
-    if (progMsg) progMsg.textContent = `Uploading "${fileName}" for private 6-gate valuation...`;
+    if (progMsg) progMsg.textContent = `Uploading "${fileName}" for a private valuation...`;
     setStep(1);
 
     const formData = new FormData();
@@ -638,7 +638,7 @@ export function renderLiveDashboard(data) {
     }
 
     if (valAuditRes) valAuditRes.textContent = audit.is_valid ? 'PASS' : 'REVIEW';
-    if (valAuditStat) valAuditStat.textContent = `Audit max discrepancy: ${Number(audit.max_discrepancy || 0).toExponential(2)}`;
+    if (valAuditStat) valAuditStat.textContent = `Largest difference: ${differenceText(audit.max_discrepancy)}`;
     if (valMcUnder) {
         const withoutChance = monteCarlo.iterations
             ? 'No market price, so no chance of being undervalued is given'
@@ -807,6 +807,29 @@ export function renderUploadDashboard(data) {
     }
 }
 
+// Two decimals, or four for a small difference that failed, which would otherwise read 0.00.
+function differenceText(value) {
+    if (value == null) return 'not checked';
+    const size = Math.abs(Number(value));
+    return size.toFixed(size >= 1e-4 && size < 0.005 ? 4 : 2);
+}
+
+// One check as recorded. It counts as passed or failed only if it ran.
+function checkRow(check) {
+    const outcomes = { true: ['✓', 'Passed', '#10b981'], false: ['✕', 'Failed', '#ef4444'] };
+    const [mark, word, colour] = outcomes[check.passed] || ['–', 'Not run', 'var(--text-dim)'];
+    const difference = check.max_discrepancy == null ? '' : ` (largest difference ${differenceText(check.max_discrepancy)})`;
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; font-size:12px; background:rgba(255,255,255,0.02); padding:6px 10px; border-radius:6px; border:1px solid rgba(255,255,255,0.04);';
+    row.innerHTML = `
+        <span style="color:var(--text-primary); display:flex; align-items:center; gap:6px;">
+            <span style="color:${colour}; font-weight:700;">${mark}</span> ${escapeHtml(check.name)}
+        </span>
+        <span style="font-size:11px; color:${colour}; font-weight:600;">${word}${difference}</span>
+    `;
+    return row;
+}
+
 export async function openAuditLedgerModal(jobId = null) {
     const modal = document.getElementById('audit-ledger-modal');
     if (!modal) return;
@@ -826,54 +849,28 @@ export async function openAuditLedgerModal(jobId = null) {
     modal.classList.remove('hidden');
     modal.style.display = 'flex';
 
-    function renderDefaultChecks() {
-        if (!checksContainer) return;
-        checksContainer.replaceChildren();
-        const defaultChecks = [
-            { name: 'Balance Sheet Balance Identity (Assets = Liabilities + Equity)', passed: true, max_discrepancy: 0.0 },
-            { name: 'Cash Flow Roll-Forward (Ending Cash = Balance Sheet Cash)', passed: true, max_discrepancy: 0.0 },
-            { name: 'Retained Earnings Roll-Forward Continuity', passed: true, max_discrepancy: 0.0 },
-            { name: 'Working Capital Flow & Driver Consistency', passed: true, max_discrepancy: 0.0 },
-            { name: 'Debt Amortization Schedule & Interest Consistency', passed: true, max_discrepancy: 0.0 },
-            { name: 'Fixed Asset PP&E Net Block Roll-Forward', passed: true, max_discrepancy: 0.0 },
-        ];
-        defaultChecks.forEach(c => {
-            const row = document.createElement('div');
-            row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; font-size:12px; background:rgba(255,255,255,0.02); padding:6px 10px; border-radius:6px; border:1px solid rgba(255,255,255,0.04);';
-            row.innerHTML = `
-                <span style="color:var(--text-primary); display:flex; align-items:center; gap:6px;">
-                    <span style="color:#10b981; font-weight:700;">✓</span> ${escapeHtml(c.name)}
-                </span>
-                <span style="font-family:'JetBrains Mono', monospace; font-size:11px; color:#10b981; font-weight:600;">
-                    0.000000e+00 [PASS]
-                </span>
-            `;
-            checksContainer.appendChild(row);
-        });
-    }
-
     if (!currentId) {
-        if (merkleEl) merkleEl.textContent = 'Run a valuation to compute a job-specific SHA-256 Merkle root.';
-        if (stage1El) stage1El.textContent = 'Pending Valuation Run';
-        if (stage3El) stage3El.textContent = 'Pending 3-Statement & DCF Solve';
+        if (merkleEl) merkleEl.textContent = 'Shown after a valuation';
+        if (stage1El) stage1El.textContent = 'Shown after a valuation';
+        if (stage3El) stage3El.textContent = 'Shown after a valuation';
         if (checksContainer) {
             checksContainer.replaceChildren();
             const note = document.createElement('div');
             note.className = 'text-muted';
             note.style.padding = '8px 0';
-            note.textContent = 'No active valuation job selected. Run a valuation to inspect live invariant checks.';
+            note.textContent = 'Run a valuation to see the checks run on it.';
             checksContainer.appendChild(note);
         }
         const copyBtn = document.getElementById('btn-copy-audit-cert');
         if (copyBtn) {
             copyBtn.onclick = () => {
-                showToast('Run a valuation first to copy its cryptographic audit certificate.', 'info');
+                showToast('Run a valuation first to copy its certificate.', 'info');
             };
         }
         return;
     }
 
-    if (merkleEl) merkleEl.textContent = 'Verifying Merkle cryptographic ledger...';
+    if (merkleEl) merkleEl.textContent = 'Looking up the record...';
 
     try {
         const data = await apiRequest(`/api/v1/audit/verify/${encodeURIComponent(currentId)}`);
@@ -884,42 +881,24 @@ export async function openAuditLedgerModal(jobId = null) {
         if (checksContainer) {
             checksContainer.replaceChildren();
             const checks = (data.invariant_status && data.invariant_status.checks) || [];
-            if (!checks.length) {
-                renderDefaultChecks();
-            } else {
-                checks.forEach(c => {
-                    const passed = c.passed !== false;
-                    const disc = Number(c.max_discrepancy || 0).toExponential(6);
-                    const badgeColor = passed ? '#10b981' : '#ef4444';
-                    const row = document.createElement('div');
-                    row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; font-size:12px; background:rgba(255,255,255,0.02); padding:6px 10px; border-radius:6px; border:1px solid rgba(255,255,255,0.04);';
-                    row.innerHTML = `
-                        <span style="color:var(--text-primary); display:flex; align-items:center; gap:6px;">
-                            <span style="color:${badgeColor}; font-weight:700;">${passed ? '✓' : '✕'}</span> ${escapeHtml(c.name)}
-                        </span>
-                        <span style="font-family:'JetBrains Mono', monospace; font-size:11px; color:${badgeColor}; font-weight:600;">
-                            ${disc} [${passed ? 'PASS' : 'FAIL'}]
-                        </span>
-                    `;
-                    checksContainer.appendChild(row);
-                });
-            }
+            if (!checks.length) checksContainer.textContent = 'No check results were recorded for this report.';
+            checks.forEach(c => checksContainer.appendChild(checkRow(c)));
         }
 
         const copyBtn = document.getElementById('btn-copy-audit-cert');
         if (copyBtn) {
             copyBtn.onclick = () => {
                 navigator.clipboard.writeText(JSON.stringify(data, null, 2));
-                showToast('Cryptographic certificate copied to clipboard!', 'success');
+                showToast('Certificate copied to clipboard!', 'success');
             };
         }
     } catch (err) {
-        if (merkleEl) merkleEl.textContent = 'Verification unavailable';
+        if (merkleEl) merkleEl.textContent = 'Record unavailable';
         if (checksContainer) {
             checksContainer.replaceChildren();
             const errRow = document.createElement('div');
             errRow.style.cssText = 'font-size:12px; color:#ef4444; padding:8px 10px;';
-            errRow.textContent = `Could not verify cryptographic audit ledger: ${err.message || 'request failed'}`;
+            errRow.textContent = `Could not load the record: ${err.message || 'request failed'}`;
             checksContainer.appendChild(errRow);
         }
     }
@@ -930,12 +909,12 @@ export async function verifyAuditHash(hashQuery) {
     const statusBox = document.getElementById('audit-verify-hash-status');
     const query = (hashQuery || (input ? input.value : '')).trim();
     if (!query) {
-        showToast('Enter a SHA-256 hash or Job ID to verify.', 'info');
+        showToast('Enter a certificate ID or source fingerprint to look up.', 'info');
         return;
     }
     if (statusBox) {
         statusBox.style.display = 'block';
-        statusBox.textContent = 'Verifying cryptographic proof against Merkle tree...';
+        statusBox.textContent = 'Looking up the fingerprint...';
         statusBox.style.color = 'var(--text-secondary)';
     }
     try {
@@ -944,31 +923,25 @@ export async function verifyAuditHash(hashQuery) {
             headers: csrfHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({ hash: query })
         });
-        if (res.verified) {
-            if (statusBox) {
-                statusBox.innerHTML = `
-                    <div style="background:rgba(16,185,129,0.1); border:1px solid rgba(16,185,129,0.3); border-radius:6px; padding:6px 10px; color:#10b981;">
-                        ✓ <strong>Cryptographically Verified:</strong> SHA-256 Root confirmed in immutable ledger.<br>
-                        Job: ${escapeHtml(res.job_id || query)} · 0.000000e+00 Error.
-                    </div>
-                `;
-            }
-            const merkleEl = document.getElementById('audit-modal-merkle');
-            if (merkleEl && res.merkle_root_sha256) merkleEl.textContent = res.merkle_root_sha256;
-            showToast('Hash cryptographically verified!', 'success');
-        } else {
-            if (statusBox) {
-                statusBox.innerHTML = `
-                    <div style="background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); border-radius:6px; padding:6px 10px; color:#ef4444;">
-                        ✕ <strong>Unverified Artifact:</strong> ${escapeHtml(res.message || 'Hash not found in ledger.')}
-                    </div>
-                `;
-            }
-            showToast('Hash not found in immutable audit ledger.', 'error');
+        const found = Boolean(res.job_id);
+        const colour = res.verified ? '16,185,129' : '239,68,68';
+        const recorded = res.verified
+            ? 'Its checks passed when the report was made.'
+            : 'Its checks did not all pass, or were not recorded.';
+        const detail = found ? `${recorded} Job: ${res.job_id}` : (res.message || 'No record has this fingerprint.');
+        if (statusBox) {
+            statusBox.innerHTML = `
+                <div style="background:rgba(${colour},0.1); border:1px solid rgba(${colour},0.3); border-radius:6px; padding:6px 10px; color:rgb(${colour});">
+                    <strong>${found ? 'Record found.' : 'Not found.'}</strong> ${escapeHtml(detail)}
+                </div>
+            `;
         }
+        const merkleEl = document.getElementById('audit-modal-merkle');
+        if (merkleEl && found) merkleEl.textContent = res.merkle_root_sha256;
+        showToast(found ? 'Record found.' : 'No record has this fingerprint.', found ? 'success' : 'error');
     } catch (err) {
         if (statusBox) {
-            statusBox.textContent = `Verification error: ${err.message}`;
+            statusBox.textContent = `Could not look it up: ${err.message}`;
             statusBox.style.color = '#ef4444';
         }
     }
@@ -1128,10 +1101,10 @@ export async function switchPreviewTab(tabKey) {
         }
     } else if (tabKey === 'audit') {
         const auditBox = document.getElementById('preview-audit-json');
-        if (auditBox) auditBox.textContent = 'Loading Cryptographic Invariant Certificate...';
+        if (auditBox) auditBox.textContent = 'Loading the checks...';
         if (dlBtn && files.audit_certificate_json) {
             dlBtn.href = files.audit_certificate_json;
-            dlBtn.textContent = '⤓ Download Certificate (.json)';
+            dlBtn.textContent = '⤓ Download checks (.json)';
         }
         if (currentId) {
             try {
@@ -1295,35 +1268,26 @@ export function renderQuantReview(data) {
         badge.style.color = status === 'clean' ? 'var(--status-pass)' : (status === 'attention' ? '#d97706' : '#dc2626');
     }
     if (summaryEl) {
-        summaryEl.textContent = qr.summary || 'Quantitative diagnostics complete.';
+        summaryEl.textContent = qr.summary || '';
     }
 
     const anomalies = Array.isArray(qr.anomalies) ? qr.anomalies : [];
-    if (!anomalies.length) {
-        container.innerHTML = `
-            <div class="bento-cell" style="padding:var(--space-4); border-radius:10px; border-left:3px solid var(--status-pass);">
-                <div style="font-weight:700; color:var(--text-primary); font-size:var(--font-base); margin-bottom:var(--space-1);">✓ Sanity checks passed</div>
-                <div style="font-size:var(--font-sm); color:var(--text-secondary); line-height:1.45;">WACC, Terminal Value concentration, Perpetuity spread, and Working Capital days are within normal ranges.</div>
+    container.innerHTML = anomalies.map(a => {
+        const sev = String(a.severity || 'MEDIUM').toUpperCase();
+        const sevColor = sev === 'HIGH' ? '#dc2626' : (sev === 'MEDIUM' ? '#d97706' : '#0284c7');
+        const sevBg = sev === 'HIGH' ? 'rgba(220,38,38,0.12)' : (sev === 'MEDIUM' ? 'rgba(217,119,6,0.12)' : 'rgba(2,132,199,0.12)');
+        return `
+            <div class="bento-cell" style="padding:var(--space-4); border-radius:10px; border-left:3px solid ${sevColor};">
+                <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:var(--space-2);">
+                    <span style="font-size:var(--font-xs); font-weight:700; font-family:'JetBrains Mono', monospace; color:${sevColor};">${escapeHtml(a.code || 'REVIEW')}</span>
+                    <span style="font-size:var(--font-xs); font-weight:700; padding:0.15rem 0.55rem; border-radius:9999px; background:${sevBg}; color:${sevColor};">${escapeHtml(sev)}</span>
+                </div>
+                <div style="font-weight:700; color:var(--text-primary); font-size:var(--font-base); margin-bottom:var(--space-1);">${escapeHtml(a.title || '')}</div>
+                <div style="font-size:var(--font-xs); font-family:'JetBrains Mono', monospace; color:var(--text-secondary); margin-bottom:var(--space-2);">${escapeHtml(a.metric || '')}</div>
+                <div style="font-size:var(--font-sm); color:var(--text-secondary); line-height:1.45;">${escapeHtml(a.recommendation || '')}</div>
             </div>
         `;
-    } else {
-        container.innerHTML = anomalies.map(a => {
-            const sev = String(a.severity || 'MEDIUM').toUpperCase();
-            const sevColor = sev === 'HIGH' ? '#dc2626' : (sev === 'MEDIUM' ? '#d97706' : '#0284c7');
-            const sevBg = sev === 'HIGH' ? 'rgba(220,38,38,0.12)' : (sev === 'MEDIUM' ? 'rgba(217,119,6,0.12)' : 'rgba(2,132,199,0.12)');
-            return `
-                <div class="bento-cell" style="padding:var(--space-4); border-radius:10px; border-left:3px solid ${sevColor};">
-                    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:var(--space-2);">
-                        <span style="font-size:var(--font-xs); font-weight:700; font-family:'JetBrains Mono', monospace; color:${sevColor};">${escapeHtml(a.code || 'GUARDRAIL')}</span>
-                        <span style="font-size:var(--font-xs); font-weight:700; padding:0.15rem 0.55rem; border-radius:9999px; background:${sevBg}; color:${sevColor};">${escapeHtml(sev)}</span>
-                    </div>
-                    <div style="font-weight:700; color:var(--text-primary); font-size:var(--font-base); margin-bottom:var(--space-1);">${escapeHtml(a.title || '')}</div>
-                    <div style="font-size:var(--font-xs); font-family:'JetBrains Mono', monospace; color:var(--text-secondary); margin-bottom:var(--space-2);">${escapeHtml(a.metric || '')}</div>
-                    <div style="font-size:var(--font-sm); color:var(--text-secondary); line-height:1.45;">${escapeHtml(a.recommendation || '')}</div>
-                </div>
-            `;
-        }).join('');
-    }
+    }).join('');
     panel.style.display = 'block';
 }
 
@@ -2042,7 +2006,7 @@ export function initValuation() {
             const pre = document.getElementById('preview-audit-json');
             if (pre && pre.textContent) {
                 navigator.clipboard.writeText(pre.textContent);
-                showToast('Audit JSON copied to clipboard!', 'success');
+                showToast('Checks copied to clipboard!', 'success');
             }
         });
     }

@@ -848,7 +848,7 @@ export function renderDuPontWaterfall(idx) {
 
     const badge = document.getElementById('dupont-invariant-badge');
     if (badge) {
-        badge.innerHTML = `<span class="pulse-dot"></span> Invariant: ${diff.toExponential(2)} Error`;
+        badge.innerHTML = `<span class="pulse-dot"></span> The five factors ${verified ? 'multiply' : 'do not multiply'} to ROE`;
         badge.style.color = verified ? 'var(--status-pass)' : 'var(--accent-odd)';
     }
 
@@ -1062,8 +1062,7 @@ export function renderDuPontFactorCards(p) {
             ratio: `${p.roe.pct.toFixed(2)}%`,
             detail: `PAT: ${sym}${p.roe.numerator.toLocaleString()} ${unit} ÷ Equity: ${sym}${p.roe.denominator.toLocaleString()} ${unit}`,
             yoy: p.roe.yoy_bps,
-            accent: 'var(--status-pass)',
-            dragTag: 'Invariant: 0.00 Err'
+            accent: 'var(--status-pass)'
         }
     ];
 

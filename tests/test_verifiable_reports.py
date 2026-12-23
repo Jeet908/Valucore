@@ -69,7 +69,7 @@ def test_annexure_states_source_checks_and_ids():
     assert rows["Source fingerprint (SHA-256)"] == "cd" * 32
     assert rows["Balance sheet balances in every year"].startswith("Passed (largest difference 0.00)")
     assert rows["Excel formulas scanned for errors"] == "Passed"
-    assert rows["Audit certificate ID (SHA-256)"] == CERT
+    assert rows["Certificate ID (SHA-256)"] == CERT
 
 
 def test_uploaded_report_pdf_ends_with_the_real_certificate(tally_xlsx, tmp_path):  # noqa: F811

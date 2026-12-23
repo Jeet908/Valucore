@@ -143,7 +143,7 @@ def test_portal_ui_and_memo_include_quant_reviewer():
 
     model = FinancialEngine.from_template("kaveri_foods").solve(run_mc=True, mc_iterations=100)
     memo_md = ExecutiveMemoGenerator(model).render()
-    assert "## 7. Quant Reviewer Agent & IC Guardrails" in memo_md
+    assert "## 7. Automatic review" in memo_md
 
 
 def test_coa_agent_llm_fallback_label_only_and_guardrails(monkeypatch):

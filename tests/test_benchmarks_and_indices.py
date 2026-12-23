@@ -23,8 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def test_accounting_benchmark_runner_and_reports():
     """
-    Verify python benchmarks/run_benchmark.py executes with 0.000000e+00 Balance Sheet Error
-    across Ind AS, US GAAP, and IFRS, achieving a 100% (18/18) 6-gate invariant pass rate.
+    The benchmark passes all six accounting checks for each sample company, and reports only what it measured.
     """
     results = run_benchmark()
     assert results is not None
@@ -33,13 +32,12 @@ def test_accounting_benchmark_runner_and_reports():
 
     summary = results["summary"]
     det = summary["deterministic_engine"]
-    llm = summary["generic_llm_baseline"]
 
     # 1. Zero Balance Sheet Discrepancy Assertion
     assert det["max_balance_sheet_error"] == 0.0, f"Engine produced non-zero BS error: {det['max_balance_sheet_error']}"
     assert det["accounting_invariant_pass_rate_pct"] == 100.0
-    assert det["excel_formula_errors"] == 0
-    assert det["sha256_lineage_coverage_pct"] == 100.0
+    assert (det["invariants_passed"], det["total_invariants"]) == (18, 18)
+    assert not {"excel_formula_errors", "sha256_lineage_coverage_pct"} & set(det)
 
     # 2. Verify all 3 global regimes are represented
     regime_ids = [r["regime_id"] for r in results["regimes"]]
@@ -62,6 +60,7 @@ def test_accounting_benchmark_runner_and_reports():
 
     report_text = report_file.read_text(encoding="utf-8")
     assert "0.000000e+00" in report_text
+    assert "18 of 18 accounting checks passed" in report_text and "no LLM was run" in report_text
     assert "Balance Sheet Max Discrepancy" in report_text
     assert "India Ind AS / Schedule III" in report_text
     assert "US GAAP" in report_text

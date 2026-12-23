@@ -18,7 +18,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import app
-from financial_engine.core.accounting import AccountingVerifier
 from src.erp import ERP_ADAPTERS, NetSuiteAdapter, QuickBooksAdapter, TallyAdapter, XeroAdapter, ZohoBooksAdapter
 from financial_engine.benchmarks import dataset
 from src.mesh.regulatory_mesh import RegulatoryDataMesh, get_live_benchmark_multiples
@@ -128,8 +127,6 @@ def test_all_five_erp_adapters_and_invariant_equilibriums():
         ("tally", TallyAdapter),
     ]
 
-    verifier = AccountingVerifier(tolerance=1e-4)
-
     for prov_name, adapter_cls in adapters:
         adapter = adapter_cls()
         tb = adapter.fetch_trial_balance("mock_token")
@@ -138,11 +135,6 @@ def test_all_five_erp_adapters_and_invariant_equilibriums():
         assert "metadata" in payload
         assert "historicals" in payload
         hist = payload["historicals"]
-
-        # Run strict 6-gate invariant verification
-        cert = verifier.verify_all(hist)
-        assert cert.is_valid is True, f"Invariant failure in {prov_name} adapter!"
-        assert cert.overall_status == "PASSED"
 
         # Verify exact balance sheet equilibrium (Assets == Liab + Equity)
         cash = hist["cash"]

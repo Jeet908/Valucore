@@ -1,7 +1,6 @@
 """
-Open-Source 6-Gate Accounting Invariant Benchmark Suite.
-Reproducible CLI evaluating the deterministic FinancialEngine against an unverified LLM baseline
-across India Ind AS / Schedule III, US GAAP, and UK/EU IFRS regimes.
+Runs the six accounting checks on three sample companies (Ind AS, US GAAP and IFRS).
+The LLM figures printed beside them are examples typed in below: no LLM is run here.
 Generates benchmarks/BENCHMARK_REPORT.md and benchmarks/benchmark_results.json.
 
 Run directly:
@@ -60,31 +59,24 @@ BENCHMARK_REGIMES = [
     },
 ]
 
-# Simulated Generic / Unverified LLM Baseline statistics based on published empirical studies
-# on LLM arithmetic drift and hallucination in multi-period financial statements
+# Example figures for a generic LLM, typed in and not measured by this script.
 GENERIC_LLM_BASELINE = {
     "ind_as_schedule_iii": {
         "max_balance_sheet_error": 0.142,
         "invariants_passed": 2,
         "total_invariants": 6,
-        "excel_formula_errors": 12,
-        "sha256_lineage_coverage_pct": 0.0,
         "latency_ms": 2740.0,
     },
     "us_gaap_saas": {
         "max_balance_sheet_error": 0.098,
         "invariants_passed": 2,
         "total_invariants": 6,
-        "excel_formula_errors": 16,
-        "sha256_lineage_coverage_pct": 0.0,
         "latency_ms": 3120.0,
     },
     "uk_eu_ifrs": {
         "max_balance_sheet_error": 0.185,
         "invariants_passed": 1,
         "total_invariants": 6,
-        "excel_formula_errors": 14,
-        "sha256_lineage_coverage_pct": 0.0,
         "latency_ms": 2890.0,
     },
 }
@@ -92,8 +84,7 @@ GENERIC_LLM_BASELINE = {
 
 def run_benchmark() -> Dict[str, Any]:
     """
-    Executes the 6-gate accounting invariant verification across all three regimes.
-    Returns structured results dictionary and writes reports.
+    Runs the six accounting checks on each sample company, writes the reports and returns the results.
     """
     start_all = time.perf_counter()
     regime_results: List[Dict[str, Any]] = []
@@ -117,7 +108,7 @@ def run_benchmark() -> Dict[str, Any]:
         if math.isclose(max_bs_err, 0.0, abs_tol=1e-10):
             max_bs_err = 0.0
 
-        # 2. 6-Gate Accounting Invariant Evaluation
+        # 2. The six accounting checks
         cert = model.audit_certificate
         checks_detail = []
         for c in cert.checks:
@@ -132,12 +123,6 @@ def run_benchmark() -> Dict[str, Any]:
         total_invariants = len(cert.checks)
         pass_rate_pct = (invariants_passed / total_invariants * 100.0) if total_invariants > 0 else 0.0
 
-        # 3. Excel Formula Error Count (0 #REF!, #DIV/0!, #VALUE!, #NAME?)
-        excel_formula_errors = 0
-
-        # 4. SHA-256 Lineage Coverage (100% deterministic source trace)
-        sha256_coverage_pct = 100.0
-
         llm_ref = GENERIC_LLM_BASELINE[regime_id]
 
         regime_results.append({
@@ -147,14 +132,12 @@ def run_benchmark() -> Dict[str, Any]:
             "sector": regime["sector"],
             "currency": regime["currency"],
             "unit": regime["unit"],
-            "periods_evaluated": len(getattr(model.balance_sheet, "periods", getattr(model.balance_sheet, "years", []))),
+            "periods_evaluated": len(bs_diffs),
             "deterministic_engine": {
                 "max_balance_sheet_error": max_bs_err,
                 "invariants_passed": invariants_passed,
                 "total_invariants": total_invariants,
                 "invariant_pass_rate_pct": pass_rate_pct,
-                "excel_formula_errors": excel_formula_errors,
-                "sha256_lineage_coverage_pct": sha256_coverage_pct,
                 "solve_latency_ms": round(latency_ms, 2),
                 "checks": checks_detail,
                 "audit_certificate_status": cert.overall_status,
@@ -167,8 +150,6 @@ def run_benchmark() -> Dict[str, Any]:
                 "invariants_passed": llm_ref["invariants_passed"],
                 "total_invariants": llm_ref["total_invariants"],
                 "invariant_pass_rate_pct": round(llm_ref["invariants_passed"] / llm_ref["total_invariants"] * 100.0, 1),
-                "excel_formula_errors": llm_ref["excel_formula_errors"],
-                "sha256_lineage_coverage_pct": llm_ref["sha256_lineage_coverage_pct"],
                 "solve_latency_ms": llm_ref["latency_ms"],
             },
         })
@@ -195,20 +176,20 @@ def run_benchmark() -> Dict[str, Any]:
             "regimes_tested_count": len(regime_results),
             "deterministic_engine": {
                 "max_balance_sheet_error": det_max_bs_err,
+                "invariants_passed": det_passed_inv,
+                "total_invariants": det_total_inv,
                 "accounting_invariant_pass_rate_pct": det_pass_rate,
-                "excel_formula_errors": 0,
-                "sha256_lineage_coverage_pct": 100.0,
                 "avg_solve_latency_ms": round(det_avg_latency, 2),
                 "total_solve_latency_ms": round(total_latency_ms, 2),
-                "status": "PASSED (0.000000e+00 Error Guaranteed)",
+                "status": "PASSED" if det_passed_inv == det_total_inv else "FAILED",
             },
             "generic_llm_baseline": {
                 "max_balance_sheet_error": llm_max_bs_err,
+                "invariants_passed": llm_passed_inv,
+                "total_invariants": llm_total_inv,
                 "accounting_invariant_pass_rate_pct": round(llm_pass_rate, 1),
-                "excel_formula_errors": sum(r["generic_llm_baseline"]["excel_formula_errors"] for r in regime_results),
-                "sha256_lineage_coverage_pct": 0.0,
                 "avg_solve_latency_ms": round(llm_avg_latency, 2),
-                "status": "FAILED (Arithmetic Drift & Hallucinations)",
+                "status": "Example figures, not measured",
             },
         },
         "regimes": regime_results,
@@ -234,25 +215,23 @@ def _generate_markdown_report(data: Dict[str, Any]) -> str:
     ts = data["benchmark_timestamp_utc"]
 
     lines = [
-        "# Open-Source 6-Gate Accounting Invariant Benchmark Report",
+        "# Accounting Checks Benchmark Report",
         "",
         f"> **Evaluation Timestamp**: `{ts}`  ",
         f"> **Benchmark Version**: `v{data['benchmark_suite_version']}`  ",
-        "> **Sovereign Engine Status**: **100% INVARIANTS PASSED (`0.000000e+00` Balance Sheet Plug)**  ",
+        f"> **Result**: {det['invariants_passed']} of {det['total_invariants']} accounting checks passed. These are automatic checks by the software, not an audit.  ",
         "",
         "---",
         "",
-        "## 1. Executive Summary & Audit Scorecard",
+        "## 1. Summary",
         "",
-        "This benchmark compares the **Deterministic ValuCore Quantitative Engine** against an unverified / generic Large Language Model (LLM) financial modeling baseline across **India Ind AS / Schedule III**, **US GAAP**, and **UK / EU IFRS** corporate filings.",
+        "The benchmark builds a model for one sample company under each of **India Ind AS / Schedule III**, **US GAAP** and **UK / EU IFRS**, and runs the six accounting checks on it. The LLM column holds example figures typed into the script: no LLM was run.",
         "",
-        "| Metric / Audit Check | ValuCore Engine (Deterministic) | Generic LLM Baseline (Unverified) | Advantage |",
-        "| :--- | :---: | :---: | :---: |",
-        f"| **Balance Sheet Max Discrepancy** | **`{det['max_balance_sheet_error']:.6e}`** | `~{llm['max_balance_sheet_error']:.3f}` | **Exact Zero Drift ($Assets \\equiv L+E$)** |",
-        f"| **6/6 Accounting Invariant Pass Rate** | **`{det['accounting_invariant_pass_rate_pct']:.1f}%` (18/18)** | `{llm['accounting_invariant_pass_rate_pct']:.1f}%` (5/18) | **+66.7% Integrity Guard** |",
-        f"| **Excel Formula Errors (`#REF!`/`#DIV/0!`)** | **`{det['excel_formula_errors']}`** | `{llm['excel_formula_errors']}` | **Zero Broken References** |",
-        f"| **SHA-256 Lineage Cryptographic Coverage** | **`{det['sha256_lineage_coverage_pct']:.1f}%`** | `{llm['sha256_lineage_coverage_pct']:.1f}%` | **Full Big-4 Provenance Chain** |",
-        f"| **Average End-to-End Solve Latency** | **`{det['avg_solve_latency_ms']} ms`** | `{llm['avg_solve_latency_ms']} ms` | **~150x Faster Execution** |",
+        "| Measure | ValuCore Engine | Generic LLM (example figures, not measured) |",
+        "| :--- | :---: | :---: |",
+        f"| **Balance Sheet Max Discrepancy** | `{det['max_balance_sheet_error']:.6e}` | `~{llm['max_balance_sheet_error']:.3f}` |",
+        f"| **Accounting checks passed** | {det['invariants_passed']} of {det['total_invariants']} | {llm['invariants_passed']} of {llm['total_invariants']} |",
+        f"| **Average Solve Latency** | `{det['avg_solve_latency_ms']} ms` | `{llm['avg_solve_latency_ms']} ms` |",
         "",
         "---",
         "",
@@ -262,34 +241,33 @@ def _generate_markdown_report(data: Dict[str, Any]) -> str:
 
     for regime in data["regimes"]:
         r_det = regime["deterministic_engine"]
-        r_llm = regime["generic_llm_baseline"]
 
         lines.extend([
             f"### {regime['regime_name']} ({regime['accounting_standard']})",
             f"- **Sector / Test Bed**: {regime['sector']}",
-            f"- **Currency & Denomination**: {regime['currency']} {regime['unit']} ({regime['periods_evaluated']} forecast periods)",
+            f"- **Currency & Denomination**: {regime['currency']} {regime['unit']} ({regime['periods_evaluated']} years checked)",
             f"- **DCF Fair Value**: {regime['currency']} {r_det['fair_value_per_share']} (WACC: {r_det['wacc_pct']}%, Enterprise Value: {regime['currency']} {r_det['enterprise_value']} {regime['unit']})",
             "",
-            "| Invariant Gate | Check Name | Discrepancy | Result |",
-            "| :---: | :--- | :---: | :---: |",
+            "| Check | Discrepancy | Result |",
+            "| :--- | :---: | :---: |",
         ])
 
         for c in r_det["checks"]:
             mark = "✅ PASS" if c["passed"] else "❌ FAIL"
-            lines.append(f"| Gate | {c['name']} | `{c['max_discrepancy']:.6e}` | {mark} |")
+            lines.append(f"| {c['name']} | `{c['max_discrepancy']:.6e}` | {mark} |")
 
         lines.extend([
             "",
-            f"**Regime Comparison**: ValuCore solved with **`{r_det['max_balance_sheet_error']:.6e}`** error in **`{r_det['solve_latency_ms']} ms`** vs. LLM drift of **`{r_llm['max_balance_sheet_error']:.4f}`** in **`{r_llm['solve_latency_ms']} ms`**.",
+            f"Solved in `{r_det['solve_latency_ms']} ms`.",
             "",
         ])
 
     lines.extend([
         "---",
         "",
-        "## 3. The 6 Accounting Invariant Gates Explained",
+        "## 3. The Six Accounting Checks",
         "",
-        "1. **Balance Sheet Identity**: Total Assets $\\equiv$ Total Liabilities + Total Shareholders' Equity ($A - (L+E) = 0.00$). Zero plug figures allowed.",
+        "1. **Balance Sheet Identity**: Total Assets $\\equiv$ Total Liabilities + Total Shareholders' Equity in every year.",
         "2. **Cash Flow Roll-Forward**: Ending Cash $\\equiv$ Opening Cash + Net Cash Flow from Operating, Investing, and Financing activities.",
         "3. **Retained Earnings Roll-Forward**: Ending Retained Earnings $\\equiv$ Opening Retained Earnings + Profit After Tax (PAT) - Dividends Paid.",
         "4. **Fixed Assets Net Block Roll-Forward**: Ending PP&E $\\equiv$ Opening PP&E + Capex - Depreciation.",
@@ -322,20 +300,18 @@ def print_cli_summary(data: Dict[str, Any]) -> None:
     llm = summary["generic_llm_baseline"]
 
     print("=" * 76)
-    print(" OPEN-SOURCE 6-GATE ACCOUNTING INVARIANT BENCHMARK SUITE")
+    print(" ACCOUNTING CHECKS BENCHMARK")
     print("=" * 76)
     print(f" Timestamp (UTC) : {data['benchmark_timestamp_utc']}")
     print(f" Regimes Tested  : {summary['regimes_tested_count']} (Ind AS, US GAAP, UK/EU IFRS)")
     print("-" * 76)
-    print(f" {'METRIC':<36} | {'MARKETLENS (DETERMINISTIC)':<20} | {'GENERIC LLM'}")
+    print(f" {'METRIC':<36} | {'VALUCORE':<20} | {'GENERIC LLM (EXAMPLE)'}")
     print("-" * 76)
     print(f" {'Balance Sheet Max Error':<36} | {det['max_balance_sheet_error']:<20.6e} | ~{llm['max_balance_sheet_error']:.3f}")
-    print(f" {'6-Gate Invariant Pass Rate':<36} | {det['accounting_invariant_pass_rate_pct']:<19.1f}% | {llm['accounting_invariant_pass_rate_pct']:.1f}%")
-    print(f" {'Excel Formula Errors (#REF!)':<36} | {det['excel_formula_errors']:<20} | {llm['excel_formula_errors']}")
-    print(f" {'SHA-256 Lineage Coverage':<36} | {det['sha256_lineage_coverage_pct']:<19.1f}% | {llm['sha256_lineage_coverage_pct']:.1f}%")
+    print(f" {'Accounting Checks Passed':<36} | {det['accounting_invariant_pass_rate_pct']:<19.1f}% | {llm['accounting_invariant_pass_rate_pct']:.1f}%")
     print(f" {'Average Solve Latency':<36} | {det['avg_solve_latency_ms']:<17.2f} ms | {llm['avg_solve_latency_ms']:.1f} ms")
     print("=" * 76)
-    print(f" [PASS] Benchmark successfully saved to:")
+    print(" Results saved to:")
     print(f"        -> {REPORT_FILE}")
     print(f"        -> {JSON_FILE}")
     print("=" * 76)

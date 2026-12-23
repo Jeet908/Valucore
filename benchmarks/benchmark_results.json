@@ -1,24 +1,24 @@
 {
   "benchmark_suite_version": "2.0.0",
-  "benchmark_timestamp_utc": "2026-12-07T15:06:10.883111+00:00",
+  "benchmark_timestamp_utc": "2026-12-23T13:09:13.850292+00:00",
   "summary": {
     "regimes_tested_count": 3,
     "deterministic_engine": {
       "max_balance_sheet_error": 0.0,
+      "invariants_passed": 18,
+      "total_invariants": 18,
       "accounting_invariant_pass_rate_pct": 100.0,
-      "excel_formula_errors": 0,
-      "sha256_lineage_coverage_pct": 100.0,
-      "avg_solve_latency_ms": 3.1,
-      "total_solve_latency_ms": 9.4,
-      "status": "PASSED (0.000000e+00 Error Guaranteed)"
+      "avg_solve_latency_ms": 2.59,
+      "total_solve_latency_ms": 7.92,
+      "status": "PASSED"
     },
     "generic_llm_baseline": {
       "max_balance_sheet_error": 0.185,
+      "invariants_passed": 5,
+      "total_invariants": 18,
       "accounting_invariant_pass_rate_pct": 27.8,
-      "excel_formula_errors": 42,
-      "sha256_lineage_coverage_pct": 0.0,
       "avg_solve_latency_ms": 2916.67,
-      "status": "FAILED (Arithmetic Drift & Hallucinations)"
+      "status": "Example figures, not measured"
     }
   },
   "regimes": [
@@ -29,15 +29,13 @@
       "sector": "Indian FMCG & Agribusiness (INR Crores)",
       "currency": "INR",
       "unit": "Crores",
-      "periods_evaluated": 0,
+      "periods_evaluated": 8,
       "deterministic_engine": {
         "max_balance_sheet_error": 0.0,
         "invariants_passed": 6,
         "total_invariants": 6,
         "invariant_pass_rate_pct": 100.0,
-        "excel_formula_errors": 0,
-        "sha256_lineage_coverage_pct": 100.0,
-        "solve_latency_ms": 2.29,
+        "solve_latency_ms": 3.94,
         "checks": [
           {
             "name": "Balance Sheet Balance Identity",
@@ -77,8 +75,8 @@
           }
         ],
         "audit_certificate_status": "PASSED",
-        "fair_value_per_share": 251.64,
-        "enterprise_value": 2486.94,
+        "fair_value_per_share": 266.57,
+        "enterprise_value": 2636.17,
         "wacc_pct": 11.59
       },
       "generic_llm_baseline": {
@@ -86,8 +84,6 @@
         "invariants_passed": 2,
         "total_invariants": 6,
         "invariant_pass_rate_pct": 33.3,
-        "excel_formula_errors": 12,
-        "sha256_lineage_coverage_pct": 0.0,
         "solve_latency_ms": 2740.0
       }
     },
@@ -98,15 +94,13 @@
       "sector": "Enterprise Cloud & SaaS (USD Millions)",
       "currency": "USD",
       "unit": "Millions",
-      "periods_evaluated": 0,
+      "periods_evaluated": 8,
       "deterministic_engine": {
         "max_balance_sheet_error": 0.0,
         "invariants_passed": 6,
         "total_invariants": 6,
         "invariant_pass_rate_pct": 100.0,
-        "excel_formula_errors": 0,
-        "sha256_lineage_coverage_pct": 100.0,
-        "solve_latency_ms": 1.99,
+        "solve_latency_ms": 1.68,
         "checks": [
           {
             "name": "Balance Sheet Balance Identity",
@@ -146,8 +140,8 @@
           }
         ],
         "audit_certificate_status": "PASSED",
-        "fair_value_per_share": 131.44,
-        "enterprise_value": 3135.98,
+        "fair_value_per_share": 137.25,
+        "enterprise_value": 3281.16,
         "wacc_pct": 10.78
       },
       "generic_llm_baseline": {
@@ -155,8 +149,6 @@
         "invariants_passed": 2,
         "total_invariants": 6,
         "invariant_pass_rate_pct": 33.3,
-        "excel_formula_errors": 16,
-        "sha256_lineage_coverage_pct": 0.0,
         "solve_latency_ms": 3120.0
       }
     },
@@ -167,15 +159,13 @@
       "sector": "Heavy Industrial & Aerospace (GBP/EUR Millions)",
       "currency": "GBP",
       "unit": "Millions",
-      "periods_evaluated": 0,
+      "periods_evaluated": 8,
       "deterministic_engine": {
         "max_balance_sheet_error": 0.0,
         "invariants_passed": 6,
         "total_invariants": 6,
         "invariant_pass_rate_pct": 100.0,
-        "excel_formula_errors": 0,
-        "sha256_lineage_coverage_pct": 100.0,
-        "solve_latency_ms": 5.02,
+        "solve_latency_ms": 2.16,
         "checks": [
           {
             "name": "Balance Sheet Balance Identity",
@@ -215,8 +205,8 @@
           }
         ],
         "audit_certificate_status": "PASSED",
-        "fair_value_per_share": 11.06,
-        "enterprise_value": 315.89,
+        "fair_value_per_share": 20.11,
+        "enterprise_value": 451.59,
         "wacc_pct": 9.07
       },
       "generic_llm_baseline": {
@@ -224,8 +214,6 @@
         "invariants_passed": 1,
         "total_invariants": 6,
         "invariant_pass_rate_pct": 16.7,
-        "excel_formula_errors": 14,
-        "sha256_lineage_coverage_pct": 0.0,
         "solve_latency_ms": 2890.0
       }
     }

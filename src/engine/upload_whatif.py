@@ -12,12 +12,12 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from financial_engine.reporting.pain_points import diagnose, diagnose_pain_points
+from src.engine.balance_check import largest_balance_difference
 from src.engine.drivers import ProjectedDrivers
 from src.engine.model3s import _last
 from src.engine.orchestrator import ModelOrchestrator, _to_hist_dict, valuation_date_net_debt
 
 UPLOAD_MODEL_FILE = "upload_model.json"
-BALANCE_TOLERANCE = 1e-4
 MAX_MARGIN = 0.99
 
 # The reported lines each diagnostic needs. Without them it is left out, not computed from zeros.
@@ -66,7 +66,7 @@ def _solve(saved: Dict[str, Any], drivers: ProjectedDrivers, hist: Dict[str, Any
         "value_per_share": dcf["price_per_share"],
         "fcff_total": sum(ufcf),
         "wacc": wacc,
-        "max_discrepancy": max(abs(a - b) for a, b in zip(model.bs_total_assets, model.bs_total_liab_equity)),
+        "max_discrepancy": largest_balance_difference(hist, model),
     }
 
 

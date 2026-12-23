@@ -1,11 +1,19 @@
 """
-Accounting identity verifier and model audit certificate generator.
+Accounting identity checks on a solved model, and the record of how they came out.
 """
 
 from dataclasses import dataclass, field
 import math
 from typing import List, Dict, Any
 from financial_engine.core.exceptions import AccountingIdentityViolation
+
+BANK_EQUITY_CHECK = "Equity grows by profit less payouts in every forecast year"
+CHECK_TOLERANCE = 1e-4
+
+
+def difference_text(difference: float) -> str:
+    """Two decimals, or four for a small difference that fails a check, which would otherwise read 0.00."""
+    return f"{difference:,.4f}" if CHECK_TOLERANCE <= difference < 0.005 else f"{difference:,.2f}"
 
 
 @dataclass
@@ -26,7 +34,7 @@ class AuditCertificate:
     def summary(self) -> str:
         lines = [
             "=" * 60,
-            "FINANCIAL MODEL ACCOUNTING INTEGRITY AUDIT CERTIFICATE",
+            "ACCOUNTING CHECKS (run by the software, not an audit)",
             "=" * 60,
             f"Overall Status: {self.overall_status}",
             "-" * 60,
@@ -43,7 +51,7 @@ class AuditCertificate:
 class AccountingVerifier:
     """Verifies all structural accounting identities across all years."""
 
-    def __init__(self, tolerance: float = 1e-4):
+    def __init__(self, tolerance: float = CHECK_TOLERANCE):
         self.tolerance = tolerance
 
     @staticmethod
@@ -52,6 +60,17 @@ class AccountingVerifier:
         error = abs(value)
         return 0.0 if math.isclose(error, 0.0, rel_tol=0.0, abs_tol=1e-10) else error
 
+    def _check(self, name: str, differences: List[float], measured: str) -> AuditCheckItem:
+        """One check as it came out. With nothing to compare it did not run, so it does not pass."""
+        largest = max(differences, default=0.0)
+        return AuditCheckItem(
+            name=name,
+            passed=bool(differences) and largest <= self.tolerance,
+            max_discrepancy=largest,
+            tolerance=self.tolerance,
+            details=f"{measured} {largest}" if differences else "Not checked: nothing to compare",
+        )
+
     def verify_all(self, model_data: Dict[str, Any]) -> AuditCertificate:
         checks: List[AuditCheckItem] = []
 
@@ -59,15 +78,7 @@ class AccountingVerifier:
         assets = model_data.get("bs_total_assets", [])
         liab_equity = model_data.get("bs_total_liab_equity", [])
         bs_diffs = [self._error(a - le) for a, le in zip(assets, liab_equity)]
-        max_bs_err = max(bs_diffs) if bs_diffs else 0.0
-        bs_pass = max_bs_err <= self.tolerance
-        checks.append(AuditCheckItem(
-            name="Balance Sheet Balance Identity",
-            passed=bs_pass,
-            max_discrepancy=max_bs_err,
-            tolerance=self.tolerance,
-            details=f"Max difference {max_bs_err} across {len(assets)} periods"
-        ))
+        checks.append(self._check("Balance Sheet Balance Identity", bs_diffs, f"Max difference across {len(bs_diffs)} periods"))
 
         # 2. Cash Reconciliation: Ending Cash - Opening Cash == Net Change in Cash
         opening_cash = model_data.get("cf_opening_cash", [])
@@ -77,15 +88,7 @@ class AccountingVerifier:
         for i in range(len(net_cf)):
             expected_close = opening_cash[i] + net_cf[i]
             cf_diffs.append(self._error(closing_cash[i] - expected_close))
-        max_cf_err = max(cf_diffs) if cf_diffs else 0.0
-        cf_pass = max_cf_err <= self.tolerance
-        checks.append(AuditCheckItem(
-            name="Cash Flow Roll-Forward Identity",
-            passed=cf_pass,
-            max_discrepancy=max_cf_err,
-            tolerance=self.tolerance,
-            details=f"Max cash roll error {max_cf_err}"
-        ))
+        checks.append(self._check("Cash Flow Roll-Forward Identity", cf_diffs, "Max cash roll error"))
 
         # 3. Retained Earnings Roll-Forward: Closing RE == Opening RE + PAT - Dividends
         re_open = model_data.get("re_opening", [])
@@ -96,15 +99,7 @@ class AccountingVerifier:
         for i in range(len(re_close)):
             expected_re = re_open[i] + pat[i] - dividends[i]
             re_diffs.append(self._error(re_close[i] - expected_re))
-        max_re_err = max(re_diffs) if re_diffs else 0.0
-        re_pass = max_re_err <= self.tolerance
-        checks.append(AuditCheckItem(
-            name="Retained Earnings Roll-Forward",
-            passed=re_pass,
-            max_discrepancy=max_re_err,
-            tolerance=self.tolerance,
-            details=f"Max retained earnings discrepancy {max_re_err}"
-        ))
+        checks.append(self._check("Retained Earnings Roll-Forward", re_diffs, "Max retained earnings discrepancy"))
 
         # 4. Net Fixed Assets Roll-Forward: Closing NB == Opening NB + Capex - Depr
         nb_open = model_data.get("nb_opening", [])
@@ -115,15 +110,7 @@ class AccountingVerifier:
         for i in range(len(nb_close)):
             expected_nb = nb_open[i] + capex[i] - depr[i]
             fa_diffs.append(self._error(nb_close[i] - expected_nb))
-        max_fa_err = max(fa_diffs) if fa_diffs else 0.0
-        fa_pass = max_fa_err <= self.tolerance
-        checks.append(AuditCheckItem(
-            name="Fixed Assets Net Block Roll-Forward",
-            passed=fa_pass,
-            max_discrepancy=max_fa_err,
-            tolerance=self.tolerance,
-            details=f"Max fixed assets roll error {max_fa_err}"
-        ))
+        checks.append(self._check("Fixed Assets Net Block Roll-Forward", fa_diffs, "Max fixed assets roll error"))
 
         # 5. Debt Roll-Forward: Closing Debt == Opening Debt - Repayment
         debt_open = model_data.get("debt_opening", [])
@@ -133,15 +120,7 @@ class AccountingVerifier:
         for i in range(len(debt_close)):
             expected_debt = debt_open[i] - repayment[i]
             debt_diffs.append(self._error(debt_close[i] - expected_debt))
-        max_debt_err = max(debt_diffs) if debt_diffs else 0.0
-        debt_pass = max_debt_err <= self.tolerance
-        checks.append(AuditCheckItem(
-            name="Debt Amortization Roll-Forward",
-            passed=debt_pass,
-            max_discrepancy=max_debt_err,
-            tolerance=self.tolerance,
-            details=f"Max debt roll discrepancy {max_debt_err}"
-        ))
+        checks.append(self._check("Debt Amortization Roll-Forward", debt_diffs, "Max debt roll discrepancy"))
 
         # 6. Working Capital Roll-Forward: Change in NWC == NWC_t - NWC_t-1
         nwc = model_data.get("nwc", [])
@@ -152,16 +131,22 @@ class AccountingVerifier:
             if i - 1 < len(delta_nwc):
                 diff = self._error((nwc[i] - nwc[i - 1]) - delta_nwc[i - 1])
                 nwc_diffs.append(diff)
-        max_nwc_err = max(nwc_diffs) if nwc_diffs else 0.0
-        nwc_pass = max_nwc_err <= self.tolerance
-        checks.append(AuditCheckItem(
-            name="Working Capital Change Reconciliation",
-            passed=nwc_pass,
-            max_discrepancy=max_nwc_err,
-            tolerance=self.tolerance,
-            details=f"Max NWC change discrepancy {max_nwc_err}"
-        ))
+        checks.append(self._check("Working Capital Change Reconciliation", nwc_diffs, "Max NWC change discrepancy"))
 
+        return self._certificate(checks)
+
+    def verify_bank(self, model_data: Dict[str, Any]) -> AuditCertificate:
+        """The one check that means something for a bank: its planned equity against profit less payouts.
+
+        A bank is valued on its equity, so its loans, deposits and cash are not modelled. The checks above would
+        compare nothing with nothing, or equity with itself, and pass.
+        """
+        planned, earned = model_data["nb_closing"], model_data["re_closing"]
+        differences = [self._error(plan - result) for plan, result in zip(planned, earned)]
+        return self._certificate([self._check(BANK_EQUITY_CHECK, differences, "Max difference in forecast equity")])
+
+    @staticmethod
+    def _certificate(checks: List[AuditCheckItem]) -> AuditCertificate:
         all_passed = all(c.passed for c in checks)
         return AuditCertificate(
             is_valid=all_passed,

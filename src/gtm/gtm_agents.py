@@ -54,7 +54,7 @@ DEFAULT_TARGET_FIRMS: List[TargetFirm] = [
         website="https://transiqueadvisors.com",
         segment="IBBI Registered Valuer & Ind AS Advisory",
         decision_maker_title="Managing Partner / Director — Valuation",
-        pain_angle="Tally/Zoho -> Ind AS Schedule III DCF working papers & SHA-256 RVO audit defense",
+        pain_angle="Tally/Zoho -> Ind AS Schedule III DCF working papers with a certificate ID anyone can check",
     ),
     TargetFirm(
         firm_id="acumen",
@@ -102,7 +102,7 @@ class ICPProspectingAgent:
 
 
 class ProofAssetAgent:
-    """Agent 2: Generates deterministic 0.000000e+00 proof metrics from FinancialEngine."""
+    """Agent 2: Runs the sample company through FinancialEngine and reports how its accounting checks came out."""
 
     def generate_proof(self) -> Dict[str, Any]:
         try:
@@ -135,21 +135,21 @@ class OutreachComposerAgent:
     """Agent 3: Composes personalized zero-fluff outreach emails grounded in live proof metrics."""
 
     def compose(self, firms: List[TargetFirm], proof: Dict[str, Any], app_url: str) -> List[Dict[str, Any]]:
-        err_str = proof.get("max_discrepancy", "0.000000e+00")
-        gates = f"{proof.get('gates_passed', 6)}/{proof.get('gates_total', 6)}"
+        largest = proof.get("max_discrepancy", "not checked")
+        checks = f"{proof.get('gates_passed', 0)} of {proof.get('gates_total', 0)}"
         messages: List[Dict[str, Any]] = []
 
         for firm in firms:
-            subject = f"{err_str} plug check on one anonymized {firm.name} trial balance"
+            subject = f"Balance check on one anonymized {firm.name} trial balance"
             body = (
                 f"Hi {firm.decision_maker_title} team at {firm.name},\n\n"
                 f"For {firm.segment} mandates ({firm.pain_angle}), ValuCore converts raw "
                 f"TallyPrime, Zoho Books, QBO, Xero, or NetSuite trial balances into a synchronized "
                 f"8-tab live-formula Excel (.xlsx), PDF report, PPTX deck, and IC Memo in <30s.\n\n"
-                f"Verified Baseline Proof:\n"
-                f"- Accounting Invariants: {gates} gates passed (Max Discrepancy: {err_str})\n"
-                f"- Risk & Diagnostics: 10,000-path Monte Carlo VaR + QuantReviewerAgent anomaly flags\n"
-                f"- Auditability: 4-stage SHA-256 Merkle provenance certificate + 24h workspace auto-purge\n\n"
+                f"What a run on our sample company gives:\n"
+                f"- Accounting checks run by the software: {checks} passed (largest difference {largest})\n"
+                f"- Risk & Diagnostics: 10,000-path Monte Carlo VaR + automatic flags for unusual results\n"
+                f"- Authenticity: a SHA-256 certificate ID in every report + 24h workspace auto-purge\n\n"
                 f"Complimentary Benchmark Offer: Reply with one anonymized .xlsx trial balance (company name removed) "
                 f"and we will return the full 4-file pack within 24 hours—or test 1 free run at {app_url}.\n\n"
                 f"To opt out of future notes, simply reply with 'unsubscribe'.\n\n"

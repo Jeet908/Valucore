@@ -1,5 +1,5 @@
 """
-Audit Report generator: exports comprehensive validation results to JSON and Markdown.
+Accounting check results as JSON and Markdown.
 """
 
 import json
@@ -8,7 +8,7 @@ from financial_engine.engine import FinancialModel
 
 
 class AuditReportGenerator:
-    """Generates structural audit reports and attestation certificates."""
+    """Writes out how the software's accounting checks came out."""
 
     def __init__(self, model: FinancialModel):
         self.model = model
@@ -45,14 +45,14 @@ class AuditReportGenerator:
     def to_markdown(self) -> str:
         cert = self.model.audit_certificate
         lines = [
-            f"# MODEL INTEGRITY AUDIT REPORT: {self.model.config.metadata.name}",
+            f"# ACCOUNTING CHECKS: {self.model.config.metadata.name}",
             "",
-            f"**Audit Status:** `{cert.overall_status}`  ",
+            f"**Status:** `{cert.overall_status}`  ",
             f"**Tolerance Level:** `1e-4`  ",
             "",
-            "## Invariant Verification Results",
+            "## Results",
             "",
-            "| Invariant Verification Gate | Status | Max Discrepancy | Tolerance | Details |",
+            "| Check | Status | Max Discrepancy | Tolerance | Details |",
             "| :--- | :---: | :---: | :---: | :--- |",
         ]
         for c in cert.checks:
@@ -61,8 +61,6 @@ class AuditReportGenerator:
 
         lines.extend([
             "",
-            "## Auditor Attestation",
-            "This model satisfies all structural accounting identities with zero plug error across the full historical and projection horizons.",
-            "All balance sheets balance precisely ($Assets = Liabilities + Equity$). Cash flow reconciles beginning and ending cash without divergence.",
+            "These are automatic checks run by the software. This is not an audit, and no auditor has examined the figures.",
         ])
         return "\n".join(lines)
