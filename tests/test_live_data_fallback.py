@@ -8,7 +8,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.ingestion.live_web_scraper import DOMAIN_CATALOG, LiveDataUnavailable, LiveWebScraper, split_filing
+from src.ingestion.live_web_scraper import (
+    DOMAIN_CATALOG, LiveDataUnavailable, LiveWebScraper, SpendingNotReported, split_filing,
+)
 from src.portal import database
 from src.portal.database import APIUsageEvent, Job, init_database, record_api_usage
 from src.portal.plans import monthly_usage
@@ -113,6 +115,19 @@ def test_non_positive_dcf_issues_no_report(monkeypatch, tmp_path):
         "engine_a_model": SimpleNamespace(value_per_share=-2.55), "company": {"ticker": "CRM"}, "paths": {},
     })
     assert _run_job(tmp_path, ticker="CRM") == ("failed", "no_positive_value", 0, 0)
+
+
+def test_a_company_that_reports_no_spending_is_told_why(monkeypatch, tmp_path):
+    def unreported(candidate):
+        raise SpendingNotReported("CB reports no capital spending")
+
+    monkeypatch.setattr(LiveWebScraper, "_extract_live_company", staticmethod(unreported))
+    with pytest.raises(SpendingNotReported):
+        _scraper(tmp_path).discover_and_extract(ticker="CB")
+
+    monkeypatch.setattr(tasks, "run_discovery_pipeline", lambda **_: unreported(None))
+    assert _run_job(tmp_path, ticker="CB") == ("failed", "spending_not_reported", 0, 0)
+    assert "does not say" in tasks.JOB_ERROR_GUIDANCE["spending_not_reported"]
 
 
 def _metered_job(status, **job_fields):

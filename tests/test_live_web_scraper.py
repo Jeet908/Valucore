@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
-from src.ingestion.live_web_scraper import LiveWebScraper
+from src.ingestion.live_web_scraper import LiveWebScraper, SpendingNotReported
 from financial_engine.core.config import ModelConfiguration
 from financial_engine.engine import FinancialEngine
 from financial_engine.reporting.html_dashboard import HTMLDashboardGenerator
@@ -158,6 +158,37 @@ def _read(monkeypatch, income_rows=None, balance_rows=None, cash_rows=None, drop
         setattr(ticker, name, frame)
     monkeypatch.setitem(sys.modules, "yfinance", SimpleNamespace(Ticker=lambda symbol: ticker))
     return LiveWebScraper._extract_live_company({"ticker": "EXAMPLE", "name": "Example", "industry": "Technology"})
+
+
+@pytest.mark.parametrize("row", [None, [float("nan"), 1e9, 1e9, 1e9], [1e9, float("nan"), 1e9, 1e9]])
+def test_spending_that_is_not_reported_is_never_taken_as_zero(monkeypatch, row):
+    """Banks, insurers and property companies often leave the row out."""
+    changes = {"drop": ("Capital Expenditure",)} if row is None else {"cash_rows": {"Capital Expenditure": row}}
+    with pytest.raises(SpendingNotReported):
+        _read(monkeypatch, **changes)
+
+
+def _read_five_years(monkeypatch, unreported):
+    """Five years listed, one of them (0 is the oldest) without capital spending."""
+    ticker = _fake_ticker()
+    for name in ("income_stmt", "balance_sheet", "cashflow"):
+        frame = getattr(ticker, name)
+        oldest = min(frame.columns)
+        setattr(ticker, name, frame.assign(**{"blank": frame[oldest]}).rename(columns={"blank": oldest - pd.DateOffset(years=1)}))
+    ticker.cashflow.loc["Capital Expenditure", sorted(ticker.cashflow.columns)[unreported]] = float("nan")
+    monkeypatch.setitem(sys.modules, "yfinance", SimpleNamespace(Ticker=lambda symbol: ticker))
+    return LiveWebScraper._extract_live_company({"ticker": "EXAMPLE", "name": "Example", "industry": "Technology"})
+
+
+def test_an_oldest_year_without_spending_is_left_out(monkeypatch):
+    company = _read_five_years(monkeypatch, unreported=0)
+    assert len(company["years"]) == 4 and all(company["historicals"]["capex"])
+
+
+@pytest.mark.parametrize("unreported", [2, 4])
+def test_a_later_year_without_spending_is_not_skipped_over(monkeypatch, unreported):
+    with pytest.raises(SpendingNotReported):
+        _read_five_years(monkeypatch, unreported)
 
 
 INCOME_ROW = "Depreciation And Amortization In Income Statement"

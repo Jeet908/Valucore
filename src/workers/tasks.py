@@ -26,12 +26,13 @@ from src.storage import object_store
 from .celery_app import celery_app
 from src.exporters.audit_annexure import source_label_for
 
-from src.ingestion.live_web_scraper import LiveDataUnavailable
+from src.ingestion.live_web_scraper import LiveDataUnavailable, SpendingNotReported
 
 logger = logging.getLogger(__name__)
 
 JOB_ERROR_GUIDANCE = {
     "live_data_unavailable": "Live company data is unavailable right now, so no valuation was run. Your monthly usage was not charged. Try again in a few minutes, or upload the company's accounts.",
+    "spending_not_reported": "This company does not say in its accounts what it spends on buildings and equipment, so its cash flows cannot be forecast and no valuation was run. Your monthly usage was not charged. Try another company, or upload its accounts.",
     "no_positive_value": "The valuation gives this company no positive value per share on its reported figures, so no report was issued. Your monthly usage was not charged. Try another company, or upload its accounts and set your own assumptions.",
     "no_operating_profit": "We found no operating profit in this file and could not work it out, so no valuation was run. Your monthly usage was not charged. Add a line for EBITDA, or for Profit before tax with Interest and Depreciation, then upload it again.",
     "accounts_incomplete": "This file does not have enough figures to value the company, so no valuation was run. Your monthly usage was not charged.",
@@ -379,7 +380,9 @@ def live_scrape_task(
         return result
     except (LiveDataUnavailable, NoPositiveValue, BankValueUndefined) as exc:
         # Expected outcomes, not faults: tell the user plainly, issue nothing, charge nothing.
-        code = "live_data_unavailable" if isinstance(exc, LiveDataUnavailable) else "no_positive_value"
+        code = "no_positive_value"
+        if isinstance(exc, LiveDataUnavailable):
+            code = "spending_not_reported" if isinstance(exc, SpendingNotReported) else "live_data_unavailable"
         logger.warning("Live valuation for job %s not issued (%s): %s", job_id, code, exc)
         _update_job_status(job_id, status="failed", error_code=code)
         emit_job_progress(job_id, "error", 100, JOB_ERROR_GUIDANCE[code], round(time.time() - t0, 2),

@@ -47,7 +47,7 @@ $$\text{Closing Net Block}_t = \text{Opening Net Block}_t + \text{Capex}_t - \te
 For a listed company:
 * **What counts as fixed assets:** property and equipment plus patents, customer lists and other bought intangibles, because these wear out and have to be replaced. Goodwill, investments, tax assets and everything else owned is a separate Other Assets line. It stays at its latest balance, is never depreciated and needs no cash. Where a filing gives only one total for goodwill and intangibles, that total stays in Other Assets. Uploaded accounts already report the two lines separately.
 * **Depreciation:** the full charge for the year, including the part counted in cost of sales. The depreciation row on the income statement alone can leave most of it out.
-* **Capex %:** reported spending over reported revenue, all years together, held between 2% and 15%.
+* **Capex %:** the company's own reported spending over its reported revenue, all years together, with no upper or lower limit. In 62 tests on 31 large companies (December 2026), forecasting each year's spending from the years before it, this came closer to what was later reported than holding it between 2% and 15% did. A company that does not report capital spending is refused, because taking it as zero would overstate the value.
 * **Depr %:** depreciation over the average of opening and closing fixed assets, all years together, at most 100%. Depreciation those assets cannot explain is kept as an operating cost.
 
 ### C. Debt Schedule
