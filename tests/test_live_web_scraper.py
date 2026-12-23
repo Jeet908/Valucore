@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
-from src.ingestion.live_web_scraper import LiveWebScraper, SpendingNotReported
+from src.ingestion.live_web_scraper import FinancialCompany, LiveWebScraper, SpendingNotReported
 from financial_engine.core.config import ModelConfiguration
 from financial_engine.engine import FinancialEngine
 from financial_engine.reporting.html_dashboard import HTMLDashboardGenerator
@@ -192,6 +192,21 @@ def test_an_oldest_year_without_spending_is_left_out(monkeypatch):
 def test_a_later_year_without_spending_is_not_skipped_over(monkeypatch, unreported):
     with pytest.raises(SpendingNotReported):
         _read_five_years(monkeypatch, unreported)
+
+
+def test_accounts_laid_out_like_a_banks_are_refused(monkeypatch):
+    """Banks, lenders and insurers report no operating profit, cost of sales or current assets."""
+    with pytest.raises(FinancialCompany):
+        _read(monkeypatch, drop=("Cost Of Revenue",))
+
+
+@pytest.mark.parametrize("rows", [
+    {"income_rows": {"Operating Income": [300e6] * 4}},
+    {"balance_rows": {"Current Assets": [300e6] * 4}},
+])
+def test_any_line_of_an_ordinary_company_is_enough(monkeypatch, rows):
+    """Booking reports no cost of sales, but is no lender."""
+    assert _read(monkeypatch, drop=("Cost Of Revenue",), **rows)["years"]
 
 
 TOTALS = [500e6, 550e6, 600e6, 650e6]

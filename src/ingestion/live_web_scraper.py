@@ -31,7 +31,7 @@ from openpyxl.utils import get_column_letter
 
 import time
 from src.ingestion import market_beta
-from src.ingestion.statement_lines import total_sales
+from src.ingestion.statement_lines import is_financial_company, total_sales
 from src.ingestion.yahoo_quote import fetch_quote_info
 from src.observability.telemetry import (
     record_schema_drift,
@@ -88,12 +88,35 @@ class LiveDataUnavailable(RuntimeError):
     Raised instead of valuing the company on typed-in or borrowed figures.
     """
 
+    code = "live_data_unavailable"
+    lasting_reason = ""  # what to tell the user when trying again cannot help
+
 
 class SpendingNotReported(LiveDataUnavailable):
     """The accounts leave out capital spending, as some insurers' and property companies' do.
 
     Taking it as zero would value the company as if it never replaced anything.
     """
+
+    code = "spending_not_reported"
+    lasting_reason = (
+        "This company does not say in its accounts what it spends on buildings and equipment, "
+        "so its cash flows cannot be forecast and no valuation was run."
+    )
+
+
+class FinancialCompany(LiveDataUnavailable):
+    """A bank, lender or insurer reached the model for ordinary companies.
+
+    That model takes borrowing as finance and the rest as trading, which for these is the wrong
+    way round. Those the catalogue marks as banks are valued on their equity instead.
+    """
+
+    code = "financial_company"
+    lasting_reason = (
+        "This is a bank, lender or insurer. Our model for ordinary companies would give it a wrong value, "
+        "so no valuation was run."
+    )
 
 
 # Listed companies offered per domain. Identity and valuation assumptions only: the
@@ -390,6 +413,8 @@ class LiveWebScraper:
         ticker = candidate["ticker"]
         try:
             company = self._extract_live_company(candidate)
+        except FinancialCompany:
+            raise
         except Exception as exc:
             logger.warning("Live fetch failed for %s: %s", ticker, exc)
             cached = self._load_cached_company(ticker, max_age_hours=0)
@@ -401,11 +426,23 @@ class LiveWebScraper:
         self._save_cached_company(ticker, company)
         return self._disclose_sources(company)
 
+    def _bank_or_company(self, candidate: Dict[str, Any]) -> Dict[str, Any]:
+        """Real accounts, read as a bank's where the catalogue says the company is one."""
+        from src.datalake.catalog_store import institutional_catalog
+        from src.datalake.hydrator import entity_hydrator
+        from src.datalake.schemas import ModelArchetype
+
+        entity = institutional_catalog.get(candidate["ticker"])
+        if entity is None or entity.model_archetype != ModelArchetype.BANK_FI:
+            return self._live_or_cached(candidate)
+        bank = entity_hydrator.hydrate(entity)
+        return {**bank.company_data, "data_tier": bank.data_tier}
+
     def _first_available(self, candidates: List[Dict[str, Any]], any_cached: bool = False) -> Dict[str, Any]:
         """Return the first candidate with real data, trying only a few live fetches."""
         for candidate in candidates[:MAX_RANDOM_FETCHES]:
             try:
-                return self._live_or_cached(candidate)
+                return self._bank_or_company(candidate)
             except LiveDataUnavailable:
                 continue
         remaining = list(candidates[MAX_RANDOM_FETCHES:])
@@ -848,6 +885,9 @@ class LiveWebScraper:
         periods = common_periods[-5:]
         if len(periods) < 4:
             raise ValueError(f"only {len(periods)} overlapping annual periods are available; at least 4 are required")
+
+        if is_financial_company(income, balance, periods[-4:]):
+            raise FinancialCompany(f"{ticker_symbol} reports its accounts as a bank, lender or insurer does")
 
         def row_value(
             frame: pd.DataFrame,
