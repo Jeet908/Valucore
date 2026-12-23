@@ -507,6 +507,7 @@ tr.highlight-row td {{ background: rgba(56, 189, 248, 0.08); font-weight: 600; }
         <table>
           <tbody>
             <tr><td>Cumulative PV of 5-Yr FCFF</td><td style="font-weight:700;">{dcf.sum_pv_fcff:,.1f}</td></tr>
+            <tr><td>Free Cash Flow, First Year After the Forecast</td><td>{dcf.first_cash_flow_after_forecast:,.1f}</td></tr>
             <tr><td>Terminal Value (Gordon Growth @ {dcf.terminal_growth_rate*100:.1f}%)</td><td>{dcf.terminal_value_gordon:,.1f}</td></tr>
             <tr><td>Present Value of Terminal Value</td><td style="font-weight:700;">{dcf.pv_terminal_value_gordon:,.1f}</td></tr>
             <tr class="total-row"><td>ENTERPRISE VALUE</td><td>{dcf.enterprise_value:,.1f}</td></tr>
@@ -564,7 +565,7 @@ tr.highlight-row td {{ background: rgba(56, 189, 248, 0.08); font-weight: 600; }
             {''.join(f'<tr><td style="font-weight:700; text-align:left;">{w*100:.1f}%</td>' + ''.join(f'<td style="background: rgba({(280-val)*2 if val<280 else 30}, {val*0.9 if val<300 else 200}, 100, 0.25);">{val:.0f}</td>' for val in row) + '</tr>' for w, row in zip(sens.row_values, sens.matrix))}
           </tbody>
         </table>
-        <p style="font-size: 11px; color: var(--text-muted); margin-top: 8px;">Base Case centered at {meta.currency.value} {sens.center_value:.0f} (Step 12.2 Verification: Match = True)</p>
+        <p style="font-size: 11px; color: var(--text-muted); margin-top: 8px;">The centre cell is the base case, {meta.currency.value} {sens.center_value:.0f} per share.</p>
       </div>
 
       <!-- Monte Carlo Simulation Stats -->

@@ -67,12 +67,15 @@ def _value(ws, spec: WorkbookSpec, last: str) -> None:
     rows = (
         (29, "Terminal Growth Rate (g)", f"={single('terminal_growth')}", S.pct_format),
         (30, "Last Year UFCF", f"={last}24", S.currency_format),
-        (31, "TV — Gordon Growth (used)", f"=B30*(1+B29)/IF(B13<=B29,{MIN_RATE_GAP},B13-B29)", S.currency_format),
-        (32, "Exit Multiple (EV/EBITDA)", f"={single('exit_multiple')}", '0.0"x"'),
-        (33, "Last Year EBITDA", f"='{INCOME}'!{final}11", S.currency_format),
-        (34, "TV — Exit Multiple (for comparison)", "=B32*B33", S.currency_format),
+        (31, "Closing Working Capital, net of Growing Liabilities",
+         f"='{SCHEDULES}'!{final}9-'{BALANCE}'!{final}16*{single('other_follow')}", S.currency_format),
+        (32, "Next Year UFCF (all growing at g)", f"=(B30+{last}23)*(1+B29)-B31*B29", S.currency_format),
+        (33, "TV — Gordon Growth (used)", f"=B32/IF(B13<=B29,{MIN_RATE_GAP},B13-B29)", S.currency_format),
+        (34, "Exit Multiple (EV/EBITDA)", f"={single('exit_multiple')}", '0.0"x"'),
+        (35, "Last Year EBITDA", f"='{INCOME}'!{final}11", S.currency_format),
+        (36, "TV — Exit Multiple (for comparison)", "=B34*B35", S.currency_format),
         (38, "Sum of PV of FCFs", f"=SUM(B26:{last}26)", S.currency_format),
-        (39, "PV of Terminal Value", f"=B31*{last}25", S.currency_format),
+        (39, "PV of Terminal Value", f"=B33*{last}25", S.currency_format),
         (40, "Enterprise Value (EV)", "=B38+B39", S.currency_format),
         (41, "Less: Net Debt (latest balance sheet)", f"='{BALANCE}'!{latest}15-'{BALANCE}'!{latest}6", S.currency_format),
         (42, "Equity Value", "=B40-B41", S.currency_format),
@@ -93,7 +96,7 @@ def _sensitivity(ws, last: str, n_years: int) -> None:
         put(ws, row, 1, f"=$B$13+({step})", S.pct_format, bold=True)
         for c in range(2, 2 + len(GROWTH_STEPS)):
             x = col(c)
-            put(ws, row, c, f'=IF($A{row}<={x}$47,"n/a",(NPV($A{row},$B$24:${last}$24)+$B$30*(1+{x}$47)'
+            put(ws, row, c, f'=IF($A{row}<={x}$47,"n/a",(NPV($A{row},$B$24:${last}$24)+(($B$30+${last}$23)*(1+{x}$47)-$B$31*{x}$47)'
                             f"/($A{row}-{x}$47)/(1+$A{row})^{n_years}-$B$41)/$B$43)")
 
 
@@ -104,7 +107,7 @@ def build_dcf(wb, spec: WorkbookSpec):
     last = _cash_flows(ws, spec)
     _value(ws, spec, last)
     _sensitivity(ws, last, len(spec.projected))
-    ws.column_dimensions["A"].width = 40
+    ws.column_dimensions["A"].width = 48
     for c in range(2, 12):
         ws.column_dimensions[col(c)].width = 16
     return ws

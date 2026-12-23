@@ -157,7 +157,7 @@ def test_guest_free_run_survives_a_failed_run_but_not_a_successful_one(client):
         return client.post("/api/v1/model/live-scrape", json={"ticker": ticker}).status_code
 
     assert run("NOSUCH") == 202  # no filings: the job fails and is not charged
-    assert run("CRM") == 202  # fixture DCF is negative: no report, not charged
+    assert run("TSLA") == 202  # fixture DCF is negative: no report, not charged
     assert run("TATACONSUM.NS") == 202  # still allowed, and succeeds
     assert run("TATACONSUM.NS") == 429
 

@@ -74,13 +74,16 @@ Closing cash feeds directly into Balance Sheet row 5. Retained Earnings incremen
 
 ### B. Unlevered Free Cash Flow (FCFF)
 $$\text{NOPAT}_t = \text{EBIT}_t \times (1 - t_t)$$
-$$\text{FCFF}_t = \text{NOPAT}_t + \text{Depreciation}_t - \text{Capex}_t - \Delta\text{NWC}_t$$
+$$\text{FCFF}_t = \text{NOPAT}_t + \text{Depreciation}_t - \text{Capex}_t - \Delta\text{NWC}_t + \Delta\text{Other Liabilities}_t$$
 
 ### C. Discounting & Terminal Value
 $$\text{PV}(\text{FCFF}) = \sum_{t=1}^N \frac{\text{FCFF}_t}{(1 + \text{WACC})^t}$$
-$$\text{Terminal Value (Gordon Growth)} = \frac{\text{FCFF}_N \times (1 + g)}{\text{WACC} - g}$$
+$$\text{Terminal Value (Gordon Growth)} = \frac{\text{FCFF}_{N+1}}{\text{WACC} - g}$$
+$$\text{FCFF}_{N+1} = (\text{FCFF}_N + \Delta W_N) \times (1 + g) - W_N \times g$$
 $$\text{PV}(\text{Terminal Value}) = \frac{\text{Terminal Value}}{(1 + \text{WACC})^N}$$
 $$\text{Enterprise Value (EV)} = \text{PV}(\text{FCFF}) + \text{PV}(\text{Terminal Value})$$
+
+$W_N$ is working capital at the end of the forecast, less Other Liabilities where those grow with revenue, and $\Delta W_N$ is its change in the last forecast year. After the forecast the company grows at $g$, so working capital does too. Repeating $\Delta W_N$ instead would carry the last forecast year's faster growth on forever, overstating companies that collect cash as they grow and understating those that tie it up. The sensitivity table, the simulation, the market cross-check and both Excel models use the same rule.
 
 ### D. Enterprise Value to Equity Value Bridge
 $$\text{Equity Value} = \text{EV} - \text{Debt}_{\text{base}} + \text{Cash}_{\text{base}} - \text{Minority Interest} - \text{Preferred Stock}$$

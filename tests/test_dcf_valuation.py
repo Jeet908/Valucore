@@ -59,6 +59,7 @@ def test_valuation_divergence_guard():
             proj_depreciation=[20.0] * 5,
             proj_capex=[20.0] * 5,
             proj_delta_nwc=[5.0] * 5,
+            closing_working_capital=50.0,
             base_debt=50.0,
             base_cash=20.0,
             marginal_tax_rate=0.25,

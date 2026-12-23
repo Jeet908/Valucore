@@ -6,6 +6,7 @@ from __future__ import annotations
 import math
 from typing import List, Optional
 
+from financial_engine.valuation.terminal import NO_WORKING_CAPITAL, EndingWorkingCapital
 from src.engine.model3s import ModelOutput
 
 
@@ -65,6 +66,15 @@ class DCFEngine:
 
         return ufcfs
 
+    @staticmethod
+    def ending_working_capital(model_output: ModelOutput) -> EndingWorkingCapital:
+        """Receivables and inventory less payables as the forecast ends. Other liabilities are held flat."""
+        m = model_output
+        return EndingWorkingCapital(
+            balance=m.bs_receivables[-1] + m.bs_inventory[-1] - m.bs_payables[-1],
+            change=m.is_pat[-1] + m.is_depreciation[-1] - m.cf_cfo[-1],
+        )
+
     # ── Terminal Value ───────────────────────────────────────────────────────
 
     def compute_terminal_value(
@@ -75,9 +85,10 @@ class DCFEngine:
         exit_multiple: float = 8.0,
         ebitda_terminal: Optional[float] = None,
         method: str = "gordon",
+        ending: EndingWorkingCapital = NO_WORKING_CAPITAL,
     ) -> float:
         """
-        method: 'gordon'  → TV = FCF_n * (1+tgr) / (wacc - tgr)
+        method: 'gordon'  → TV = FCF_(n+1) / (wacc - tgr), working capital growing at tgr
                 'exit'    → TV = ebitda_terminal * exit_multiple
                 'hybrid'  → average of both
         """
@@ -86,7 +97,7 @@ class DCFEngine:
         if wacc <= tgr:
             wacc = tgr + 0.01  # guard against infinite TV
 
-        tv_gordon = last_ufcf * (1.0 + tgr) / (wacc - tgr)
+        tv_gordon = ending.next_year_cash(last_ufcf, tgr) / (wacc - tgr)
 
         if ebitda_terminal is not None and exit_multiple:
             tv_exit = ebitda_terminal * exit_multiple
@@ -200,7 +211,7 @@ class DCFEngine:
                 ufcf = self.compute_ufcf(mo)
                 wacc = 0.12  # default for sensitivity
                 tgr = 0.05
-                tv = self.compute_terminal_value(ufcf, wacc, tgr, method="gordon")
+                tv = self.compute_terminal_value(ufcf, wacc, tgr, method="gordon", ending=self.ending_working_capital(mo))
                 n = len(ufcf)
                 pv_fcf = sum(f / (1.0 + wacc) ** (i + 1) for i, f in enumerate(ufcf))
                 pv_tv = tv / (1.0 + wacc) ** n

@@ -52,7 +52,9 @@ def _solve(saved: Dict[str, Any], drivers: ProjectedDrivers, hist: Dict[str, Any
         pretax_cod=vi["pretax_cost_of_debt"], tax_rate=drivers.effective_tax_rate, debt_weight=vi["debt_weight"],
     )
     ufcf = engine.dcf_engine.compute_ufcf(model)
-    terminal = engine.dcf_engine.compute_terminal_value(ufcf, wacc, vi["terminal_growth_rate"])
+    terminal = engine.dcf_engine.compute_terminal_value(
+        ufcf, wacc, vi["terminal_growth_rate"], ending=engine.dcf_engine.ending_working_capital(model),
+    )
     dcf = engine.dcf_engine.compute_dcf(
         ufcf, terminal, wacc, periods=model.periods,
         shares=vi["shares_outstanding"], net_debt=valuation_date_net_debt(hist),

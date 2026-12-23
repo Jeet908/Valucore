@@ -41,6 +41,8 @@ export const sensState = {
     // Filled from each result. Nothing here is a sample figure: with no data the
     // heatmap says it is not available rather than drawing made-up prices.
     fcffList: [],
+    endingBalance: 0,
+    endingChange: 0,
     baseDebt: 0,
     baseCash: 0,
     shares: 0,
@@ -60,6 +62,10 @@ export function initSensitivityHeatmap(data) {
     sensState.marketPrice = Number(comp.current_market_price) > 0 ? Number(comp.current_market_price) : 0;
     // Start from nothing each time, so one company's figures never carry into the next.
     sensState.fcffList = [];
+    // Results saved before this was sent have none, and keep the value they were issued with.
+    const ending = sens.ending_working_capital || {};
+    sensState.endingBalance = Number(ending.balance) || 0;
+    sensState.endingChange = Number(ending.change) || 0;
     sensState.baseDebt = 0;
     sensState.baseCash = 0;
     sensState.shares = 0;
@@ -127,8 +133,9 @@ export function calculateSensitivityCell(w, g) {
     for (let t = 0; t < n; t++) {
         pvFcff += sensState.fcffList[t] / Math.pow(1 + w, t + 1);
     }
-    const terminalFcff = sensState.fcffList[n - 1];
-    const tv = (terminalFcff * (1 + g)) / (w - g);
+    // The year after the forecast: working capital grows at g from its closing balance.
+    const nextYearFcff = (sensState.fcffList[n - 1] + sensState.endingChange) * (1 + g) - sensState.endingBalance * g;
+    const tv = nextYearFcff / (w - g);
     const pvTv = tv / Math.pow(1 + w, n);
     const ev = pvFcff + pvTv;
     const equity = ev - sensState.baseDebt + sensState.baseCash;
