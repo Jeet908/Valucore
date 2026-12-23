@@ -74,6 +74,7 @@ Closing cash feeds directly into Balance Sheet row 5. Retained Earnings incremen
 * **Cost of Equity:**  
   $$K_e = R_f + \beta_L \times \text{ERP}$$
 * **Beta ($\beta_L$) for listed companies:** the slope of five years of weekly share returns on the index of the exchange the share trades on (S&P 500, Nifty 50, FTSE 100 and so on), unadjusted. It is not used with fewer than 104 weeks of history, a standard error above 0.35, or a result at or below zero. Yahoo's published beta is then used for US listings, and otherwise an assumed value. The report's data source line states which one applies.
+* **Risk-free rate, equity risk premium and long-run growth for listed companies** depend only on the currency of the accounts (US dollar: 4.2%, 4.8% and 2.5%; Indian rupee: 6.8%, 6.0% and 4.5%). The exit multiple used as a cross-check is 14 times EBITDA. No company has figures of its own. These are standard inputs set in the code; they are not yet tied to a dated source.
 * **After-Tax Cost of Debt:**  
   $$K_{d,\text{after}} = K_{d,\text{pre}} \times (1 - t)$$
 * **WACC:**  

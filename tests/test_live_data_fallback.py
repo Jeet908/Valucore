@@ -44,10 +44,29 @@ def _scraper(tmp_path):
     return LiveWebScraper(output_inbox=str(tmp_path / "in"), output_inputs=str(tmp_path / "cfg"))
 
 
-def test_catalog_holds_no_typed_in_financials():
-    for companies in DOMAIN_CATALOG.values():
-        for company in companies:
-            assert not {"historicals", "years", "shares_outstanding", "current_market_price"} & set(company)
+LISTED = [company for companies in DOMAIN_CATALOG.values() for company in companies]
+
+
+@pytest.mark.parametrize("listed", LISTED, ids=lambda company: company["ticker"])
+def test_the_catalog_says_who_a_company_is_and_nothing_about_its_value(listed):
+    assert set(listed) == {"ticker", "name", "currency", "currency_unit", "shares_unit", "exchange", "industry"}
+
+
+@pytest.mark.parametrize("ticker, inputs", [("NVDA", (0.042, 0.048, 0.025, 14.0)), ("BEL.NS", (0.068, 0.060, 0.045, 14.0))])
+def test_a_catalog_company_is_valued_on_the_inputs_every_company_gets(tmp_path, ticker, inputs):
+    company, _, config = _scraper(tmp_path).discover_and_extract(ticker=ticker)
+    used = json.loads(Path(config).read_text(encoding="utf-8"))["valuation_inputs"]
+    names = ("risk_free_rate", "equity_risk_premium", "terminal_growth_rate", "exit_multiple_ev_ebitda")
+    assert tuple(used[name] for name in names) == inputs
+    assert used["beta"] == 1.0  # the fixture has no price history to measure one from
+
+
+def test_inputs_attached_to_one_company_are_ignored(tmp_path):
+    """A figure typed in for one company would change its value for no reason a reader could see."""
+    own = {"risk_free_rate": 0.01, "equity_risk_premium": 0.01, "terminal_growth_rate": 0.09, "exit_multiple_ev_ebitda": 99.0,
+           "debt_weight": 0.9}
+    scraper = _scraper(tmp_path)
+    assert scraper._build_engine_config({**_real(), **own}) == scraper._build_engine_config(_real())
 
 
 @pytest.mark.parametrize("kwargs", [
@@ -236,7 +255,7 @@ def _real(ticker="MCD"):
     return json.loads((tasks_inputs() / "live_cache" / f"{ticker}.json").read_text(encoding="utf-8"))
 
 
-def test_cached_filings_use_the_current_requests_assumptions(offline, tmp_path):
+def test_cached_filings_bring_no_assumptions_with_them(offline, tmp_path):
     scraper = _scraper(tmp_path)
     scraper._save_cached_company("NVDA", {**_real(), "ticker": "NVDA", "exit_multiple_ev_ebitda": 99.0, "debt_weight": 0.9})
     assert "exit_multiple_ev_ebitda" not in json.loads(scraper._cache_path_for("NVDA").read_text(encoding="utf-8"))
@@ -244,11 +263,9 @@ def test_cached_filings_use_the_current_requests_assumptions(offline, tmp_path):
     old = {**_real(), "ticker": "NVDA", "exit_multiple_ev_ebitda": 99.0, "debt_weight": 0.9}
     scraper._cache_path_for("NVDA").write_text(json.dumps(old), encoding="utf-8")
 
-    listed = next(c for d in DOMAIN_CATALOG.values() for c in d if c["ticker"] == "NVDA")
-    assert scraper._live_or_cached(listed)["exit_multiple_ev_ebitda"] == listed["exit_multiple_ev_ebitda"]
-    by_sector = scraper._live_or_cached(scraper._identity_candidate("NVDA", None))
-    assert not {"exit_multiple_ev_ebitda", "debt_weight"} & set(by_sector)
-    assert by_sector["beta"] == old["beta"]
+    company = scraper._live_or_cached(scraper._identity_candidate("NVDA", None))
+    assert not {"exit_multiple_ev_ebitda", "debt_weight"} & set(company)
+    assert company["beta"] == old["beta"]
 
 
 def test_worked_out_sales_stay_disclosed_when_filings_are_reused(offline, tmp_path):
@@ -268,7 +285,7 @@ def test_an_assumed_beta_is_not_cached_as_reported(offline, tmp_path):
 
 def test_older_cache_files_keep_reported_betas_and_drop_assumed_ones(offline, tmp_path):
     scraper = _scraper(tmp_path)
-    for saved, expected in ((0.399, 0.399), (1.65, 0.7), (1.0, 0.7)):  # 1.65 is a catalog assumption
+    for saved, expected in ((0.399, 0.399), (1.65, 0.7), (0.85, 0.7), (1.0, 0.7)):  # 1.65 and 0.85 were typed in
         scraper._cache_path_for("MCD").write_text(json.dumps({**_real(), "beta": saved}), encoding="utf-8")
         assert scraper._live_or_cached({"ticker": "MCD", "beta": 0.7})["beta"] == expected
     scraper._save_cached_company("MCD", {**_real(), "beta": 1.65, "beta_is_assumed": False})

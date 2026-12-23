@@ -119,8 +119,8 @@ class FinancialCompany(LiveDataUnavailable):
     )
 
 
-# Listed companies offered per domain. Identity and valuation assumptions only: the
-# financial statements, price and share count always come from the live source.
+# Listed companies offered per domain. Identity only: accounts, price, share count and beta come
+# from the live source, and the other valuation inputs are the same for every company.
 DOMAIN_CATALOG: Dict[str, List[Dict[str, Any]]] = {
     "Indian IT & Defence": [
         {
@@ -131,12 +131,6 @@ DOMAIN_CATALOG: Dict[str, List[Dict[str, Any]]] = {
             "shares_unit": "crore",
             "exchange": "NSE",
             "industry": "Aerospace & Defence Electronics",
-            "beta": 0.85,
-            "risk_free_rate": 0.068,
-            "equity_risk_premium": 0.065,
-            "terminal_growth_rate": 0.055,
-            "exit_multiple_ev_ebitda": 32.0,
-            "debt_weight": 0.05,
         },
         {
             "ticker": "HAL.NS",
@@ -146,12 +140,6 @@ DOMAIN_CATALOG: Dict[str, List[Dict[str, Any]]] = {
             "shares_unit": "crore",
             "exchange": "NSE",
             "industry": "Military Aircraft & Defence Manufacturing",
-            "beta": 0.90,
-            "risk_free_rate": 0.068,
-            "equity_risk_premium": 0.065,
-            "terminal_growth_rate": 0.060,
-            "exit_multiple_ev_ebitda": 28.0,
-            "debt_weight": 0.02,
         }
     ],
     "US AI & Cloud Semiconductors": [
@@ -163,12 +151,6 @@ DOMAIN_CATALOG: Dict[str, List[Dict[str, Any]]] = {
             "shares_unit": "billion",
             "exchange": "NASDAQ",
             "industry": "AI Accelerated Computing & Semiconductors",
-            "beta": 1.65,
-            "risk_free_rate": 0.044,
-            "equity_risk_premium": 0.055,
-            "terminal_growth_rate": 0.040,
-            "exit_multiple_ev_ebitda": 30.0,
-            "debt_weight": 0.05,
         },
         {
             "ticker": "AMD",
@@ -178,12 +160,6 @@ DOMAIN_CATALOG: Dict[str, List[Dict[str, Any]]] = {
             "shares_unit": "billion",
             "exchange": "NASDAQ",
             "industry": "High-Performance Computing & AI Silicon",
-            "beta": 1.55,
-            "risk_free_rate": 0.044,
-            "equity_risk_premium": 0.055,
-            "terminal_growth_rate": 0.035,
-            "exit_multiple_ev_ebitda": 22.0,
-            "debt_weight": 0.04,
         }
     ],
     "Global FinTech & SaaS": [
@@ -195,12 +171,6 @@ DOMAIN_CATALOG: Dict[str, List[Dict[str, Any]]] = {
             "shares_unit": "billion",
             "exchange": "NYSE",
             "industry": "Enterprise Cloud CRM & Agentic Workflow AI",
-            "beta": 1.15,
-            "risk_free_rate": 0.044,
-            "equity_risk_premium": 0.055,
-            "terminal_growth_rate": 0.035,
-            "exit_multiple_ev_ebitda": 20.0,
-            "debt_weight": 0.08,
         }
     ],
     "Indian FMCG & Consumer": [
@@ -212,12 +182,6 @@ DOMAIN_CATALOG: Dict[str, List[Dict[str, Any]]] = {
             "shares_unit": "crore",
             "exchange": "NSE",
             "industry": "Packaged Foods, Beverages & Consumer Staples",
-            "beta": 0.75,
-            "risk_free_rate": 0.068,
-            "equity_risk_premium": 0.065,
-            "terminal_growth_rate": 0.055,
-            "exit_multiple_ev_ebitda": 26.0,
-            "debt_weight": 0.10,
         }
     ],
     "Clean Energy & EV": [
@@ -229,12 +193,6 @@ DOMAIN_CATALOG: Dict[str, List[Dict[str, Any]]] = {
             "shares_unit": "billion",
             "exchange": "NASDAQ",
             "industry": "Electric Vehicles & Clean Energy Storage",
-            "beta": 1.95,
-            "risk_free_rate": 0.044,
-            "equity_risk_premium": 0.055,
-            "terminal_growth_rate": 0.040,
-            "exit_multiple_ev_ebitda": 25.0,
-            "debt_weight": 0.05,
         }
     ],
     "Healthcare & BioPharma": [
@@ -246,18 +204,13 @@ DOMAIN_CATALOG: Dict[str, List[Dict[str, Any]]] = {
             "shares_unit": "billion",
             "exchange": "NYSE",
             "industry": "Pharmaceuticals & Biotechnology",
-            "beta": 0.80,
-            "risk_free_rate": 0.044,
-            "equity_risk_premium": 0.055,
-            "terminal_growth_rate": 0.035,
-            "exit_multiple_ev_ebitda": 22.0,
-            "debt_weight": 0.10,
         }
     ]
 }
 
 
 MAX_WORKING_CAPITAL_DAYS = 730.0
+EXIT_MULTIPLE_EV_EBITDA = 14.0
 MODELLED_SOURCE = "Modelled from headline figures, not reported statements"
 
 # What the cache may hold: figures and identity from the source. Valuation assumptions
@@ -267,8 +220,9 @@ FILING_KEYS = (
     "shares_outstanding", "current_market_price", "market_cap", "beta", "beta_source", "years", "historicals", "data_source",
     "sales_source",
 )
-# The only values an assumed beta could take in files saved before `_beta_reported` existed.
-ASSUMED_BETAS = {1.0} | {company["beta"] for companies in DOMAIN_CATALOG.values() for company in companies}
+# The only values an assumed beta could take in files saved before `_beta_reported` existed:
+# the default, and those once typed into the catalogue above.
+ASSUMED_BETAS = frozenset({0.75, 0.80, 0.85, 0.90, 1.0, 1.15, 1.55, 1.65, 1.95})
 
 
 def latest_days(balances: List[float], flows: List[float]) -> float:
@@ -533,7 +487,6 @@ class LiveWebScraper:
                         hydrated = entity_hydrator.hydrate(ent, cache_dir=self.live_cache_dir)
                         raw = hydrated.company_data
                         curr_str = str(raw.get("currency", ent.currency)).upper()
-                        def_rf, def_erp, def_tgr = self._capm_defaults(curr_str)
                         if "historicals" in raw and "years" in raw:
                             company_data = dict(raw)
                         else:
@@ -559,10 +512,6 @@ class LiveWebScraper:
                                 "shares_outstanding": float(raw.get("shares_outstanding") or 1.0),
                                 "market_cap": float(ent.market_cap_usd or ent.annual_revenue_usd or 50.0),
                                 "beta": float(raw.get("beta") or 1.0),
-                                "risk_free_rate": def_rf,
-                                "equity_risk_premium": def_erp,
-                                "terminal_growth_rate": def_tgr,
-                                "exit_multiple_ev_ebitda": 14.0,
                                 "years": raw.get("years", ["FY23A", "FY24A", "FY25A"]),
                                 "historicals": hist_dict,
                             }
@@ -1162,7 +1111,7 @@ class LiveWebScraper:
         is_usd = str(c.get("currency", "USD")).upper() == "USD"
 
         curr_code = str(c.get("currency", "USD")).upper()
-        def_rf, def_erp, def_tgr = self._capm_defaults(curr_code)
+        risk_free, equity_premium, long_run_growth = self._capm_defaults(curr_code)
         return {
             "metadata": {
                 "name": c["name"],
@@ -1198,14 +1147,14 @@ class LiveWebScraper:
                 "dividend_payout": [0.25] * 5
             },
             "valuation_inputs": {
-                "risk_free_rate": c.get("risk_free_rate", def_rf),
+                "risk_free_rate": risk_free,
                 "beta": c.get("beta", 1.0),
-                "equity_risk_premium": c.get("equity_risk_premium", def_erp),
-                "pretax_cost_of_debt": round(def_rf + 0.022, 4),
+                "equity_risk_premium": equity_premium,
+                "pretax_cost_of_debt": round(risk_free + 0.022, 4),
                 "debt_weight": debt_weight,
-                "terminal_growth_rate": c.get("terminal_growth_rate", def_tgr),
+                "terminal_growth_rate": long_run_growth,
                 "shares_outstanding": c.get("shares_outstanding", 1.0),
-                "exit_multiple_ev_ebitda": c.get("exit_multiple_ev_ebitda", 14.0),
+                "exit_multiple_ev_ebitda": EXIT_MULTIPLE_EV_EBITDA,
                 "current_market_price": c.get("current_market_price", 0.0)
             }
         }
