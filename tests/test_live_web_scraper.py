@@ -168,14 +168,17 @@ def test_spending_that_is_not_reported_is_never_taken_as_zero(monkeypatch, row):
         _read(monkeypatch, **changes)
 
 
-def _read_five_years(monkeypatch, unreported):
-    """Five years listed, one of them (0 is the oldest) without capital spending."""
+def _read_five_years(monkeypatch, unreported, frame="cashflow", row="Capital Expenditure", income_rows=None):
+    """Five years listed, one of them (0 is the oldest) without the given row."""
     ticker = _fake_ticker()
+    for label, values in (income_rows or {}).items():
+        ticker.income_stmt.loc[label] = values
     for name in ("income_stmt", "balance_sheet", "cashflow"):
-        frame = getattr(ticker, name)
-        oldest = min(frame.columns)
-        setattr(ticker, name, frame.assign(**{"blank": frame[oldest]}).rename(columns={"blank": oldest - pd.DateOffset(years=1)}))
-    ticker.cashflow.loc["Capital Expenditure", sorted(ticker.cashflow.columns)[unreported]] = float("nan")
+        rows = getattr(ticker, name)
+        oldest = min(rows.columns)
+        setattr(ticker, name, rows.assign(**{"blank": rows[oldest]}).rename(columns={"blank": oldest - pd.DateOffset(years=1)}))
+    changed = getattr(ticker, frame)
+    changed.loc[row, sorted(changed.columns)[unreported]] = float("nan")
     monkeypatch.setitem(sys.modules, "yfinance", SimpleNamespace(Ticker=lambda symbol: ticker))
     return LiveWebScraper._extract_live_company({"ticker": "EXAMPLE", "name": "Example", "industry": "Technology"})
 
@@ -189,6 +192,51 @@ def test_an_oldest_year_without_spending_is_left_out(monkeypatch):
 def test_a_later_year_without_spending_is_not_skipped_over(monkeypatch, unreported):
     with pytest.raises(SpendingNotReported):
         _read_five_years(monkeypatch, unreported)
+
+
+TOTALS = [500e6, 550e6, 600e6, 650e6]
+PROFIT_AND_COSTS = {"Operating Income": [380e6, 418e6, 456e6, 494e6], "Total Expenses": [120e6, 132e6, 144e6, 156e6]}
+BEFORE_REBATES = {"Operating Revenue": [1100e6, 1210e6, 1320e6, 1430e6]}
+
+
+def test_sales_before_rebates_are_never_taken_as_total_sales(monkeypatch):
+    """Visa, Philip Morris and Novo Nordisk publish an operating revenue far above their sales."""
+    with pytest.raises(ValueError):
+        _read(monkeypatch, income_rows=BEFORE_REBATES, drop=("Total Revenue",))
+
+
+def test_total_sales_not_given_are_worked_out_and_disclosed(monkeypatch):
+    given = _read(monkeypatch, income_rows={**BEFORE_REBATES, **PROFIT_AND_COSTS})
+    worked_out = _read(monkeypatch, income_rows={**BEFORE_REBATES, **PROFIT_AND_COSTS}, drop=("Total Revenue",))
+    assert worked_out["historicals"] == given["historicals"]
+    assert given["sales_source"] is None and "operating profit plus operating costs" in worked_out["sales_source"]
+
+
+def test_total_sales_as_given_win_over_the_worked_out_figure(monkeypatch):
+    """Other income is in the total a company reports, but not in its operating profit."""
+    less = {**PROFIT_AND_COSTS, "Operating Income": [v - 20e6 for v in PROFIT_AND_COSTS["Operating Income"]]}
+    company = _read(monkeypatch, income_rows=less)
+    assert company["historicals"]["revenue"] == [v / 1e9 for v in TOTALS]
+
+
+def test_one_year_without_total_sales_does_not_mix_two_measures(monkeypatch):
+    """A change of measure between years would look like growth."""
+    less = {**PROFIT_AND_COSTS, "Operating Income": [v - 20e6 for v in PROFIT_AND_COSTS["Operating Income"]]}
+    company = _read(monkeypatch, income_rows={**less, "Total Revenue": TOTALS[:3] + [None]})
+    assert company["historicals"]["revenue"] == pytest.approx([v / 1e9 - 0.02 for v in TOTALS])
+
+
+@pytest.mark.parametrize("missing", [2, 4])
+def test_a_later_year_without_total_sales_is_not_skipped_over(monkeypatch, missing):
+    with pytest.raises(ValueError, match="sales, assets or equity"):
+        _read_five_years(monkeypatch, missing, frame="income_stmt", row="Total Revenue")
+
+
+@pytest.mark.parametrize("income_rows", [None, {"Operating Income": [360e6] * 4, "Total Expenses": [120e6] * 4}])
+def test_an_oldest_year_without_total_sales_is_left_out(monkeypatch, income_rows):
+    """The four years that are used have a reported total, so nothing is worked out."""
+    company = _read_five_years(monkeypatch, 0, frame="income_stmt", row="Total Revenue", income_rows=income_rows)
+    assert company["historicals"]["revenue"] == [v / 1e9 for v in TOTALS] and company["sales_source"] is None
 
 
 INCOME_ROW = "Depreciation And Amortization In Income Statement"

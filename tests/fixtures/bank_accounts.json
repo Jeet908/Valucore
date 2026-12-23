@@ -37,6 +37,7 @@
     6.5
   ],
   "dividends_reported": true,
+  "total_income_reported": true,
   "total_assets": 1500.0,
   "tangible_equity": 100.0
 }
