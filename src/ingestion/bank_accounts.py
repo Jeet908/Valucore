@@ -6,10 +6,11 @@ and dividends. Nothing is estimated: without at least three complete years the b
 """
 from __future__ import annotations
 
-import math
 from typing import Any, Dict, List, Optional
 
 import pandas as pd
+
+from src.ingestion.statement_lines import reported_line
 
 MIN_YEARS = 3
 MAX_YEARS = 5
@@ -17,18 +18,6 @@ MAX_YEARS = 5
 
 class BankAccountsUnavailable(ValueError):
     """The bank's reported accounts are missing or incomplete."""
-
-
-def _line(frame: Any, *names: str) -> Dict[pd.Timestamp, float]:
-    """Values by year-end for the first of `names` that has any."""
-    for name in names:
-        if frame is None or frame.empty or name not in frame.index:
-            continue
-        row = pd.to_numeric(frame.loc[name], errors="coerce")
-        found = {pd.Timestamp(day).normalize(): float(v) for day, v in row.items() if pd.notna(v) and math.isfinite(v)}
-        if found:
-            return found
-    return {}
 
 
 def _latest_unbroken(days: List[pd.Timestamp]) -> List[pd.Timestamp]:
@@ -44,18 +33,19 @@ def _latest_unbroken(days: List[pd.Timestamp]) -> List[pd.Timestamp]:
 def read_bank_accounts(stock: Any, scale: float) -> Dict[str, Any]:
     """Accounts in units of `scale`, oldest year first; raises BankAccountsUnavailable if incomplete."""
     income, balance = stock.income_stmt, stock.balance_sheet
-    revenue = _line(income, "Total Revenue", "Operating Revenue")
-    tax = _line(income, "Tax Provision")
-    profit = _line(income, "Net Income Common Stockholders")
-    equity = _line(balance, "Common Stock Equity")
+    total_income = reported_line(income, "Total Revenue")
+    revenue = total_income or reported_line(income, "Operating Revenue")  # printed, but not part of the value
+    tax = reported_line(income, "Tax Provision")
+    profit = reported_line(income, "Net Income Common Stockholders")
+    equity = reported_line(balance, "Common Stock Equity")
     days = _latest_unbroken([d for d in equity if d in revenue and d in tax and d in profit and revenue[d] > 0])
     if len(days) < MIN_YEARS:
         raise BankAccountsUnavailable(f"only {len(days)} complete years of bank accounts are reported")
 
-    paid = _line(stock.cashflow, "Common Stock Dividend Paid", "Cash Dividends Paid")
+    paid = reported_line(stock.cashflow, "Common Stock Dividend Paid", "Cash Dividends Paid")
     dividends_reported = all(d in paid for d in days)
-    assets = _line(balance, "Total Assets")
-    tangible = _line(balance, "Tangible Book Value")
+    assets = reported_line(balance, "Total Assets")
+    tangible = reported_line(balance, "Tangible Book Value")
 
     def column(line: Dict[pd.Timestamp, float]) -> List[float]:
         return [round(line[d] / scale, 6) for d in days]
@@ -72,6 +62,7 @@ def read_bank_accounts(stock: Any, scale: float) -> Dict[str, Any]:
         "equity": column(equity),
         "dividends": [abs(v) for v in column(paid)] if dividends_reported else [0.0] * len(days),
         "dividends_reported": dividends_reported,
+        "total_income_reported": bool(total_income),
         "total_assets": latest(assets),
         "tangible_equity": latest(tangible),
     }

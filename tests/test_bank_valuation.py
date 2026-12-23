@@ -58,8 +58,20 @@ def test_accounts_are_read_oldest_first_in_the_requested_unit():
 @pytest.mark.parametrize("line", ["Operating Revenue", "Tax Provision", "Net Income Common Stockholders",
                                   "Common Stock Equity"])
 def test_a_missing_line_refuses_the_bank(line):
+    """Without either income line, that is: see the next test for one of the two."""
     with pytest.raises(BankAccountsUnavailable):
         read_bank_accounts(_statements(drop=(line,)), 1e9)
+
+
+def test_a_bank_without_its_total_income_says_so(monkeypatch):
+    """The value does not use income, but the report prints it."""
+    total, operating = (read_bank_accounts(_statements(revenue_line=line), 1e9)
+                        for line in ("Total Revenue", "Operating Revenue"))
+    sources = []
+    for accounts in (total, operating):
+        monkeypatch.setattr(EntityHydrator, "_fetch_bank_accounts", staticmethod(lambda ticker, scale, found=accounts: found))
+        sources.append(_company()["data_source"])
+    assert ["operating revenue is shown" in source for source in sources] == [False, True]
 
 
 def test_a_gap_between_years_is_not_bridged():

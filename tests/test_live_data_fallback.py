@@ -188,6 +188,14 @@ def test_cached_filings_use_the_current_requests_assumptions(offline, tmp_path):
     assert by_sector["beta"] == old["beta"]
 
 
+def test_worked_out_sales_stay_disclosed_when_filings_are_reused(offline, tmp_path):
+    scraper = _scraper(tmp_path)
+    note = "Total sales were worked out"
+    scraper._save_cached_company("MCD", {**_real(), "sales_source": note})
+    company, _, _ = scraper.discover_and_extract(ticker="MCD", _skip_datalake=True)
+    assert note in company["data_source"] and "fetched" in company["data_source"]
+
+
 def test_an_assumed_beta_is_not_cached_as_reported(offline, tmp_path):
     scraper = _scraper(tmp_path)
     scraper._save_cached_company("MCD", {**_real(), "beta": 1.65, "beta_is_assumed": True})

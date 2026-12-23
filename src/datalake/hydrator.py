@@ -242,6 +242,8 @@ class EntityHydrator:
         source_label = f"Yahoo Finance annual accounts to {accounts['year_end']} and current quote. {beta.source}"
         if not accounts["dividends_reported"]:
             source_label += ". Dividends are not reported by the source, so growth is taken from reported equity alone"
+        if not accounts["total_income_reported"]:
+            source_label += ". Total income is not given by the source, so operating revenue is shown; the value uses neither"
         tier_label = "Tier 1: reported bank accounts"
         crore = entity.currency == "INR"
         prof = entity.bank_profile or {}

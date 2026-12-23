@@ -31,6 +31,7 @@ from openpyxl.utils import get_column_letter
 
 import time
 from src.ingestion import market_beta
+from src.ingestion.statement_lines import total_sales
 from src.ingestion.yahoo_quote import fetch_quote_info
 from src.observability.telemetry import (
     record_schema_drift,
@@ -241,6 +242,7 @@ MODELLED_SOURCE = "Modelled from headline figures, not reported statements"
 FILING_KEYS = (
     "ticker", "name", "currency", "currency_unit", "shares_unit", "exchange", "industry", "sector",
     "shares_outstanding", "current_market_price", "market_cap", "beta", "beta_source", "years", "historicals", "data_source",
+    "sales_source",
 )
 # The only values an assumed beta could take in files saved before `_beta_reported` existed.
 ASSUMED_BETAS = {1.0} | {company["beta"] for companies in DOMAIN_CATALOG.values() for company in companies}
@@ -374,15 +376,14 @@ class LiveWebScraper:
     def _with_assumptions(candidate: Dict[str, Any], filings: Dict[str, Any]) -> Dict[str, Any]:
         """Value cached filings on this request's own assumptions, as a live fetch would."""
         company = {"beta": 1.0, **candidate, **filings, "beta_is_assumed": "beta" not in filings}
-        return LiveWebScraper._disclose_beta(company)
+        return LiveWebScraper._disclose_sources(company)
 
     @staticmethod
-    def _disclose_beta(company: Dict[str, Any]) -> Dict[str, Any]:
-        """State in the source line where beta came from, and say so when it is our assumption."""
-        note = market_beta.assumed_beta(company["beta"]).source if company.get("beta_is_assumed") else company.get("beta_source")
-        if not note:
-            return company
-        return {**company, "data_source": f"{company['data_source']}. {note}"}
+    def _disclose_sources(company: Dict[str, Any]) -> Dict[str, Any]:
+        """State in the source line where beta came from, and any figure the source did not give."""
+        beta = market_beta.assumed_beta(company["beta"]).source if company.get("beta_is_assumed") else company.get("beta_source")
+        notes = [note for note in (beta, company.get("sales_source")) if note]
+        return {**company, "data_source": ". ".join([company["data_source"], *notes])}
 
     def _live_or_cached(self, candidate: Dict[str, Any]) -> Dict[str, Any]:
         """Fetch real statements, or reuse ones fetched earlier. Never invents figures."""
@@ -398,7 +399,7 @@ class LiveWebScraper:
                 raise LiveDataUnavailable(f"No live or cached filings are available for {ticker}.") from exc
             return self._with_assumptions(candidate, cached)
         self._save_cached_company(ticker, company)
-        return self._disclose_beta(company)
+        return self._disclose_sources(company)
 
     def _first_available(self, candidates: List[Dict[str, Any]], any_cached: bool = False) -> Dict[str, Any]:
         """Return the first candidate with real data, trying only a few live fetches."""
@@ -884,13 +885,14 @@ class LiveWebScraper:
             )
         }
         years = []
-        without_spending = None
+        without_spending = without_basics = None
+        sales, sales_source = total_sales(income, periods[-4:])
 
         for period in periods:
             income_column = income_periods[period]
             balance_column = balance_periods[period]
             cashflow_column = cashflow_periods[period]
-            revenue = row_value(income, income_column, ("Total Revenue", "Operating Revenue"), None)
+            revenue = sales.get(period)
             total_assets = row_value(balance, balance_column, ("Total Assets",), None)
             total_equity = row_value(
                 balance, balance_column,
@@ -901,6 +903,7 @@ class LiveWebScraper:
                 balance, balance_column, ("Total Liabilities Net Minority Interest", "Total Liabilities"), None
             )
             if revenue is None or revenue <= 0 or total_assets is None or total_equity is None:
+                without_basics = period.year
                 continue
             spending = row_value(cashflow, cashflow_column, ("Capital Expenditure", "Capital Expenditures"), None)
             if spending is None:
@@ -1005,6 +1008,8 @@ class LiveWebScraper:
             years.append(f"FY{period.year % 100:02d}A")
 
         # Only the oldest year listed may be left out: it is often incomplete.
+        if without_basics and without_basics > periods[0].year:
+            raise ValueError(f"sales, assets or equity are not reported for FY{without_basics}")
         if without_spending and (len(years) < 4 or without_spending > periods[0].year):
             raise SpendingNotReported(f"{ticker_symbol} reports no capital spending for FY{without_spending}")
         if len(years) < 4:
@@ -1052,6 +1057,7 @@ class LiveWebScraper:
             "beta_is_assumed": found_beta is None,
             "years": years,
             "historicals": split_filing(histories),
+            "sales_source": sales_source,
             "data_source": "Yahoo Finance annual statements and current quote",
         })
         return company
