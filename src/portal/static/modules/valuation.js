@@ -1569,7 +1569,7 @@ export function initValuation() {
                 : (c.annual_revenue_usd ? `Rev $${Number(c.annual_revenue_usd).toLocaleString()}B` : 'Benchmark');
             const roleTag = c.is_public === false
                 ? 'Big-4 Private Partnership'
-                : (c.model_archetype === 'bank_fi' ? 'Global Bank' : (c.sector || ''));
+                : (c.entity_type === 'global_bank' ? 'Global Bank' : (c.sector || ''));
             return `
             <div class="typeahead-item" data-ticker="${escapeHtml(c.ticker || '')}" data-entity-id="${escapeHtml(c.entity_id || '')}" data-name="${escapeHtml(c.name || '')}">
                 <div class="typeahead-left">

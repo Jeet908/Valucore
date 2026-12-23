@@ -18,6 +18,8 @@ logger = logging.getLogger(__name__)
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 SEEDS_DIR = PROJECT_ROOT / "data" / "lake" / "seeds"
 LAKE_CATALOG_PARQUET = PROJECT_ROOT / "data" / "lake" / "catalog" / "entities.parquet"
+# Lenders and a bank-owning broker that are not called banks. Valued on their equity, as banks are.
+LENDERS = frozenset({"AXP", "BAJFINANCE.NS", "SCHW"})
 
 
 def _normalize_text(value: Optional[str]) -> str:
@@ -73,6 +75,7 @@ class DataLakeCatalog:
                     model_archetype=ModelArchetype.BANK_FI if is_bank else ModelArchetype.CORPORATE,
                     is_public=True,
                     ticker=ticker,
+                    exchange=item.get("exchange"),
                     country=country,
                     region=region,
                     currency=str(item.get("currency", "USD")),
@@ -121,6 +124,11 @@ class DataLakeCatalog:
                         ticker_index[ent.ticker.upper()] = ent.entity_id
             except Exception as exc:
                 logger.warning("Failed loading Data Lake seed %s: %s", filename, exc)
+
+        # 3. Lenders are listed with ordinary companies above, but their accounts are a bank's.
+        for entity_id, ent in entities.items():
+            if ent.ticker in LENDERS:
+                entities[entity_id] = ent.model_copy(update={"model_archetype": ModelArchetype.BANK_FI})
 
         self._entities = entities
         self._ticker_index = ticker_index

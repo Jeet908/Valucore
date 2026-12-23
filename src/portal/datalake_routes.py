@@ -82,11 +82,12 @@ def hydrate_datalake_entity(entity_id: str, force: bool = Query(default=False)):
         hydrated = entity_hydrator.hydrate(ent, force_refresh=force)
     except LiveDataUnavailable as exc:
         logger.warning("Hydration unavailable for %s: %s", ent.entity_id, exc)
-        return JSONResponse(status_code=503, content={
+        return JSONResponse(status_code=422 if exc.lasting_reason else 503, content={
             "status": "unavailable",
-            "error_code": "live_data_unavailable",
+            "error_code": exc.code,
             "entity_id": ent.entity_id,
-            "detail": "No live or saved filings are available for this company right now. Try again in a few minutes.",
+            "detail": exc.lasting_reason
+            or "No live or saved filings are available for this company right now. Try again in a few minutes.",
         })
     return {
         "status": "success",

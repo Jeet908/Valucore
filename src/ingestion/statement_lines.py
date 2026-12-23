@@ -24,6 +24,21 @@ def reported_line(frame: Any, *names: str) -> Dict[pd.Timestamp, float]:
     return {}
 
 
+def is_financial_company(income: Any, balance: Any, years: Sequence[pd.Timestamp]) -> bool:
+    """Whether the accounts are laid out as a bank's, lender's or insurer's.
+
+    Those report no operating profit, cost of sales or current assets, because borrowing and
+    customers' money are part of the business. The industry label cannot tell: Visa and American
+    Express share one.
+    """
+    ordinary = (
+        reported_line(income, "Operating Income"),
+        reported_line(income, "Cost Of Revenue"),
+        reported_line(balance, "Current Assets"),
+    )
+    return not any(year in line for line in ordinary for year in years)
+
+
 def total_sales(income: Any, years: Sequence[pd.Timestamp]) -> Tuple[Dict[pd.Timestamp, float], Optional[str]]:
     """Total sales by year-end, and a note if they had to be worked out.
 

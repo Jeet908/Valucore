@@ -4,12 +4,13 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import timedelta
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from src.ingestion.live_web_scraper import (
-    DOMAIN_CATALOG, LiveDataUnavailable, LiveWebScraper, SpendingNotReported, split_filing,
+    DOMAIN_CATALOG, FinancialCompany, LiveDataUnavailable, LiveWebScraper, SpendingNotReported, split_filing,
 )
 from src.portal import database
 from src.portal.database import APIUsageEvent, Job, init_database, record_api_usage
@@ -27,6 +28,16 @@ def offline(monkeypatch):
 
     monkeypatch.setattr(LiveWebScraper, "_extract_live_company", staticmethod(fail))
     return calls
+
+
+@pytest.fixture
+def no_bank_accounts(monkeypatch):
+    from src.datalake.hydrator import EntityHydrator
+
+    def missing(ticker, scale):
+        raise ValueError("no accounts")
+
+    monkeypatch.setattr(EntityHydrator, "_fetch_bank_accounts", staticmethod(missing))
 
 
 def _scraper(tmp_path):
@@ -47,13 +58,13 @@ def test_catalog_holds_no_typed_in_financials():
     {"domain": "Health Care"},
     {"domain": "All Global Sectors (Active Universe)"},
 ])
-def test_offline_without_cache_is_refused(offline, tmp_path, kwargs):
+def test_offline_without_cache_is_refused(offline, no_bank_accounts, tmp_path, kwargs):
     with pytest.raises(LiveDataUnavailable):
         _scraper(tmp_path).discover_and_extract(**kwargs)
     assert len(offline) <= 3  # a random request must not hammer a rate-limited source
 
 
-def test_offline_reuses_real_cached_filings_and_dates_them(offline, tmp_path):
+def test_offline_reuses_real_cached_filings_and_dates_them(offline, no_bank_accounts, tmp_path):
     scraper = _scraper(tmp_path)
     real = json.loads((tasks_inputs() / "live_cache" / "MCD.json").read_text(encoding="utf-8"))
     (scraper.live_cache_dir / "MCD.json").write_text(json.dumps(real), encoding="utf-8")
@@ -117,17 +128,69 @@ def test_non_positive_dcf_issues_no_report(monkeypatch, tmp_path):
     assert _run_job(tmp_path, ticker="CRM") == ("failed", "no_positive_value", 0, 0)
 
 
-def test_a_company_that_reports_no_spending_is_told_why(monkeypatch, tmp_path):
-    def unreported(candidate):
-        raise SpendingNotReported("CB reports no capital spending")
+LASTING_REASONS = [
+    (SpendingNotReported, "spending_not_reported", "does not say"),
+    (FinancialCompany, "financial_company", "bank, lender or insurer"),
+]
 
-    monkeypatch.setattr(LiveWebScraper, "_extract_live_company", staticmethod(unreported))
-    with pytest.raises(SpendingNotReported):
+
+@pytest.mark.parametrize("reason, code, wording", LASTING_REASONS)
+def test_a_company_that_cannot_be_valued_is_told_why(monkeypatch, tmp_path, reason, code, wording):
+    def refuse(candidate):
+        raise reason("CB")
+
+    monkeypatch.setattr(LiveWebScraper, "_extract_live_company", staticmethod(refuse))
+    with pytest.raises(reason):
         _scraper(tmp_path).discover_and_extract(ticker="CB")
 
-    monkeypatch.setattr(tasks, "run_discovery_pipeline", lambda **_: unreported(None))
-    assert _run_job(tmp_path, ticker="CB") == ("failed", "spending_not_reported", 0, 0)
-    assert "does not say" in tasks.JOB_ERROR_GUIDANCE["spending_not_reported"]
+    monkeypatch.setattr(tasks, "run_discovery_pipeline", lambda **_: refuse(None))
+    assert _run_job(tmp_path, ticker="CB") == ("failed", code, 0, 0)
+    assert wording in tasks.JOB_ERROR_GUIDANCE[code] and "few minutes" not in tasks.JOB_ERROR_GUIDANCE[code]
+
+
+def test_saved_filings_do_not_bring_a_financial_company_back(monkeypatch, tmp_path):
+    def refuse(candidate):
+        raise FinancialCompany("MCD")
+
+    scraper = _scraper(tmp_path)
+    scraper._save_cached_company("MCD", _real())
+    monkeypatch.setattr(LiveWebScraper, "_extract_live_company", staticmethod(refuse))
+    with pytest.raises(FinancialCompany):
+        scraper.discover_and_extract(ticker="MCD", _skip_datalake=True)
+
+
+LENDERS = ["AXP", "SCHW", "BAJFINANCE.NS"]
+
+
+@pytest.mark.parametrize("ticker", LENDERS)
+def test_lenders_are_valued_as_banks(offline, tmp_path, ticker):
+    from financial_engine.valuation.bank_model import BANK_VALUATION_MODEL
+
+    company, _, config = _scraper(tmp_path).discover_and_extract(ticker=ticker)
+    assert company["model_archetype"] == "bank_fi" and offline == []
+    assert company["exchange"] in {"NYSE", "NSE"}
+    assert json.loads(Path(config).read_text(encoding="utf-8"))["metadata"]["valuation_model"] == BANK_VALUATION_MODEL
+
+
+def _pick_from(monkeypatch, *tickers):
+    from src.ingestion.market_universe import market_universe
+
+    pool = [{"ticker": t, "name": t, "sector": "Financials", "currency": "INR" if t.endswith(".NS") else "USD"} for t in tickers]
+    monkeypatch.setattr(market_universe, "get_top_100", lambda *_, **__: list(pool))
+
+
+def test_a_random_pick_values_a_bank_as_a_bank(offline, monkeypatch, tmp_path):
+    _pick_from(monkeypatch, "HDFCBANK.NS")
+    company, _, _ = _scraper(tmp_path).discover_and_extract(domain="Financials", market="india")
+    assert company["ticker"] == "HDFCBANK.NS" and company["model_archetype"] == "bank_fi" and offline == []
+
+
+def test_a_random_pick_moves_on_from_a_bank_without_accounts(offline, no_bank_accounts, monkeypatch, tmp_path):
+    scraper = _scraper(tmp_path)
+    scraper._save_cached_company("MCD", _real())
+    _pick_from(monkeypatch, "HDFCBANK.NS", "MCD")
+    company, _, _ = scraper.discover_and_extract(domain="Financials", market="global")
+    assert company["ticker"] == "MCD"
 
 
 def _metered_job(status, **job_fields):
@@ -253,7 +316,7 @@ def test_data_lake_lookup_uses_the_jobs_own_cache(offline, tmp_path):
     assert company["historicals"] == split_filing(_real()["historicals"])
 
 
-def test_hydrate_endpoint_reports_unavailable_data(offline):
+def _hydrate_response():
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
@@ -261,11 +324,25 @@ def test_hydrate_endpoint_reports_unavailable_data(offline):
 
     app = FastAPI()
     app.include_router(router)
-    entity = _lake_corporate()
-    response = TestClient(app).post(f"/api/v1/datalake/hydrate/{entity['entity_id']}")
+    return TestClient(app).post(f"/api/v1/datalake/hydrate/{_lake_corporate()['entity_id']}")
+
+
+def test_hydrate_endpoint_reports_unavailable_data(offline):
+    response = _hydrate_response()
     assert response.status_code == 503
     assert response.json()["status"] == "unavailable"
     assert response.json()["error_code"] == "live_data_unavailable"
+
+
+@pytest.mark.parametrize("reason, code, wording", LASTING_REASONS)
+def test_hydrate_endpoint_does_not_suggest_a_retry_that_cannot_help(monkeypatch, reason, code, wording):
+    def refuse(candidate):
+        raise reason("CB")
+
+    monkeypatch.setattr(LiveWebScraper, "_extract_live_company", staticmethod(refuse))
+    response = _hydrate_response()
+    assert response.status_code == 422 and response.json()["error_code"] == code
+    assert wording in response.json()["detail"] and "few minutes" not in response.json()["detail"]
 
 
 def test_modelled_statements_stay_labelled_with_their_headline_source(tmp_path):
