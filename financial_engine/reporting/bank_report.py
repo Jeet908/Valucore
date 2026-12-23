@@ -25,6 +25,7 @@ WIDE_RANGE = 0.60
 LARGE_MARKET_GAP = 0.50
 HIGH_TERMINAL_SHARE = 0.75
 
+RATES_TITLE = "Where the rates come from"
 METHOD = (
     "Residual income method. A bank's deposits and borrowings are its raw material, so it is valued on "
     "shareholders' equity rather than on enterprise value. Each year's profit is return on equity times "
@@ -68,6 +69,7 @@ class BankReport:
     sensitivity_header: Row
     sensitivity: List[Row]
     simulation: List[Row]
+    rate_notes: List[str]  # where the rates came from; empty when the settings do not say
     review: Dict[str, Any]
 
     @property
@@ -163,7 +165,7 @@ def build_bank_report(model: Any) -> BankReport:
         ["Closing shareholders' equity", *map(_amount, balance.net_fixed_assets[n:])],
     ]
     rows = [
-        [f"{rate:.1%}", *("n/a" if rate <= g else f"{cell:,.2f}" for g, cell in zip(grid.col_values, line))]
+        [f"{rate:.1%}", *("n/a" if cell is None else f"{cell:,.2f}" for cell in line)]
         for rate, line in zip(grid.row_values, grid.matrix)
     ]
     return BankReport(
@@ -204,6 +206,7 @@ def build_bank_report(model: Any) -> BankReport:
             ["90th percentile", money(mc.pct_90)],
             ["Outcomes above the market price", f"{mc.prob_undervalued:.1f}%"],
         ],
+        rate_notes=list(meta.notes),
         review=review_bank(model),
     )
 
@@ -221,6 +224,8 @@ def render_bank_memo(model: Any) -> str:
     r = build_bank_report(model)
     points = "\n".join(f"- {line}" for line in _review_lines(r)) or f"- {r.review['summary']}"
     limits = "\n".join(f"- {line}" for line in LIMITS)
+    rates = "".join(f"- {line}\n" for line in r.rate_notes)
+    rates = f"## {RATES_TITLE}\n\n{rates}\n" if rates else ""
     return f"""# Valuation memo: {r.name} ({r.ticker})
 
 {r.source}
@@ -235,7 +240,7 @@ def render_bank_memo(model: Any) -> str:
 
 {FADE}
 
-## Range of value
+{rates}## Range of value
 
 {_markdown_table(["Case", "Per share"], r.range_rows)}
 
@@ -304,6 +309,7 @@ def render_bank_html(model: Any) -> str:
         ("Range of value", f"<p>{esc(FADE)}</p>" + _html_table(["Case", "Per share"], r.range_rows)),
         ("Reported accounts", _html_table(r.history_header, r.history)),
         ("Forecast", f"<p>{esc(METHOD)}</p>" + _html_table(r.forecast_header, r.forecast_rows)),
+        *([(RATES_TITLE, "<ul>" + "".join(f"<li>{esc(x)}</li>" for x in r.rate_notes) + "</ul>")] if r.rate_notes else []),
         ("From payouts to value per share", _html_table(["Step", r.unit], r.bridge)),
         (f"Sensitivity: value per share ({r.currency})", _html_table(r.sensitivity_header, r.sensitivity)),
         ("Simulation", _html_table(["Measure", "Result"], r.simulation)),

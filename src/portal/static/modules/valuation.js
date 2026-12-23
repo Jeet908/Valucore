@@ -537,7 +537,7 @@ function renderMarketCheck(check, symbol, anchor) {
     anchor.insertAdjacentElement('afterend', panel);
 }
 
-/** Lists what the model assumed or worked out because the file did not say. */
+/** Lists where the inputs came from, and what the model assumed or worked out because the source did not say. */
 function renderModelNotes(notes) {
     const panel = document.getElementById('model-notes-panel');
     const list = document.getElementById('model-notes-list');

@@ -43,7 +43,7 @@ class ExecutiveMemoGenerator:
         sensitivity_columns = " | ".join(f"{value * 100:.1f}%" for value in sens.col_values)
         sensitivity_rows = "\n".join(
             f"| **{wacc * 100:.1f}%{' (Base)' if row_index == 2 else ''}** | "
-            + " | ".join(f"{meta.currency.value} {value:.0f}" for value in row)
+            + " | ".join("n/a" if value is None else f"{meta.currency.value} {value:.0f}" for value in row)
             + " |"
             for row_index, (wacc, row) in enumerate(zip(sens.row_values, sens.matrix))
         )
@@ -84,6 +84,9 @@ class ExecutiveMemoGenerator:
             else "* **CLEAN:** All quantitative diagnostics (WACC, Terminal Value share, Perpetuity spread, and Working Capital) are within institutional guardrails."
         )
 
+        rate_sources = "".join(f"\n* {note}" for note in meta.notes)
+        rate_sources = f"\n**Where the rates come from:**\n{rate_sources}\n" if rate_sources else ""
+
         md = f"""# INVESTMENT COMMITTEE MEMORANDUM
 
 **TO:** Investment Committee & Senior Leadership  
@@ -122,7 +125,7 @@ The LBO column reports sponsor returns and enterprise value, not a per-share val
 The baseline valuation is anchored on an Unlevered Discounted Cash Flow (FCFF) framework discounting five years of explicit cash flows at the company's Weighted Average Cost of Capital (WACC), plus a Gordon Growth perpetual terminal value.
 
 ### Cost of Capital (CAPM / WACC) Breakdown
-* **Risk-Free Rate ($R_f$):** {dcf.wacc_details.risk_free_rate*100:.2f}% (10-Year Benchmark)
+* **Risk-Free Rate ($R_f$):** {dcf.wacc_details.risk_free_rate*100:.2f}%
 * **Equity Beta:** {dcf.wacc_details.beta:.2f}
 * **Equity Risk Premium (ERP):** {dcf.wacc_details.equity_risk_premium*100:.2f}%
 * **Cost of Equity ($K_e$):** **{dcf.wacc_details.cost_of_equity*100:.2f}%**
@@ -131,6 +134,7 @@ The baseline valuation is anchored on an Unlevered Discounted Cash Flow (FCFF) f
 * **After-Tax Cost of Debt ($K_d(1-t)$):** {dcf.wacc_details.after_tax_cost_of_debt*100:.2f}%
 * **Capital Structure:** Debt Weight = {dcf.wacc_details.debt_weight*100:.1f}%, Equity Weight = {dcf.wacc_details.equity_weight*100:.1f}%
 * **Blended WACC:** **{dcf.wacc*100:.2f}%** (Rounds to {dcf.wacc*100:.1f}%)
+{rate_sources}
 
 ### Enterprise Value to Equity Bridge ({meta.currency_unit})
 * **Cumulative PV of Explicit 5-Year FCFF:** {dcf.sum_pv_fcff:,.1f} ({dcf.sum_pv_fcff / dcf.enterprise_value * 100:.1f}% of EV)

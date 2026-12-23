@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from financial_engine.benchmarks.market_inputs import market_inputs
 from src.ingestion.live_web_scraper import (
     DOMAIN_CATALOG, FinancialCompany, LiveDataUnavailable, LiveWebScraper, SpendingNotReported, split_filing,
 )
@@ -52,12 +53,13 @@ def test_the_catalog_says_who_a_company_is_and_nothing_about_its_value(listed):
     assert set(listed) == {"ticker", "name", "currency", "currency_unit", "shares_unit", "exchange", "industry"}
 
 
-@pytest.mark.parametrize("ticker, inputs", [("NVDA", (0.042, 0.048, 0.025, 14.0)), ("BEL.NS", (0.068, 0.060, 0.045, 14.0))])
-def test_a_catalog_company_is_valued_on_the_inputs_every_company_gets(tmp_path, ticker, inputs):
+@pytest.mark.parametrize("ticker, currency", [("NVDA", "USD"), ("BEL.NS", "INR")])
+def test_a_catalog_company_is_valued_on_the_inputs_every_company_gets(tmp_path, ticker, currency):
     company, _, config = _scraper(tmp_path).discover_and_extract(ticker=ticker)
-    used = json.loads(Path(config).read_text(encoding="utf-8"))["valuation_inputs"]
-    names = ("risk_free_rate", "equity_risk_premium", "terminal_growth_rate", "exit_multiple_ev_ebitda")
-    assert tuple(used[name] for name in names) == inputs
+    used, published = json.loads(Path(config).read_text(encoding="utf-8"))["valuation_inputs"], market_inputs(currency)
+    names = ("risk_free_rate", "equity_risk_premium", "terminal_growth_rate")
+    assert tuple(used[name] for name in names) == (
+        published.risk_free_rate, published.equity_risk_premium, published.long_run_growth)
     assert used["beta"] == 1.0  # the fixture has no price history to measure one from
 
 

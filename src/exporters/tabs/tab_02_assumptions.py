@@ -47,7 +47,7 @@ def build_assumptions(wb, spec: WorkbookSpec):
         put(ws, row, 5, f"=CHOOSE($B$2,{cells})", fmt)
     if spec.notes:
         top = ws.max_row + 2
-        ws.cell(top, 1, "WORKED OUT OR ASSUMED").font = Font(bold=True)
+        ws.cell(top, 1, "SOURCES AND ASSUMPTIONS").font = Font(bold=True)
         for i, note in enumerate(spec.notes, start=1):
             ws.cell(top + i, 1, safe_text(note))
     for c in range(2, 6):

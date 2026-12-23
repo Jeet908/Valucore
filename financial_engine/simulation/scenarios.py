@@ -40,10 +40,12 @@ def create_scenario_configurations(base_config: ModelConfiguration) -> Dict[Scen
     bull_dict["valuation_inputs"]["terminal_growth_rate"] = base_config.valuation_inputs.terminal_growth_rate + 0.005
     bull = ModelConfiguration.from_dict(bull_dict)
 
-    # Bear: -2% revenue growth a year, -50 bps terminal growth
+    # Bear: -2% revenue growth a year (to no less than 1%, unless the base case is lower), -50 bps terminal growth
     bear_dict = base_config.to_dict()
-    bear_dict["assumptions"]["revenue_growth"] = [max(0.01, g - 0.02) for g in base_config.assumptions.revenue_growth]
-    bear_dict["valuation_inputs"]["terminal_growth_rate"] = max(0.01, base_config.valuation_inputs.terminal_growth_rate - 0.005)
+    bear_dict["assumptions"]["revenue_growth"] = [
+        min(g, max(0.01, g - 0.02)) for g in base_config.assumptions.revenue_growth
+    ]
+    bear_dict["valuation_inputs"]["terminal_growth_rate"] = base_config.valuation_inputs.terminal_growth_rate - 0.005
     bear = ModelConfiguration.from_dict(bear_dict)
 
     return {

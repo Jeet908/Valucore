@@ -11,7 +11,7 @@ from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from financial_engine.reporting.bank_report import FADE, LIMITS, METHOD, BankReport, Row
+from financial_engine.reporting.bank_report import FADE, LIMITS, METHOD, RATES_TITLE, BankReport, Row
 from src.exporters.audit_annexure import verify_address
 
 PAGE_WIDTH = 540
@@ -61,6 +61,7 @@ def build_bank_pdf(compiler: Any, path: str, report: BankReport, meta: dict, aud
               f"{'All model checks passed.' if audit_passed else 'Model checks need review.'}")
     bullets = [Paragraph(f"&bull; {escape(text)}", BODY) for text in _points(report)]
     limits = [Paragraph(f"&bull; {escape(text)}", BODY) for text in LIMITS]
+    rates = [Paragraph(f"&bull; {escape(text)}", BODY) for text in report.rate_notes]
     source = str(meta.get("source_label") or report.source)
     story: List[Any] = [
         Paragraph(escape(f"{report.name} ({report.ticker})"), TITLE),
@@ -76,6 +77,7 @@ def build_bank_pdf(compiler: Any, path: str, report: BankReport, meta: dict, aud
         _section("Reported accounts", _table(report.history_header, report.history, 190)),
         _section("Forecast", _table(report.forecast_header, report.forecast_rows, 190), Spacer(1, 3),
                  Paragraph(escape(METHOD), BODY)),
+        *([_section(RATES_TITLE, *rates)] if rates else []),
         _section("From payouts to value per share", _table(["Step", report.unit], report.bridge, 380)),
         _section(f"Sensitivity: value per share ({report.currency})",
                  _table(report.sensitivity_header, report.sensitivity, 140)),
@@ -136,6 +138,9 @@ def build_bank_pptx(compiler: Any, path: str, report: BankReport, meta: dict, au
     compiler._add_pptx_table(slide, 6.9, 1.8, 5.6, 1.8, ["Case", "Per share"], report.range_rows, [3.9, 1.7])
     slide = _slide(compiler, prs, "How the value is reached, and points to weigh")
     _text(slide, text_color, 1.8, 5.2, [METHOD, FADE, *_points(report), *LIMITS], 14)
+    if report.rate_notes:
+        slide = _slide(compiler, prs, RATES_TITLE)
+        _text(slide, text_color, 1.8, 5.2, report.rate_notes, 14)
 
     n = len(report.history_header) - 1
     slide = _slide(compiler, prs, "Reported accounts", amounts)

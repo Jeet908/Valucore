@@ -51,6 +51,16 @@ export const sensState = {
     currencyUnit: 'B'
 };
 
+/** Shows a rate on its slider, widening the slider's usual limits when the rate is near or beyond them. */
+function setRateSlider(id, rate, room) {
+    const slider = document.getElementById(id);
+    if (!slider) return;
+    const percent = rate * 100;
+    slider.min = String(Math.min(Number(slider.min), Math.floor(percent - room)));
+    slider.max = String(Math.max(Number(slider.max), Math.ceil(percent + room)));
+    slider.value = percent.toFixed(1);
+}
+
 /** The year after the forecast. Results saved by earlier versions keep the value they were issued with. */
 function yearAfterForecast(sens, fcffList) {
     if (sens.year_after_forecast) {
@@ -86,7 +96,7 @@ export function initSensitivityHeatmap(data) {
         sensState.centerWacc = comp.wacc / 100;
         sensState.baselineWacc = comp.wacc / 100;
     }
-    if (sens.center_growth) {
+    if (Number.isFinite(sens.center_growth)) {
         sensState.centerGrowth = sens.center_growth;
         sensState.baselineGrowth = sens.center_growth;
     }
@@ -111,14 +121,12 @@ export function initSensitivityHeatmap(data) {
         sensState.shares = sens.shares_outstanding;
     }
 
-    const waccSlider = document.getElementById('wacc-slider');
-    const growthSlider = document.getElementById('growth-slider');
     const waccVal = document.getElementById('wacc-slider-val');
     const growthVal = document.getElementById('growth-slider-val');
 
-    if (waccSlider) waccSlider.value = (sensState.centerWacc * 100).toFixed(1);
+    setRateSlider('wacc-slider', sensState.centerWacc, 2);
     if (waccVal) waccVal.textContent = `${(sensState.centerWacc * 100).toFixed(2)}%`;
-    if (growthSlider) growthSlider.value = (sensState.centerGrowth * 100).toFixed(1);
+    setRateSlider('growth-slider', sensState.centerGrowth, 1);
     if (growthVal) growthVal.textContent = `${(sensState.centerGrowth * 100).toFixed(2)}%`;
 
     renderSensitivityHeatmap();
@@ -134,8 +142,14 @@ function upsideLabel(upside) {
     return `${upside >= 0 ? '+' : ''}${upside.toFixed(1)}%`;
 }
 
+/** Within a point of each other the value soars and says nothing, unless it was issued on rates that close. */
+function tooClose(w, g) {
+    const issued = sensState.baselineWacc - sensState.baselineGrowth;
+    return w - g < Math.max(Math.min(0.01, issued) - 0.000001, 0.0001);
+}
+
 export function calculateSensitivityCell(w, g) {
-    if (w <= g + 0.001) {
+    if (tooClose(w, g)) {
         return { w, g, ev: 0, equity: 0, price: 0, upside: -100, invalid: true };
     }
     const n = sensState.fcffList.length;
@@ -202,8 +216,8 @@ export function renderSensitivityHeatmap() {
             const isCenter = (i === 2 && j === 2);
             const cell = useDirect
                 ? (() => {
-                    const rawP = Number(sensState.directMatrix[i][j]);
-                    const valid = Number.isFinite(rawP) && w > g + 0.001;
+                    const rawP = sensState.directMatrix[i][j] === null ? NaN : Number(sensState.directMatrix[i][j]);
+                    const valid = Number.isFinite(rawP) && !tooClose(w, g);
                     const upside = (valid && sensState.marketPrice > 0) ? ((rawP / sensState.marketPrice - 1) * 100) : 0;
                     return { w, g, ev: 0, equity: 0, price: valid ? rawP : 0, upside, invalid: !valid };
                 })()
@@ -213,7 +227,7 @@ export function renderSensitivityHeatmap() {
             if (isCenter) cellClass += ' cell-center';
             if (cell.invalid) {
                 cellClass += ' cell-neutral';
-                html += `<td class="${cellClass}" data-row="${i}" data-col="${j}" data-invalid="true"><span class="cell-price font-mono" style="opacity:0.4;">N/A</span><span class="cell-upside font-mono" style="opacity:0.4;">w ≤ g</span></td>`;
+                html += `<td class="${cellClass}" data-row="${i}" data-col="${j}" data-invalid="true"><span class="cell-price font-mono" style="opacity:0.4;">N/A</span><span class="cell-upside font-mono" style="opacity:0.4;">too close</span></td>`;
             } else {
                 if (sensState.marketPrice <= 0) {
                     cellClass += ' cell-neutral';
@@ -234,8 +248,7 @@ export function renderSensitivityHeatmap() {
     html += '</tbody>';
     table.innerHTML = html;
 
-    const centerCell = calculateSensitivityCell(sensState.centerWacc, sensState.centerGrowth);
-    updateHeatmapPrecisionBar(sensState.centerWacc, sensState.centerGrowth, centerCell.price, centerCell.ev, centerCell.upside, true);
+    showCenterCell();
 
     const cells = table.querySelectorAll('td.heat-cell');
     cells.forEach(td => {
@@ -245,14 +258,7 @@ export function renderSensitivityHeatmap() {
             highlightCrosshairs(r, c);
 
             if (this.getAttribute('data-invalid') === 'true') {
-                const coords = document.getElementById('prec-coords');
-                const pEl = document.getElementById('prec-price');
-                const evEl = document.getElementById('prec-ev');
-                const upEl = document.getElementById('prec-upside');
-                if (coords) coords.textContent = `${sensState.rateLabel}: ${(waccSteps[r]*100).toFixed(2)}% · g: ${(growthSteps[c]*100).toFixed(2)}% (Singularity Guard)`;
-                if (pEl) pEl.textContent = 'N/A';
-                if (evEl) evEl.textContent = 'N/A';
-                if (upEl) upEl.textContent = 'w ≤ g';
+                showTooClose(waccSteps[r], growthSteps[c]);
                 return;
             }
 
@@ -268,8 +274,7 @@ export function renderSensitivityHeatmap() {
 
         td.addEventListener('mouseleave', function() {
             clearCrosshairs();
-            const center = calculateSensitivityCell(sensState.centerWacc, sensState.centerGrowth);
-            updateHeatmapPrecisionBar(sensState.centerWacc, sensState.centerGrowth, center.price, center.ev, center.upside, true);
+            showCenterCell();
         });
     });
 }
@@ -292,6 +297,23 @@ function clearCrosshairs() {
     const table = document.getElementById('sensitivity-heatmap-table');
     if (!table) return;
     table.querySelectorAll('.crosshair-active').forEach(el => el.classList.remove('crosshair-active'));
+}
+
+function showTooClose(w, g) {
+    const bar = {
+        'prec-coords': `${sensState.rateLabel}: ${(w * 100).toFixed(2)}% · g: ${(g * 100).toFixed(2)}% (growth is too close to the rate for a meaningful value)`,
+        'prec-price': 'N/A', 'prec-ev': 'N/A', 'prec-upside': 'N/A'
+    };
+    for (const [id, text] of Object.entries(bar)) {
+        const el = document.getElementById(id);
+        if (el) { el.textContent = text; el.style.color = ''; }
+    }
+}
+
+function showCenterCell() {
+    const { w, g, price, ev, upside, invalid } = calculateSensitivityCell(sensState.centerWacc, sensState.centerGrowth);
+    if (invalid) showTooClose(w, g);
+    else updateHeatmapPrecisionBar(w, g, price, ev, upside, true);
 }
 
 export function updateHeatmapPrecisionBar(w, g, price, ev, upside, isCenter) {
@@ -348,14 +370,12 @@ export function resetSensitivityDefaults() {
     sensState.centerWacc = sensState.baselineWacc;
     sensState.centerGrowth = sensState.baselineGrowth;
     sensState.stepBps = 50;
-    const waccSlider = document.getElementById('wacc-slider');
-    const growthSlider = document.getElementById('growth-slider');
     const waccVal = document.getElementById('wacc-slider-val');
     const growthVal = document.getElementById('growth-slider-val');
 
-    if (waccSlider) waccSlider.value = (sensState.centerWacc * 100).toFixed(1);
+    setRateSlider('wacc-slider', sensState.centerWacc, 2);
     if (waccVal) waccVal.textContent = `${(sensState.centerWacc * 100).toFixed(2)}%`;
-    if (growthSlider) growthSlider.value = (sensState.centerGrowth * 100).toFixed(1);
+    setRateSlider('growth-slider', sensState.centerGrowth, 1);
     if (growthVal) growthVal.textContent = `${(sensState.centerGrowth * 100).toFixed(2)}%`;
 
     ['25', '50', '100'].forEach(b => {

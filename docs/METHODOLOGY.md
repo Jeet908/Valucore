@@ -74,7 +74,17 @@ Closing cash feeds directly into Balance Sheet row 5. Retained Earnings incremen
 * **Cost of Equity:**  
   $$K_e = R_f + \beta_L \times \text{ERP}$$
 * **Beta ($\beta_L$) for listed companies:** the slope of five years of weekly share returns on the index of the exchange the share trades on (S&P 500, Nifty 50, FTSE 100 and so on), unadjusted. It is not used with fewer than 104 weeks of history, a standard error above 0.35, or a result at or below zero. Yahoo's published beta is then used for US listings, and otherwise an assumed value. The report's data source line states which one applies.
-* **Risk-free rate, equity risk premium and long-run growth for listed companies** depend only on the currency of the accounts (US dollar: 4.2%, 4.8% and 2.5%; Indian rupee: 6.8%, 6.0% and 4.5%). The exit multiple used as a cross-check is 14 times EBITDA. No company has figures of its own. These are standard inputs set in the code; they are not yet tied to a dated source.
+* **Risk-free rate, equity risk premium and long-run growth for listed companies** depend only on the currency of the accounts. No company has figures of its own. They are worked out from published figures saved with their dates in `financial_engine/benchmarks/market_inputs.json`, and every report names each source and its date:
+  * *Risk-free rate:* the ten-year government bond yield less the country's default spread. Where no such yield is published (Saudi riyal, UAE dirham, Brazilian real), the US dollar rate adjusted for the difference in forecast inflation.
+  * *Equity risk premium:* Professor Aswath Damodaran's premium for a mature market plus his premium for the country's risk.
+  * *Long-run growth:* the International Monetary Fund's forecast of inflation and real growth for the last year it covers, never above the risk-free rate.
+  * A currency without published figures is refused and the run is not charged. A report built on figures more than a year old says so.
+  * A check runs every month (`.github/workflows/refresh-market-inputs.yml`). When a source has published something newer it proposes the new figures, which are used only once someone has approved them.
+* **Sales growth for listed companies** starts from the company's own average over its reported years and moves towards the long-run growth without passing it, so no company speeds up when its forecast ends:
+  * *Faster than the long-run growth:* at most 35% a year to start from, of which 95%, 88%, 80%, 72% and 65% is kept in the five forecast years, and never less than the long-run growth. It drops to the long-run growth in the year after.
+  * *Slower:* it rises in equal steps from the company's own average, or from zero if sales shrank, to the long-run growth in year five.
+  * The report prints the company's own average next to the growth used. The 35% limit and how fast growth changes are our assumptions.
+* **Other assumptions of our own for listed companies,** named as such in every report: the cost of debt is the risk-free rate plus 2.2%, and the exit multiple is 14 times EBITDA. The multiple gives a second opinion and the leveraged-buyout check; it does not change the value.
 * **After-Tax Cost of Debt:**  
   $$K_{d,\text{after}} = K_{d,\text{pre}} \times (1 - t)$$
 * **WACC:**  
@@ -119,6 +129,8 @@ In the engine a bank has no debt, cash or working capital, and its assets are sh
 
 ### A. 2-Way Sensitivity Table
 Computes exact analytical share price variations across a $5 \times 5$ grid of $\text{WACC} \in [\text{WACC}-2\%, \text{WACC}+2\%]$ and $g \in [g-1.0\%, g+1.0\%]$.
+
+A cell is blank where growth comes within one percentage point of the discount rate, because the value then soars and says nothing. If the two main rates are themselves closer than that, only cells where they are closer still are blank, so the issued value always keeps its cell. The simulation keeps at least one point between the two rates as well (half a point for uploaded accounts).
 
 ### B. Monte Carlo Stochastic Modeling
 Performs 10,000 simulations drawing parameter perturbations:

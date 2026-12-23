@@ -1,0 +1,95 @@
+name: Check for new published market figures
+
+# Listed companies are valued on government bond yields, Aswath Damodaran's premiums and the IMF's growth
+# forecasts, and compared with Damodaran's industry averages. Both sets are saved with their dates in
+# financial_engine/benchmarks. This looks for newer ones every month and opens an issue that proposes them.
+# The site keeps using the saved figures until someone approves the proposal.
+on:
+  schedule:
+    # The 25th: after the month's bond yields, Damodaran's January update and the IMF's in April and October.
+    - cron: "17 5 25 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write # to push the proposed figures to a branch of their own
+  issues: write # to tell the owner about them
+
+concurrency: refresh-market-inputs
+
+jobs:
+  propose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest xlrd
+
+      # A source that cannot be read keeps its last figures, so the others are still proposed. The last step reports it.
+      - name: Read bond yields, premiums and growth forecasts
+        id: rates
+        continue-on-error: true
+        run: python scripts/refresh_market_inputs.py --summary "$RUNNER_TEMP/summary.md"
+
+      - name: Read the yearly industry averages
+        id: industries
+        continue-on-error: true
+        run: python scripts/build_damodaran_benchmarks.py --download
+
+      - name: Check that every company can still be valued
+        run: python -m pytest -q
+
+      - name: Propose what changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rates=financial_engine/benchmarks/market_inputs.json
+          industries=financial_engine/benchmarks/damodaran.json
+          if git diff --quiet -- "$rates" "$industries"; then
+            echo "Nothing newer has been published."
+            exit 0
+          fi
+          month=$(date -u +'%B %Y')
+          title="New published market figures"
+          branch="market-figures/$(date -u +%F)-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          {
+            echo "Newer figures have been published. The site keeps using the saved ones until these are approved."
+            echo
+            cat "$RUNNER_TEMP/summary.md" 2>/dev/null || true
+            echo
+            if ! git diff --quiet -- "$industries"; then
+              echo "Damodaran's industry averages, which companies are compared with, changed too."
+              echo
+            fi
+            echo "**To use them:** open [the change]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$GITHUB_REF_NAME...$branch?expand=1), press *Create pull request*, and merge it once its checks have passed."
+            echo
+            echo "**To keep the saved ones:** close this issue."
+          } > "$RUNNER_TEMP/issue.md"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add -- "$rates" "$industries"
+          git commit -m "chore: published market figures, $month"
+          git push origin "$branch"
+          for old in $(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[].number'); do
+            gh issue close "$old" --comment "Replaced by a newer check."
+          done
+          gh issue create --title "$title: $month" --body-file "$RUNNER_TEMP/issue.md"
+
+      - name: Fail if a source could not be read
+        if: steps.rates.outcome == 'failure' || steps.industries.outcome == 'failure'
+        run: |
+          cat "$RUNNER_TEMP/summary.md" 2>/dev/null || true
+          echo "::error::A source could not be read, so its last figures were kept. The log of the two reading steps says which."
+          exit 1

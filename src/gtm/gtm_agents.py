@@ -70,7 +70,7 @@ DEFAULT_TARGET_FIRMS: List[TargetFirm] = [
         website="https://elitevaluation.in",
         segment="Boutique M&A & DCF Valuation Advisory",
         decision_maker_title="Partner / Principal — Valuation & M&A",
-        pain_angle="Cutting analyst turnaround on seller trial balances -> 8-tab Excel + 8-slide PPTX",
+        pain_angle="Cutting analyst turnaround on seller trial balances -> 8-tab Excel + PPTX deck",
     ),
     TargetFirm(
         firm_id="finval_research",
@@ -145,7 +145,7 @@ class OutreachComposerAgent:
                 f"Hi {firm.decision_maker_title} team at {firm.name},\n\n"
                 f"For {firm.segment} mandates ({firm.pain_angle}), ValuCore converts raw "
                 f"TallyPrime, Zoho Books, QBO, Xero, or NetSuite trial balances into a synchronized "
-                f"8-tab live-formula Excel (.xlsx), 2-page vector PDF, 8-slide PPTX, and IC Memo in <30s.\n\n"
+                f"8-tab live-formula Excel (.xlsx), PDF report, PPTX deck, and IC Memo in <30s.\n\n"
                 f"Verified Baseline Proof:\n"
                 f"- Accounting Invariants: {gates} gates passed (Max Discrepancy: {err_str})\n"
                 f"- Risk & Diagnostics: 10,000-path Monte Carlo VaR + QuantReviewerAgent anomaly flags\n"

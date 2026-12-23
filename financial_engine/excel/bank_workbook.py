@@ -14,7 +14,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter as col
 from openpyxl.worksheet.worksheet import Worksheet
 
-from financial_engine.reporting.bank_report import FADE, LIMITS, METHOD
+from financial_engine.reporting.bank_report import FADE, LIMITS, METHOD, RATES_TITLE
 from financial_engine.valuation.bank_model import (
     FORECAST_YEARS,
     GAP_KEPT_BASE,
@@ -23,6 +23,7 @@ from financial_engine.valuation.bank_model import (
     MAX_STARTING_GROWTH,
     ROE_YEARS,
 )
+from financial_engine.valuation.terminal import too_close_in_excel
 
 AMOUNT, PERCENT, PER_SHARE, MULTIPLE = '#,##0.00;(#,##0.00);0.00', '0.00%', '#,##0.00', '0.00"x"'
 _HEAD = PatternFill("solid", fgColor="15130F")
@@ -64,12 +65,13 @@ def _inputs_sheet(book: Workbook, model: Any) -> None:
     vi, unit = model.config.valuation_inputs, model.config.metadata
     ws = _sheet(book, "Inputs", "Inputs", (46, 18, 60))
     _header(ws, 3, ["Input", "Value", "Note"])
+    source = "See below for where it comes from" if unit.notes else "No source given"
     rows = (
-        ("Risk-free rate", vi.risk_free_rate, PERCENT, "Standard rate for the currency"),
+        ("Risk-free rate", vi.risk_free_rate, PERCENT, source),
         ("Beta", vi.beta, "0.00", "See the source line on the Summary sheet"),
-        ("Equity risk premium", vi.equity_risk_premium, PERCENT, "Standard premium for the currency"),
+        ("Equity risk premium", vi.equity_risk_premium, PERCENT, source),
         ("Cost of equity", "=B4+B5*B6", PERCENT, "Risk-free rate + beta x equity risk premium"),
-        ("Long-run growth", vi.terminal_growth_rate, PERCENT, "After year 5"),
+        ("Long-run growth", vi.terminal_growth_rate, PERCENT, f"After year 5. {source}"),
         ("Gap to cost of equity that lasts: main value", GAP_KEPT_BASE, "0%", "Judgement: half"),
         ("Gap that lasts: other end 1", GAP_KEPT_LOW, "0%", "None lasts"),
         ("Gap that lasts: other end 2", GAP_KEPT_HIGH, "0%", "All of it lasts"),
@@ -81,6 +83,11 @@ def _inputs_sheet(book: Workbook, model: Any) -> None:
         _put(ws, f"A{r}", label)
         _put(ws, f"B{r}", value, fmt, typed=not str(value).startswith("="))
         _put(ws, f"C{r}", note)
+    if unit.notes:
+        top = len(rows) + 5
+        _put(ws, f"A{top}", RATES_TITLE, bold=True)
+        for r, note in enumerate(unit.notes, start=top + 1):
+            _put(ws, f"A{r}", note)
 
 
 def _accounts_sheet(book: Workbook, model: Any) -> Dict[str, str]:
@@ -190,6 +197,7 @@ def _sensitivity_sheet(book: Workbook, model: Any, row: Mapping[str, int]) -> No
     _header(ws, 3, ["", *[""] * 5])
     first, last = col(FIRST), col(LAST)
     paid = f"Valuation!${first}${row['paid']}:${last}${row['paid']}"
+    profit, equity = (f"Valuation!${last}${row[name]}" for name in ("profit", "closing"))
     for j, growth in enumerate(grid.col_values):
         _put(ws, f"{col(FIRST + j)}3", f"=Inputs!$B$8+({growth - dcf.terminal_growth_rate:.6f})", PERCENT)
     for i, rate in enumerate(grid.row_values, start=4):
@@ -197,7 +205,9 @@ def _sensitivity_sheet(book: Workbook, model: Any, row: Mapping[str, int]) -> No
         for j in range(len(grid.col_values)):
             c = col(FIRST + j)
             _put(ws, f"{c}{i}",
-                 f'=IF($A{i}<={c}$3,"n/a",(NPV($A{i},{paid})+Valuation!${last}${row["paid"]}*(1+{c}$3)/($A{i}-{c}$3)'
+                 f'=IF({too_close_in_excel(f"$A{i}", f"{c}$3", "Inputs!$B$7", "Inputs!$B$8")},"n/a",'
+                 # Faster growth is paid for with profit the bank keeps, as everywhere else in the model.
+                 f"(NPV($A{i},{paid})+({profit}*(1+{c}$3)-{equity}*{c}$3)/($A{i}-{c}$3)"
                  f"/(1+$A{i})^{FORECAST_YEARS})/Inputs!$B$13)", PER_SHARE)
     _put(ws, "A10", LIMITS[1])
 

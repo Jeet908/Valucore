@@ -5,7 +5,7 @@ Two-way sensitivity analysis engine for WACC vs Terminal Growth and Driver Varia
 from dataclasses import dataclass, field
 from typing import List, Dict, Any, Optional
 
-from financial_engine.valuation.terminal import YearAfterForecast
+from financial_engine.valuation.terminal import YearAfterForecast, smallest_gap
 
 
 @dataclass
@@ -15,7 +15,7 @@ class SensitivityMatrix:
     col_label: str
     row_values: List[float]
     col_values: List[float]
-    matrix: List[List[float]]  # matrix[row_idx][col_idx]
+    matrix: List[List[Optional[float]]]  # matrix[row_idx][col_idx]; None where the two rates are too close
     center_value: float
 
 
@@ -59,14 +59,14 @@ def build_wacc_growth_sensitivity(
         center_growth + 0.010,
     ]
 
-    grid: List[List[float]] = []
+    grid: List[List[Optional[float]]] = []
+    gap = smallest_gap(center_wacc, center_growth)
 
     for w in row_vals:
-        row_res: List[float] = []
+        row_res: List[Optional[float]] = []
         for g in col_vals:
-            if w <= g:
-                # Singularity guard
-                row_res.append(0.0)
+            if w - g < gap:
+                row_res.append(None)
                 continue
 
             # 1. Discounted FCFF

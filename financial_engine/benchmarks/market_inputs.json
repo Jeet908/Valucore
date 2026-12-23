@@ -1,0 +1,259 @@
+{
+  "country_risk": {
+    "date": "2026-07",
+    "sha256": "8d7237c432bca23cd680f149395aa518a465d0b77bec1fdf788edc7a1748c60a",
+    "source": "Aswath Damodaran, NYU Stern",
+    "url": "https://pages.stern.nyu.edu/~adamodar/pc/datasets/ctrypremJuly26.xlsx"
+  },
+  "currencies": {
+    "AED": {
+      "country": "the United Arab Emirates",
+      "country_risk_premium": 0.00611,
+      "default_spread": 0.00393,
+      "economy": "the United Arab Emirates",
+      "government_yield": null,
+      "inflation": 0.02,
+      "real_growth": 0.035
+    },
+    "AUD": {
+      "country": "Australia",
+      "country_risk_premium": 0.0,
+      "default_spread": 0.0,
+      "economy": "Australia",
+      "government_yield": {
+        "date": "2026-11",
+        "source": "OECD, via FRED",
+        "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=IRLTLT01AUM156N",
+        "value": 0.04993
+      },
+      "inflation": 0.025,
+      "real_growth": 0.022
+    },
+    "BRL": {
+      "country": "Brazil",
+      "country_risk_premium": 0.030984,
+      "default_spread": 0.019932,
+      "economy": "Brazil",
+      "government_yield": null,
+      "inflation": 0.03,
+      "real_growth": 0.025
+    },
+    "CAD": {
+      "country": "Canada",
+      "country_risk_premium": 0.0,
+      "default_spread": 0.0,
+      "economy": "Canada",
+      "government_yield": {
+        "date": "2026-11",
+        "source": "OECD, via FRED",
+        "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=IRLTLT01CAM156N",
+        "value": 0.03723
+      },
+      "inflation": 0.02,
+      "real_growth": 0.018
+    },
+    "CHF": {
+      "country": "Switzerland",
+      "country_risk_premium": 0.0,
+      "default_spread": 0.0,
+      "economy": "Switzerland",
+      "government_yield": {
+        "date": "2026-11",
+        "source": "OECD, via FRED",
+        "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=IRLTLT01CHM156N",
+        "value": 0.0058
+      },
+      "inflation": 0.007,
+      "real_growth": 0.012
+    },
+    "CNY": {
+      "country": "China",
+      "country_risk_premium": 0.008728,
+      "default_spread": 0.005615,
+      "economy": "China",
+      "government_yield": {
+        "date": "2026-12-22",
+        "source": "Asian Development Bank",
+        "url": "https://asianbondsonline.adb.org/china",
+        "value": 0.01506
+      },
+      "inflation": 0.02,
+      "real_growth": 0.033
+    },
+    "DKK": {
+      "country": "Denmark",
+      "country_risk_premium": 0.0,
+      "default_spread": 0.0,
+      "economy": "Denmark",
+      "government_yield": {
+        "date": "2026-10",
+        "source": "OECD, via FRED",
+        "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=IRLTLT01DKM156N",
+        "value": 0.03228
+      },
+      "inflation": 0.02,
+      "real_growth": 0.015
+    },
+    "EUR": {
+      "country": "Germany",
+      "country_risk_premium": 0.0,
+      "default_spread": 0.0,
+      "economy": "the euro area",
+      "government_yield": {
+        "date": "2026-11",
+        "source": "OECD, via FRED",
+        "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=IRLTLT01DEM156N",
+        "value": 0.032955
+      },
+      "inflation": 0.02,
+      "real_growth": 0.011
+    },
+    "GBP": {
+      "country": "the United Kingdom",
+      "country_risk_premium": 0.007419,
+      "default_spread": 0.004772,
+      "economy": "the United Kingdom",
+      "government_yield": {
+        "date": "2026-11",
+        "source": "OECD, via FRED",
+        "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=IRLTLT01GBM156N",
+        "value": 0.051974
+      },
+      "inflation": 0.02,
+      "real_growth": 0.014
+    },
+    "HKD": {
+      "country": "Hong Kong",
+      "country_risk_premium": 0.007419,
+      "default_spread": 0.004772,
+      "economy": "Hong Kong",
+      "government_yield": {
+        "date": "2026-12-22",
+        "source": "Asian Development Bank",
+        "url": "https://asianbondsonline.adb.org/hongkong",
+        "value": 0.03898
+      },
+      "inflation": 0.025,
+      "real_growth": 0.022
+    },
+    "INR": {
+      "country": "India",
+      "country_risk_premium": 0.027202,
+      "default_spread": 0.017499,
+      "economy": "India",
+      "government_yield": {
+        "date": "2026-11",
+        "source": "OECD, via FRED",
+        "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=INDIRLTLT01STM",
+        "value": 0.0728
+      },
+      "inflation": 0.04,
+      "real_growth": 0.068
+    },
+    "JPY": {
+      "country": "Japan",
+      "country_risk_premium": 0.008728,
+      "default_spread": 0.005615,
+      "economy": "Japan",
+      "government_yield": {
+        "date": "2026-11",
+        "source": "OECD, via FRED",
+        "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=IRLTLT01JPM156N",
+        "value": 0.0264
+      },
+      "inflation": 0.02,
+      "real_growth": 0.006
+    },
+    "KRW": {
+      "country": "South Korea",
+      "country_risk_premium": 0.00611,
+      "default_spread": 0.00393,
+      "economy": "South Korea",
+      "government_yield": {
+        "date": "2026-11",
+        "source": "OECD, via FRED",
+        "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=IRLTLT01KRM156N",
+        "value": 0.03902
+      },
+      "inflation": 0.02,
+      "real_growth": 0.019
+    },
+    "SAR": {
+      "country": "Saudi Arabia",
+      "country_risk_premium": 0.007419,
+      "default_spread": 0.004772,
+      "economy": "Saudi Arabia",
+      "government_yield": null,
+      "inflation": 0.02,
+      "real_growth": 0.036
+    },
+    "SEK": {
+      "country": "Sweden",
+      "country_risk_premium": 0.0,
+      "default_spread": 0.0,
+      "economy": "Sweden",
+      "government_yield": {
+        "date": "2026-11",
+        "source": "OECD, via FRED",
+        "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=IRLTLT01SEM156N",
+        "value": 0.030321
+      },
+      "inflation": 0.02,
+      "real_growth": 0.018
+    },
+    "SGD": {
+      "country": "Singapore",
+      "country_risk_premium": 0.0,
+      "default_spread": 0.0,
+      "economy": "Singapore",
+      "government_yield": {
+        "date": "2026-12-22",
+        "source": "Asian Development Bank",
+        "url": "https://asianbondsonline.adb.org/singapore",
+        "value": 0.02195
+      },
+      "inflation": 0.02,
+      "real_growth": 0.025
+    },
+    "TWD": {
+      "country": "Taiwan",
+      "country_risk_premium": 0.007419,
+      "default_spread": 0.004772,
+      "economy": "Taiwan",
+      "government_yield": {
+        "date": "2026-10",
+        "source": "Central Bank of the Republic of China (Taiwan)",
+        "url": "https://cpx.cbc.gov.tw/API/DataAPI/Get?FileName=EG43M01en",
+        "value": 0.0201
+      },
+      "inflation": 0.015,
+      "real_growth": 0.019
+    },
+    "USD": {
+      "country": "the United States",
+      "country_risk_premium": 0.002186,
+      "default_spread": 0.002186,
+      "economy": "the United States",
+      "government_yield": {
+        "date": "2026-11",
+        "source": "OECD, via FRED",
+        "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=IRLTLT01USM156N",
+        "value": 0.0497
+      },
+      "inflation": 0.019,
+      "real_growth": 0.018
+    }
+  },
+  "growth": {
+    "date": "2026-10",
+    "source": "IMF World Economic Outlook",
+    "url": "https://www.imf.org/external/datamapper/PCPIPCH@WEO",
+    "year": 2031
+  },
+  "mature_market_premium": {
+    "date": "2026-12-01",
+    "source": "Aswath Damodaran, NYU Stern",
+    "url": "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/home.htm",
+    "value": 0.0462
+  }
+}

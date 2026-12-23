@@ -43,6 +43,7 @@ class ModelConfiguration:
             projection_years=meta_dict.get("projection_years", ["FY26E", "FY27E", "FY28E", "FY29E", "FY30E"]),
             description=meta_dict.get("description", ""),
             valuation_model=meta_dict.get("valuation_model", "dcf"),
+            notes=list(meta_dict.get("notes") or []),
         )
 
         hist_dict = data.get("historicals", {})
@@ -124,6 +125,7 @@ class ModelConfiguration:
                 "projection_years": self.metadata.projection_years,
                 "description": self.metadata.description,
                 "valuation_model": self.metadata.valuation_model,
+                "notes": list(self.metadata.notes),
             },
             "historicals": {
                 "revenue": self.historicals.revenue,

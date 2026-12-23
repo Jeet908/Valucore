@@ -28,9 +28,21 @@ LIMITING_CONDITIONS = (
     "certificate and was not audited by the preparer of this report.",
     "Projections are estimates of future performance; actual results will differ and the differences may be material.",
     "The value is stated as at the valuation date and for the stated purpose only, and should not be used for any other purpose.",
-    "Market data (risk-free rate, equity risk premium, beta and peer multiples) reflects sources available on the date the model was run.",
     "This draft was generated with ValuCore. The registered valuer is responsible for reviewing the assumptions, "
     "applying professional judgement and issuing the final report.",
+)
+
+
+NOTES_TITLE = "Sources and assumptions"
+RATES_SOURCED = (
+    f"\"{NOTES_TITLE}\" says where the risk-free rate, equity risk premium and long-run growth come from, and dates each "
+    "published figure. A rate it does not mention was set by the valuer. Published figures may be older than the "
+    "valuation date, so check them before signing."
+)
+# Results saved before sources were recorded have no such section to point to.
+RATES_NOT_SOURCED = (
+    "This report does not record where the risk-free rate, equity risk premium, long-run growth and exit multiple come "
+    "from. Treat them as assumptions and check them before signing."
 )
 
 
@@ -238,7 +250,7 @@ def _model_notes(doc: Document, notes: list[str] | None) -> None:
     """Lines the accounts did not report: how each was worked out, or what was assumed."""
     if not notes:
         return
-    _heading(doc, "Figures worked out or assumed")
+    _heading(doc, NOTES_TITLE)
     for note in notes:
         doc.add_paragraph(str(note), style="List Bullet")
 
@@ -290,9 +302,9 @@ def _annexure(doc: Document, result: Mapping[str, Any], generated: str) -> None:
     _table(doc, rows, header=("Item", "Record"))
 
 
-def _conditions_and_signature(doc: Document) -> None:
+def _conditions_and_signature(doc: Document, notes: list[str] | None) -> None:
     _heading(doc, "Assumptions and limiting conditions")
-    for condition in LIMITING_CONDITIONS:
+    for condition in (*LIMITING_CONDITIONS, RATES_SOURCED if notes else RATES_NOT_SOURCED):
         doc.add_paragraph(condition, style="List Number")
     _heading(doc, "Valuer's declaration and signature")
     _fill_in(doc.add_paragraph(), "valuer's statement of independence and conclusion of value")
@@ -338,7 +350,7 @@ def build_word_report(
     _market_check(doc, result.get("market_check"), str(company.get("currency") or ""))
     _range(doc, result.get("monte_carlo"), str(company.get("currency") or ""))
     _checks(doc, result.get("accounting_audit"), result.get("merkle_root_sha256"))
-    _conditions_and_signature(doc)
+    _conditions_and_signature(doc, result.get("model_notes"))
     _annexure(doc, result, generated)
 
     buffer = io.BytesIO()

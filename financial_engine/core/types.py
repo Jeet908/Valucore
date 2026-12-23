@@ -53,6 +53,7 @@ class CompanyMetadata:
     projection_years: List[str] = field(default_factory=lambda: ["FY26E", "FY27E", "FY28E", "FY29E", "FY30E"])
     description: str = "Indian packaged-foods company model"
     valuation_model: str = "dcf"  # or "bank_equity" (financial_engine.valuation.bank_model)
+    notes: List[str] = field(default_factory=list)  # where the rates came from, printed in every report
 
 
 @dataclass
