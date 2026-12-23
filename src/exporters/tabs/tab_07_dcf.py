@@ -40,7 +40,7 @@ def _discount_rate(ws, last: str) -> None:
 def _cash_flows(ws, spec: WorkbookSpec) -> str:
     """Free cash flow for each forecast year; returns the last year's column."""
     _heading(ws, 16, "UFCF TABLE")
-    for row, label in enumerate(("EBIT", "Tax on EBIT", "NOPAT", "Add: D&A", "Less: CapEx", "Less: ΔNWC", "UFCF",
+    for row, label in enumerate(("EBIT", "Tax on EBIT", "NOPAT", "Add: D&A", "Less: CapEx", "Less: ΔNWC, net of Other Liabilities", "UFCF",
                                  "Discount Factor", "PV of UFCF"), start=18):
         ws.cell(row, 1, label)
     for i, period in enumerate(spec.projected):
@@ -51,7 +51,8 @@ def _cash_flows(ws, spec: WorkbookSpec) -> str:
         rate = f"IF({profit}=0,0.25,{tax}/{profit})" if spec.dcf_uses_tax_paid else "$B$9"
         formulas = {
             18: f"='{INCOME}'!{source}14", 19: f"={x}18*{rate}", 20: f"={x}18-{x}19", 21: f"='{INCOME}'!{source}13",
-            22: f"='{SCHEDULES}'!{source}14", 23: f"='{SCHEDULES}'!{source}10", 24: f"={x}20+{x}21-{x}22-{x}23",
+            22: f"='{SCHEDULES}'!{source}14", 23: f"='{SCHEDULES}'!{source}10-'{SCHEDULES}'!{source}11",
+            24: f"={x}20+{x}21-{x}22-{x}23",
             25: f"=1/(1+$B$13)^{i + 1}", 26: f"={x}24*{x}25",
         }
         for row, formula in formulas.items():

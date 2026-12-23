@@ -39,7 +39,7 @@ def test_excel_generation(tmp_path):
 
     ws_bs = wb["BS"]
     assert ws_bs["F5"].value == "=CF!F19"
-    assert ws_bs["C17"].value == "=ROUND(C9-C15,6)"
+    assert ws_bs["C17"].value == "=ROUND(C9-C16,6)"
 
     ws_dcf = wb["DCF"]
     assert ws_dcf["C14"].value == "=Inputs!C47+Inputs!C48*Inputs!C49"

@@ -24,6 +24,15 @@ class WorkingCapitalSchedule:
     change_in_nwc: List[float] = field(default_factory=list)  # ΔNWC for CF statement (t - (t-1))
 
 
+def project_other_liabilities(
+    latest: float, latest_revenue: float, proj_revenue: List[float], follow_revenue: bool
+) -> List[float]:
+    """Amounts owed that are neither supplier bills nor debt, for each forecast year."""
+    if not follow_revenue or latest_revenue <= 0:
+        return [latest] * len(proj_revenue)
+    return [latest * revenue / latest_revenue for revenue in proj_revenue]
+
+
 def build_working_capital_schedule(
     hist_revenue: List[float],
     hist_cogs: List[float],

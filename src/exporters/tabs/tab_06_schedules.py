@@ -9,6 +9,7 @@ from src.exporters.workbook_spec import BALANCE, FIRST_COLUMN, INCOME, SCHEDULES
 
 LABELS = {
     4: "WORKING CAPITAL SCHEDULE", 6: "Receivables", 7: "Inventory", 8: "Payables", 9: "NWC", 10: "ΔNWC",
+    11: "Growth in Other Liabilities",
     12: "FIXED ASSET SCHEDULE", 13: "Opening NB", 14: "CapEx", 15: "Depreciation", 16: "Closing NB",
     18: "DEBT SCHEDULE", 19: "Opening Debt", 20: "Repayment", 21: "Closing Debt", 22: "Interest Expense",
 }
@@ -31,6 +32,7 @@ def build_schedules(wb, spec: WorkbookSpec):
             6: f"={revenue}/365*{yearly('receivable_days', x)}",
             7: f"={cogs}/365*{yearly('inventory_days', x)}",
             8: f"={cogs}/365*{yearly('payable_days', x)}",
+            11: f"='{BALANCE}'!{x}16-'{BALANCE}'!{before}16",
             13: f"={before}16",
             14: f"={revenue}*{yearly('capex', x)}",
             15: f"={x}13*{yearly('depreciation', x)}",

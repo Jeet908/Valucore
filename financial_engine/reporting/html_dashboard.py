@@ -369,6 +369,7 @@ tr.highlight-row td {{ background: rgba(56, 189, 248, 0.08); font-weight: 600; }
           <tr class="total-row"><td>TOTAL ASSETS</td>{''.join(f'<td>{v:,.1f}</td>' for v in m.balance_sheet.total_assets)}</tr>
           <tr class="header-row"><th colspan="{len(all_years)+1}" style="text-align:left;">LIABILITIES & SHAREHOLDERS EQUITY</th></tr>
           <tr><td>Accounts Payable</td>{''.join(f'<td>{v:,.1f}</td>' for v in m.balance_sheet.payables)}</tr>
+          <tr><td>Other Liabilities</td>{''.join(f'<td>{v:,.1f}</td>' for v in m.balance_sheet.other_liabilities)}</tr>
           <tr><td>Total Debt</td>{''.join(f'<td>{v:,.1f}</td>' for v in m.balance_sheet.debt)}</tr>
           <tr><td>Share Capital</td>{''.join(f'<td>{v:,.1f}</td>' for v in m.balance_sheet.share_capital)}</tr>
           <tr><td>Retained Earnings</td>{''.join(f'<td>{v:,.1f}</td>' for v in m.balance_sheet.retained_earnings)}</tr>
@@ -396,7 +397,7 @@ tr.highlight-row td {{ background: rgba(56, 189, 248, 0.08); font-weight: 600; }
           <tr class="header-row"><th colspan="{len(meta.projection_years)+1}" style="text-align:left;">OPERATING ACTIVITIES</th></tr>
           <tr><td>Net Profit (PAT)</td>{''.join(f'<td>{v:,.1f}</td>' for v in m.cash_flow.net_profit)}</tr>
           <tr><td>Add: Depreciation</td>{''.join(f'<td>{v:,.1f}</td>' for v in m.cash_flow.depreciation_addback)}</tr>
-          <tr><td>Less: Increase in Working Capital (ΔNWC)</td>{''.join(f'<td>{v:,.1f}</td>' for v in m.cash_flow.change_in_nwc)}</tr>
+          <tr><td>Less: Increase in Working Capital, net of Other Liabilities</td>{''.join(f'<td>{v:,.1f}</td>' for v in m.cash_flow.change_in_nwc)}</tr>
           <tr class="total-row"><td>Cash Flow from Operations (CFO)</td>{''.join(f'<td>{v:,.1f}</td>' for v in m.cash_flow.cash_from_operations)}</tr>
           <tr class="header-row"><th colspan="{len(meta.projection_years)+1}" style="text-align:left;">INVESTING ACTIVITIES</th></tr>
           <tr><td>Capital Expenditures (Capex)</td>{''.join(f'<td>{v:,.1f}</td>' for v in m.cash_flow.capex)}</tr>
@@ -491,7 +492,7 @@ tr.highlight-row td {{ background: rgba(56, 189, 248, 0.08); font-weight: 600; }
           <tr class="highlight-row"><td>NOPAT</td>{''.join(f'<td>{v:,.1f}</td>' for v in dcf.nopat)}</tr>
           <tr><td>Add: Depreciation</td>{''.join(f'<td>+{v:,.1f}</td>' for v in dcf.depreciation_addback)}</tr>
           <tr><td>Less: Capex</td>{''.join(f'<td>-{v:,.1f}</td>' for v in dcf.capex_deduction)}</tr>
-          <tr><td>Less: Increase in NWC</td>{''.join(f'<td>-{v:,.1f}</td>' for v in dcf.delta_nwc_deduction)}</tr>
+          <tr><td>Less: Increase in NWC, net of Other Liabilities</td>{''.join(f'<td>-{v:,.1f}</td>' for v in dcf.delta_nwc_deduction)}</tr>
           <tr class="total-row"><td>Free Cash Flow to Firm (FCFF)</td>{''.join(f'<td>{v:,.1f}</td>' for v in dcf.fcff)}</tr>
           <tr><td>Discount Factor (WACC = {dcf.wacc*100:.1f}%)</td>{''.join(f'<td>{v:.3f}</td>' for v in dcf.discount_factors)}</tr>
           <tr class="highlight-row"><td>Present Value of FCFF</td>{''.join(f'<td>{v:,.1f}</td>' for v in dcf.pv_fcff)}</tr>

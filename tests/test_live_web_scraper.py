@@ -123,6 +123,8 @@ def test_extraction_uses_live_quote_and_common_annual_periods(monkeypatch):
     assert company["years"] == ["FY21A", "FY22A", "FY23A", "FY24A"]
     assert company["historicals"]["revenue"] == [0.5, 0.55, 0.6, 0.65]
     assert company["historicals"]["operating_cash_flow"] == [0.35, 0.38, 0.41, 0.44]
+    assert company["historicals"]["payables"] == [0.04, 0.044, 0.048, 0.052]
+    assert company["historicals"]["other_liabilities"] == pytest.approx([0.21, 0.231, 0.252, 0.273])
     assert config["valuation_inputs"]["current_market_price"] == 20.0
     assert config["historicals"]["net_fixed_assets"][-1] == pytest.approx(0.91)
     model = FinancialEngine(ModelConfiguration.from_dict(config)).solve(run_mc=True, mc_iterations=20)

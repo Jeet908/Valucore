@@ -168,6 +168,7 @@ class InstitutionalExcelBuilder:
             (22, "Receivables", hist.receivables, FORMAT_AMOUNT),
             (23, "Inventory", hist.inventory, FORMAT_AMOUNT),
             (24, "Net fixed assets (net block)", hist.net_fixed_assets, FORMAT_AMOUNT),
+            (25, "Other liabilities (not payables or debt)", hist.other_liabilities, FORMAT_AMOUNT),
             (26, "Payables", hist.payables, FORMAT_AMOUNT),
             (27, "Debt", hist.debt, FORMAT_AMOUNT),
             (28, "Share capital", hist.share_capital, FORMAT_AMOUNT),
@@ -233,6 +234,7 @@ class InstitutionalExcelBuilder:
             (51, "Debt weight in capital (D/V)", rates.debt_weight, FORMAT_PERCENT),
             (52, "Terminal growth rate", rates.terminal_growth_rate, FORMAT_PERCENT),
             (53, f"Shares outstanding ({meta.shares_unit})", rates.shares_outstanding, "#,##0.0000"),
+            (54, "Other liabilities grow with revenue (1/0)", int(assumed.other_liabilities_follow_revenue), "0"),
         ]
         for row, label, val, fmt in val_inputs:
             ws_in[f"B{row}"] = label
@@ -345,11 +347,12 @@ class InstitutionalExcelBuilder:
         ws_sch["B11"] = "Payables"
         ws_sch["B12"] = "Net working capital"
         ws_sch["B13"] = "Change in working capital"
+        ws_sch["B14"] = "Growth in other liabilities"
 
         for col in hist_cols:
             ws_sch[f"{col}5"] = f"=Inputs!{col}22/IS!{col}5*365"
-            ws_sch[f"{col}6"] = f"=Inputs!{col}23/IS!{col}6*365"
-            ws_sch[f"{col}7"] = f"=Inputs!{col}26/IS!{col}6*365"
+            ws_sch[f"{col}6"] = f"=IF(IS!{col}6=0,0,Inputs!{col}23/IS!{col}6*365)"
+            ws_sch[f"{col}7"] = f"=IF(IS!{col}6=0,0,Inputs!{col}26/IS!{col}6*365)"
             ws_sch[f"{col}9"] = f"=Inputs!{col}22"
             ws_sch[f"{col}10"] = f"=Inputs!{col}23"
             ws_sch[f"{col}11"] = f"=Inputs!{col}26"
@@ -367,6 +370,9 @@ class InstitutionalExcelBuilder:
 
         for prev, col in zip(all_cols, all_cols[1:]):
             ws_sch[f"{col}13"] = f"={col}12-{prev}12"
+
+        for prev, col in zip([base, *proj_cols], proj_cols):
+            ws_sch[f"{col}14"] = f"=BS!{col}15-BS!{prev}15"
 
         # Fixed Assets Schedule
         ws_sch["B15"] = "[Fixed assets]"
@@ -411,7 +417,7 @@ class InstitutionalExcelBuilder:
             for r in [5, 6, 7]:
                 ws_sch[f"{col}{r}"].number_format = FORMAT_DAYS
                 ws_sch[f"{col}{r}"].alignment = align_right
-            for r in [9, 10, 11, 12, 13, 16, 17, 18, 19, 22, 23, 24, 25]:
+            for r in [9, 10, 11, 12, 13, 14, 16, 17, 18, 19, 22, 23, 24, 25]:
                 cell = ws_sch[f"{col}{r}"]
                 cell.number_format = FORMAT_AMOUNT
                 cell.alignment = align_right
@@ -428,7 +434,7 @@ class InstitutionalExcelBuilder:
         ws_cf["B4"].font = font_section
         ws_cf["B5"] = "Net profit"
         ws_cf["B6"] = "Add: depreciation"
-        ws_cf["B7"] = "Less: increase in working capital"
+        ws_cf["B7"] = "Less: working capital, net of other liabs"
         ws_cf["B8"] = "Cash from operations"
 
         ws_cf["B9"] = "[Investing]"
@@ -449,7 +455,7 @@ class InstitutionalExcelBuilder:
         for col in proj_cols:
             ws_cf[f"{col}5"] = f"=IS!{col}16"
             ws_cf[f"{col}6"] = f"=IS!{col}11"
-            ws_cf[f"{col}7"] = f"=-Schedules!{col}13"
+            ws_cf[f"{col}7"] = f"=Schedules!{col}14-Schedules!{col}13"
             ws_cf[f"{col}8"] = f"=SUM({col}5:{col}7)"
 
             ws_cf[f"{col}10"] = f"=-Schedules!{col}17"
@@ -496,7 +502,8 @@ class InstitutionalExcelBuilder:
         ws_bs["B12"] = "Debt"
         ws_bs["B13"] = "Share capital"
         ws_bs["B14"] = "Retained earnings"
-        ws_bs["B15"] = "Total liabilities and equity"
+        ws_bs["B15"] = "Other liabilities"
+        ws_bs["B16"] = "Total liabilities and equity"
         ws_bs["B17"] = "Balance check (must be 0)"
 
         # Historical BS Links
@@ -509,6 +516,7 @@ class InstitutionalExcelBuilder:
             ws_bs[f"{col}12"] = f"=Inputs!{col}27"
             ws_bs[f"{col}13"] = f"=Inputs!{col}28"
             ws_bs[f"{col}14"] = f"=Inputs!{col}29"
+            ws_bs[f"{col}15"] = f"=Inputs!{col}25"
 
         # Projected BS Links
         for col in proj_cols:
@@ -522,19 +530,20 @@ class InstitutionalExcelBuilder:
 
         for prev, col in zip([base, *proj_cols], proj_cols):
             ws_bs[f"{col}14"] = f"={prev}14+IS!{col}16+CF!{col}14"
+            ws_bs[f"{col}15"] = f"={prev}15*(1+Inputs!{col}32*Inputs!$C$54)"
 
         for col in all_cols:
             ws_bs[f"{col}9"] = f"=SUM({col}5:{col}8)"
-            ws_bs[f"{col}15"] = f"=SUM({col}11:{col}14)"
-            ws_bs[f"{col}17"] = f"=ROUND({col}9-{col}15,6)"
+            ws_bs[f"{col}16"] = f"=SUM({col}11:{col}15)"
+            ws_bs[f"{col}17"] = f"=ROUND({col}9-{col}16,6)"
 
         for col in all_cols:
-            for r in [5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 17]:
+            for r in [5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17]:
                 cell = ws_bs[f"{col}{r}"]
-                cell.font = font_total if r in [9, 15, 17] else font_formula
+                cell.font = font_total if r in [9, 16, 17] else font_formula
                 cell.number_format = FORMAT_AMOUNT
                 cell.alignment = align_right
-                if r in [9, 15]:
+                if r in [9, 16]:
                     cell.border = border_total
                 elif r == 17:
                     cell.border = Border(top=Side(style="thin", color="000000"), bottom=Side(style="thin", color="000000"))
@@ -552,7 +561,7 @@ class InstitutionalExcelBuilder:
         ws_dcf["B7"] = "NOPAT"
         ws_dcf["B8"] = "Add: depreciation"
         ws_dcf["B9"] = "Less: capex"
-        ws_dcf["B10"] = "Less: increase in working capital"
+        ws_dcf["B10"] = "Less: working capital, net of other liabs"
         ws_dcf["B11"] = "Free cash flow to firm (FCFF)"
 
         for col in proj_cols:
@@ -561,7 +570,7 @@ class InstitutionalExcelBuilder:
             ws_dcf[f"{col}7"] = f"={col}5-{col}6"
             ws_dcf[f"{col}8"] = f"=IS!{col}11"
             ws_dcf[f"{col}9"] = f"=Schedules!{col}17"
-            ws_dcf[f"{col}10"] = f"=Schedules!{col}13"
+            ws_dcf[f"{col}10"] = f"=Schedules!{col}13-Schedules!{col}14"
             ws_dcf[f"{col}11"] = f"={col}7+{col}8-{col}9-{col}10"
 
             for r in range(5, 12):

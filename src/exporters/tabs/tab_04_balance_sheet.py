@@ -8,7 +8,7 @@ from openpyxl.styles import PatternFill
 from openpyxl.utils import get_column_letter as col
 
 from src.exporters.styles import ExcelStyles as S
-from src.exporters.tabs.cells import put, statement_sheet, yearly
+from src.exporters.tabs.cells import put, single, statement_sheet, yearly
 from src.exporters.workbook_spec import BALANCE, CASH, FIRST_COLUMN, INCOME, SCHEDULES, WorkbookSpec
 
 LABELS = {
@@ -48,7 +48,8 @@ def build_balance_sheet(wb, engine_output: dict, spec: WorkbookSpec):
         profit = f"'{INCOME}'!{x}18"
         formulas = {
             6: f"='{CASH}'!{x}22", 7: f"='{SCHEDULES}'!{x}6", 8: f"='{SCHEDULES}'!{x}7", 9: f"='{SCHEDULES}'!{x}16",
-            10: f"={before}10", 14: f"='{SCHEDULES}'!{x}8", 15: f"='{SCHEDULES}'!{x}21", 16: f"={before}16",
+            10: f"={before}10", 14: f"='{SCHEDULES}'!{x}8", 15: f"='{SCHEDULES}'!{x}21",
+            16: f"={before}16*(1+{yearly('growth', x)}*{single('other_follow')})",
             17: f"={before}17", 18: f"={before}18+{profit}-{profit}*{yearly('payout', x)}",
         }
         for row, formula in formulas.items():

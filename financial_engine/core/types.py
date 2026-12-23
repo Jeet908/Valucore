@@ -77,6 +77,12 @@ class HistoricalFinancials:
     debt: List[float] = field(default_factory=lambda: [300.0, 270.0, 240.0])
     share_capital: List[float] = field(default_factory=lambda: [50.0, 50.0, 50.0])
     retained_earnings: List[float] = field(default_factory=lambda: [380.0, 470.1, 578.2])
+    # Owed, but neither supplier bills (payables) nor debt. Zero in every year when not given.
+    other_liabilities: List[float] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if not self.other_liabilities:
+            self.other_liabilities = [0.0] * len(self.payables)
 
 
 @dataclass
@@ -91,6 +97,8 @@ class ProjectionAssumptions:
     receivable_days: List[float] = field(default_factory=lambda: [45.0, 45.0, 45.0, 45.0, 45.0])
     inventory_days: List[float] = field(default_factory=lambda: [50.0, 50.0, 50.0, 50.0, 50.0])
     payable_days: List[float] = field(default_factory=lambda: [60.0, 60.0, 60.0, 60.0, 60.0])
+    # Other liabilities (not supplier bills or debt) grow with revenue, or stay at their latest balance.
+    other_liabilities_follow_revenue: bool = False
     
     # Capital expenditure & depreciation
     capex_pct_revenue: List[float] = field(default_factory=lambda: [0.05, 0.05, 0.05, 0.05, 0.05])

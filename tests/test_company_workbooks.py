@@ -28,6 +28,10 @@ def _config(n_hist: int = 3) -> ModelConfiguration:
     data["metadata"].update(name="Alder Tools AG", ticker="ALDR", currency="CHF", currency_unit="CHF million",
                             shares_unit="million", description="Made-up company for tests",
                             historical_years=["FY22A", "FY23A", "FY24A", "FY25A"][-n_hist:])
+    owed = [30.0, 36.0, 41.0]  # not debt or supplier bills
+    data["historicals"].update(
+        other_liabilities=owed, net_fixed_assets=[n + o for n, o in zip(data["historicals"]["net_fixed_assets"], owed)])
+    data["assumptions"]["other_liabilities_follow_revenue"] = n_hist == 4  # held flat in the three-year case
     if n_hist == 4:
         data["historicals"] = {k: [v[0] * 0.9, *v] for k, v in data["historicals"].items()}
     data["assumptions"].update(
@@ -107,6 +111,16 @@ def test_engine_workbook_is_the_companys_own(tmp_path, n_hist):
     texts = [str(c.value) for ws in book.book for row in ws.iter_rows() for c in row if c.value is not None]
     assert any("Alder Tools AG" in t for t in texts)
     assert not any(word in t for t in texts for word in ("Kaveri", "crore", "(Rs)"))
+
+
+def test_engine_workbook_of_a_company_with_no_cost_of_sales_has_no_errors(tmp_path):
+    data = _config().to_dict()
+    data["historicals"]["cogs"] = [0.0] * 3
+    data["assumptions"]["cogs_pct_revenue"] = [0.0] * 5
+    model = FinancialEngine(ModelConfiguration.from_dict(data)).solve(run_mc=False)
+    book = Recalculated(InstitutionalExcelBuilder(model=model).build_workbook(str(tmp_path / "engine.xlsx")))
+    book.calculate_all()  # a division by zero raises
+    assert book.value("DCF", "C37") == pytest.approx(model.value_per_share, rel=1e-9)
 
 
 def test_formula_check_finds_words_written_as_formulas(tmp_path):
