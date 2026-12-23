@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import uuid
 from io import BytesIO
 from pathlib import Path
 
@@ -14,10 +13,11 @@ from src.engine.history import OperatingProfitNotFound
 from src.engine.orchestrator import ModelOrchestrator, _to_hist_dict
 from src.ingestion.ingester import UniversalIngester
 from src.portal import database
-from src.portal.database import Job, User, init_database, record_api_usage
+from src.portal.database import Job
 from src.portal.plans import monthly_usage
 from src.portal.word_report import build_word_report
 from src.workers import tasks
+from tests.upload_run import run_upload
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "tests" / "fixtures"
@@ -132,24 +132,9 @@ def test_missing_capital_spending_is_not_read_as_none(tmp_path):
     assert "Capital spending cannot be measured" in notes and "Revenue growth cannot be measured" in notes
 
 
-def _run_upload(tmp_path: Path, upload: Path) -> tuple[dict, str, str]:
-    init_database()
-    user_id, job_id = f"guest_{uuid.uuid4().hex}", str(uuid.uuid4())
-    with database.SessionLocal() as db:
-        db.add(User(id=user_id, email=f"{user_id}@guest.valucore.local", org_id=user_id, email_verified=True))
-        db.commit()
-        db.add(Job(id=job_id, user_id=user_id, tenant_id=user_id, kind="file_upload", status="pending",
-                   workspace_path=str(tmp_path), input_name=upload.name))
-        db.commit()
-        record_api_usage(db, tenant_id=user_id, endpoint="/api/v1/model/generate-pack", job_id=job_id)
-    run = getattr(tasks.generate_pack_task, "run", None)
-    args = (job_id, user_id, str(upload))
-    return (run(*args) if run else tasks.generate_pack_task(None, *args)), job_id, user_id
-
-
 def test_a_refused_upload_says_what_to_add_and_is_not_charged(tmp_path):
     _read(tmp_path, {**SALES, **CHARGES, **BALANCES})
-    result, job_id, user_id = _run_upload(tmp_path, tmp_path / "accounts.csv")
+    result, job_id, user_id = run_upload(tmp_path, tmp_path / "accounts.csv")
     assert result == {"status": "error", "error_code": "no_operating_profit"}
     assert "Profit before tax" in tasks.JOB_ERROR_GUIDANCE["no_operating_profit"]
     with database.SessionLocal() as db:
@@ -159,7 +144,7 @@ def test_a_refused_upload_says_what_to_add_and_is_not_charged(tmp_path):
 def test_the_reports_say_how_missing_lines_were_worked_out(tmp_path):
     upload = tmp_path / "accounts.json"
     upload.write_text((FIXTURES / "ind_as_fixture.json").read_text(encoding="utf-8"), encoding="utf-8")
-    result, _, _ = _run_upload(tmp_path, upload)
+    result, _, _ = run_upload(tmp_path, upload)
     assert result["company"]["fair_value_per_share"] > 0
 
     said = "EBITDA is not reported, so it was worked out"

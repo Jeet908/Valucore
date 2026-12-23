@@ -169,32 +169,6 @@ class DCFEngine:
             rate = rate_new
         return rate
 
-    # ── Sensitivity — WACC vs TGR ────────────────────────────────────────────
-
-    def sensitivity_matrix(
-        self,
-        ufcf: List[float],
-        tv_base: float,
-        wacc_range: List[float],
-        tgr_range: List[float],
-    ) -> List[List[float]]:
-        """
-        Returns a 2D list [wacc_i][tgr_j] of equity values per share.
-        Rows = WACC values, Columns = TGR values.
-        """
-        result = []
-        n = len(ufcf)
-        for wacc in wacc_range:
-            row = []
-            for tgr in tgr_range:
-                tv = self.compute_terminal_value(ufcf, wacc, tgr, method="gordon")
-                pv_fcf = sum(f / (1.0 + wacc) ** (i + 1) for i, f in enumerate(ufcf))
-                pv_tv = tv / (1.0 + wacc) ** n
-                ev = pv_fcf + pv_tv
-                row.append(round(ev, 2))
-            result.append(row)
-        return result
-
     # ── Sensitivity — Revenue Growth vs EBITDA Margin ───────────────────────
 
     def sensitivity_margin(

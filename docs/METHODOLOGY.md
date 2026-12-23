@@ -111,7 +111,9 @@ Performs 10,000 simulations drawing parameter perturbations:
 * $g \sim \mathcal{N}(\mu_g, 0.50\%)$
 * $\text{FCFF Shock} \sim \mathcal{N}(1.0, 8.0\%)$
 
-Calculates empirical distribution statistics: Mean, Median, Standard Deviation, 5th Percentile (95% Value at Risk), 95th Percentile, and the Probability of Undervaluation relative to market quote.
+Calculates empirical distribution statistics: Mean, Median, Standard Deviation, 5th Percentile (95% Value at Risk), 95th Percentile, and the Probability of Undervaluation relative to market quote. Without a market price, as with most uploaded accounts, no probability is given.
+
+Uploaded accounts use the same table and simulation, centred on the discount rate and long-term growth the value was issued on, so the middle of the table is the issued value.
 
 ## Operating profit in uploaded accounts
 
@@ -130,3 +132,11 @@ Capital spending that is not reported is taken as the change in net fixed assets
 Everything worked out this way, and every growth, tax, interest or depreciation rate that had to be assumed, is listed in the memo, the Word report and the `02_Assumptions` sheet. Method 5 cannot detect a cost the file leaves out, so the file must list them all.
 
 The what-if simulator and the diagnostics API re-run the valuation from the inputs it was issued on. When those inputs are no longer stored they return an error (409) instead of a result.
+
+## What uploads assume
+
+The results page, the workbook and the memo list each of these when it applies:
+
+* **Currency and unit:** read from the file. If the file names no currency, rupees are assumed, or US dollars when the accounts use US GAAP wording. If it names no unit, crores are assumed for rupees, and millions for other currencies or a December year end.
+* **Share count:** not read from the file. 10 shares are assumed, counted in the same unit as the amounts, so the value per share depends directly on it.
+* **Discount rate and long-term growth:** standard inputs (risk-free rate 6.5%, equity risk premium 7%, beta 0.90, cost of debt 9%, debt 20% of capital, growth 5%) unless the valuer sets them with a reason.

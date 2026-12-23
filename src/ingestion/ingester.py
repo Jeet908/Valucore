@@ -317,6 +317,8 @@ class UniversalIngester:
             "currency":      currency_info["currency"],
             "unit":          currency_info["unit"],
             "multiplier":    currency_info["multiplier"],
+            "currency_named": currency_info["currency_named"],
+            "unit_named":    currency_info["unit_named"],
             "fy_end_month":  fy_info["fy_end_month"],
             "periodicity":   fy_info["periodicity"],
             "columns":       fy_info["columns"],

@@ -15,8 +15,15 @@ function getCurrencySymbol(currencyCode) {
     return CURR_SYMBOLS[code] || `${code} `;
 }
 
+const UNIT_LABELS = { thousands: 'K', lakhs: 'Lakh', crores: 'Cr', millions: 'M', billions: 'B' };
+
+/** Short label for the unit an uploaded file names in full; listed companies already send a short one. */
+export function unitLabel(unit) {
+    return UNIT_LABELS[String(unit).trim().toLowerCase()] || unit;
+}
+
 function getCurrencyUnit(currencyCode, explicitUnit = null) {
-    if (explicitUnit) return explicitUnit;
+    if (explicitUnit) return unitLabel(explicitUnit);
     const code = String(currencyCode || 'USD').trim().toUpperCase();
     return code === 'INR' ? 'Cr' : 'B';
 }
@@ -125,7 +132,7 @@ export function calculateSensitivityCell(w, g) {
     const pvTv = tv / Math.pow(1 + w, n);
     const ev = pvFcff + pvTv;
     const equity = ev - sensState.baseDebt + sensState.baseCash;
-    const price = Math.max(0, equity / sensState.shares);
+    const price = equity / sensState.shares;
     const upside = sensState.marketPrice > 0 ? ((price / sensState.marketPrice - 1) * 100) : 0;
     return { w, g, ev, equity, price, upside, invalid: false };
 }
@@ -407,7 +414,7 @@ export function initMonteCarloCanvas(data) {
     mcState.max = Number(mc.max_price ?? mcState.bins[mcState.bins.length - 1]);
     mcState.p5 = Number(mc.pct_5 ?? mcState.min);
     mcState.p95 = Number(mc.pct_95 ?? mcState.max);
-    mcState.probUndervalued = Number(mc.prob_undervalued || 0);
+    mcState.probUndervalued = mcState.marketPrice > 0 && mc.prob_undervalued != null ? Number(mc.prob_undervalued) : null;
 
     if (iterEl) iterEl.textContent = mcState.iterations.toLocaleString();
     if (p5El) p5El.textContent = `${mcState.currencySymbol}${mcState.p5.toFixed(2)}`;
@@ -416,7 +423,8 @@ export function initMonteCarloCanvas(data) {
     if (stdEl) stdEl.textContent = `${mcState.currencySymbol}${mcState.stdDev.toFixed(2)}`;
     if (mktEl) mktEl.textContent = mcState.marketPrice > 0 ? `${mcState.currencySymbol}${mcState.marketPrice.toFixed(2)}` : '--';
     if (varEl) varEl.textContent = `${mcState.currencySymbol}${mcState.p5.toFixed(2)}`;
-    if (probEl) probEl.textContent = `${mcState.probUndervalued.toFixed(1)}%`;
+    // Nothing can be undervalued without a market price to compare with.
+    if (probEl) probEl.textContent = mcState.probUndervalued != null ? `${mcState.probUndervalued.toFixed(1)}%` : '--';
 
     renderMonteCarloCanvas();
 }

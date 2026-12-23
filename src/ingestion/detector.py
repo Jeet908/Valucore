@@ -92,8 +92,8 @@ _INDIA_EXCLUSIVE_KEYWORDS = {
 _UNIT_PATTERNS = [
     (r"\bcrore", "Crores", 1e7),
     (r"\blakh",  "Lakhs",  1e5),
-    (r"\b(billion|bn|bio)\b", "Billions", 1e9),
-    (r"\b(million|mn|mio)\b", "Millions", 1e6),
+    (r"\b(billions?|bn|bio)\b", "Billions", 1e9),
+    (r"\b(millions?|mn|mio)\b", "Millions", 1e6),
     (r"\bthousand", "Thousands", 1e3),
 ]
 
@@ -139,8 +139,8 @@ def _detect_currency_from_text(text: str) -> str | None:
 
 def _has_non_indian_fiscal_or_unit_hints(text: str) -> bool:
     """Check for non-Indian unit or calendar-year fiscal indicators."""
-    has_intl_unit = bool(re.search(r"\b(million|billion|mn|bn)\b", text, re.IGNORECASE))
-    has_indian_marker = bool(re.search(r"\b(crore|lakh|inr|rupee|rs\.?)\b|₹", text, re.IGNORECASE))
+    has_intl_unit = bool(re.search(r"\b(millions?|billions?|mn|bn)\b", text, re.IGNORECASE))
+    has_indian_marker = bool(re.search(r"\b(crores?|lakhs?|inr|rupees?|rs\.?)\b|₹", text, re.IGNORECASE))
     has_dec_fy = bool(re.search(r"\b(dec|december)\b", text, re.IGNORECASE))
     return (has_intl_unit or has_dec_fy) and not has_indian_marker
 
@@ -218,13 +218,15 @@ class StandardDetector:
             {
                 "currency":   str,    # e.g. "INR" | "USD" | "EUR" | "GBP" | "JPY" | "CHF" | "SGD" | "HKD" | "AUD" | "CAD"
                 "unit":       "Thousands" | "Lakhs" | "Crores" | "Millions" | "Billions",
-                "multiplier": float   # number of base currency units per reported unit
+                "multiplier": float,  # number of base currency units per reported unit
+                "currency_named", "unit_named": bool  # False when the file does not say and it is assumed
             }
         """
         text = _flatten_text(df)
 
         # Detect currency
         currency = _detect_currency_from_text(text)
+        currency_named = currency is not None
         if currency is None:
             if _score_keywords(text, _US_GAAP_KEYWORDS) >= 1:
                 currency = "USD"
@@ -240,6 +242,7 @@ class StandardDetector:
                 multiplier = mult
                 break
 
+        unit_named = unit is not None
         if unit is None:
             if currency != "INR" or _has_non_indian_fiscal_or_unit_hints(text):
                 unit = "Millions"
@@ -248,7 +251,8 @@ class StandardDetector:
                 unit = "Crores"
                 multiplier = 1e7
 
-        return {"currency": currency, "unit": unit, "multiplier": multiplier}
+        return {"currency": currency, "unit": unit, "multiplier": multiplier,
+                "currency_named": currency_named, "unit_named": unit_named}
 
     def detect_fiscal_year(self, df: pd.DataFrame) -> Dict[str, Any]:
         """

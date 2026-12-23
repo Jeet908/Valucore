@@ -50,7 +50,9 @@ def build_raw_data(wb, normalized):
         ws.cell(4, c_idx, _safe_excel_val(str(period))).font = Font(bold=True)
 
     # Dump each field
-    skip_fields = {"standard", "currency", "unit", "multiplier", "fiscal_year_end",
+    # The notes are on the assumptions sheet; here only lines of the accounts are listed.
+    skip_fields = {"currency_named", "unit_named", "history_notes",
+                   "standard", "currency", "unit", "multiplier", "fiscal_year_end",
                    "periods", "is_startup", "coa_mapping_report"}
     row = 5
 

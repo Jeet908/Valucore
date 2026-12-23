@@ -26,6 +26,9 @@ class NormalizedFinancials(BaseModel):
     standard: str = ""
     currency: str = "INR"
     unit: str = "Crores"
+    # False when the file does not say, so the figure above is assumed
+    currency_named: bool = True
+    unit_named: bool = True
     multiplier: float = 1e7
     fiscal_year_end: int = 3
     periods: List[str] = Field(default_factory=list)
@@ -619,6 +622,8 @@ class DataNormalizer:
             standard=standard,
             currency=currency,
             unit=unit,
+            currency_named=detection_result.get("currency_named", True),
+            unit_named=detection_result.get("unit_named", True),
             multiplier=multiplier,
             fiscal_year_end=fy_end_month,
             periods=[str(c) for c in period_cols],

@@ -15,6 +15,7 @@ from financial_engine.reporting.quant_agents import review_quant_anomalies
 from financial_engine.valuation.bank_model import BankValueUndefined, bank_summary, is_bank_model
 from src.cli import process_file
 from src.engine.history import AccountsIncomplete
+from src.engine.upload_sensitivity import page_figures
 from src.engine.upload_whatif import save_upload_model
 from src.portal import database
 from src.portal.database import AuditArtifact, AuditLedgerEntry, Job, init_database, utc_now
@@ -648,99 +649,9 @@ def generate_pack_task(
         currency = str(meta.get("currency", "INR"))
         company_name = str(meta.get("name", Path(input_path).stem))
 
-        # 5x5 WACC / Terminal Growth Sensitivity (structured dict matching charts.js)
-        dcf_base = base_eng.get("dcf") or base_eng.get("dcf_results") or {}
-        fcff_list = [float(x) for x in (dcf_base.get("ufcf") or dcf_base.get("fcff") or [])]
-        base_debt_val = float(dcf_base.get("net_debt", 0.0) or 0.0)
-        shares_val = float(dcf_base.get("shares", 10.0) or 10.0)
-        tgr_val = float(dcf_base.get("terminal_growth_rate", 0.04) or 0.04)
-        sens_data = base_eng.get("sensitivity_wacc_tgr")
-        w_vals = [round((wacc_pct / 100.0) - 0.01 + i * 0.005, 4) for i in range(5)]
-        g_vals = [round(tgr_val - 0.01 + i * 0.005, 4) for i in range(5)]
-        if isinstance(sens_data, dict) and "matrix" in sens_data:
-            sensitivity = sens_data
-        else:
-            matrix = sens_data if (isinstance(sens_data, list) and len(sens_data) == 5) else [
-                [round(price_per_share * (1.0 + (2 - r) * 0.05 + (c - 2) * 0.035), 2) for c in range(5)]
-                for r in range(5)
-            ]
-            sensitivity = {
-                "center_wacc": round(wacc_pct / 100.0, 4),
-                "center_growth": round(tgr_val, 4),
-                "fcff_list": fcff_list,
-                "base_debt": round(max(0.0, base_debt_val), 2),
-                "base_cash": round(max(0.0, -base_debt_val), 2),
-                "shares_outstanding": round(shares_val, 4),
-                "current_market_price": round(price_per_share, 2),
-                "row_values": w_vals,
-                "col_values": g_vals,
-                "matrix": matrix,
-            }
-
-        # Parameter-perturbed Monte Carlo DCF Simulation on uploads
-        monte_carlo: dict[str, Any] | None = None
         curr_market = float(meta.get("current_market_price") or 0.0)
-        if price_per_share > 0:
-            try:
-                import numpy as np
-
-                rng = np.random.default_rng(42)
-                n_iter = 2000
-                if fcff_list and shares_val > 0:
-                    w_center = wacc_pct / 100.0
-                    g_center = tgr_val
-                    w_draws = np.clip(rng.normal(w_center, 0.0075, n_iter), 0.03, 0.30)
-                    g_draws = rng.normal(g_center, 0.005, n_iter)
-                    g_draws = np.minimum(g_draws, w_draws - 0.005)
-                    fcff_mults = np.clip(rng.normal(1.0, 0.08, n_iter), 0.5, 1.8)
-                    sim_prices = np.empty(n_iter, dtype=float)
-                    n_p = len(fcff_list)
-                    fcff_arr = np.array(fcff_list, dtype=float)
-                    for idx in range(n_iter):
-                        w_i = float(w_draws[idx])
-                        g_i = float(g_draws[idx])
-                        cfs = fcff_arr * float(fcff_mults[idx])
-                        pv_f = sum(float(cfs[k]) / ((1.0 + w_i) ** (k + 1)) for k in range(n_p))
-                        tv_i = (float(cfs[-1]) * (1.0 + g_i)) / max(0.005, w_i - g_i)
-                        pv_tv = tv_i / ((1.0 + w_i) ** n_p)
-                        eq_i = pv_f + pv_tv - base_debt_val
-                        sim_prices[idx] = eq_i / shares_val
-                else:
-                    mc_std_fb = round(price_per_share * 0.12, 2)
-                    sim_prices = np.clip(
-                        rng.normal(loc=price_per_share, scale=mc_std_fb, size=n_iter),
-                        price_per_share * 0.4,
-                        price_per_share * 2.2,
-                    )
-
-                hist_c, hist_b = np.histogram(sim_prices, bins=15)
-                bins = [round(float(b), 2) for b in hist_b]
-                counts = [int(c) for c in hist_c]
-                prob_undervalued = round(float(np.mean(sim_prices > curr_market) * 100.0), 1) if curr_market > 0 else 0.0
-                p5 = round(float(np.percentile(sim_prices, 5)), 2)
-                p95 = round(float(np.percentile(sim_prices, 95)), 2)
-                median_p = round(float(np.median(sim_prices)), 2)
-                mean_p = round(float(np.mean(sim_prices)), 2)
-                std_p = round(float(np.std(sim_prices)), 2)
-                min_p = round(float(np.min(sim_prices)), 2)
-                max_p = round(float(np.max(sim_prices)), 2)
-                monte_carlo = {
-                    "iterations": n_iter,
-                    "mean_price": mean_p,
-                    "median_price": median_p,
-                    "std_dev": std_p,
-                    "min_price": min_p,
-                    "max_price": max_p,
-                    "p5_var": p5,
-                    "pct_5": p5,
-                    "pct_95": p95,
-                    "prob_undervalued": prob_undervalued,
-                    "histogram_bins": bins,
-                    "histogram_counts": counts,
-                }
-            except Exception as exc:
-                logger.warning("Monte Carlo simulation skipped for job %s: %s", job_id, exc)
-                monte_carlo = None
+        market_price = curr_market if curr_market > 0 else None
+        sensitivity, monte_carlo = page_figures(base_eng, market_price)
 
         # Real multi-year DuPont 5-Way ROE series from solved ModelOutput
         dupont_periods = []
@@ -788,7 +699,7 @@ def generate_pack_task(
             "financial_leverage": round(assets_base / book_equity_base, 2) if (assets_base > 0 and book_equity_base > 0) else None,
         }
 
-        upside_val = round((price_per_share / curr_market - 1.0) * 100.0, 2) if (curr_market > 0 and price_per_share > 0) else 0.0
+        upside_val = round((price_per_share / market_price - 1.0) * 100.0, 2) if market_price else None
         result = {
             "status": "success",
             "merkle_root_sha256": provenance.stage_4_merkle_root_sha256,
@@ -805,7 +716,8 @@ def generate_pack_task(
                 "exchange": "Client Private Ledger",
                 "industry": str(meta.get("display_standard", "Enterprise Financial Model")),
                 "currency": currency,
-                "current_market_price": round(curr_market, 2),
+                "unit": str(meta.get("unit") or ""),
+                "current_market_price": market_price,
                 "fair_value_per_share": round(price_per_share, 2),
                 "upside_pct": upside_val,
                 "wacc": wacc_pct,

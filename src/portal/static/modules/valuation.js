@@ -5,7 +5,7 @@
 
 import { apiRequest, appState, csrfHeaders, escapeHtml, showToast } from './api.js';
 import { refreshAccount, setAccess, showAuthPanel } from './auth.js';
-import { initSensitivityHeatmap, initMonteCarloCanvas, initDuPontWaterfall } from './charts.js';
+import { initSensitivityHeatmap, initMonteCarloCanvas, initDuPontWaterfall, unitLabel } from './charts.js';
 import { folderPicker, refreshFirm, selectedHistoryFolder, selectedUploadFolder } from './firm.js';
 
 let firmLoaded = false;
@@ -484,7 +484,7 @@ function getCurrencySymbol(currencyCode) {
 }
 
 function getCurrencyUnit(currencyCode, defaultNonInr = 'B', explicitUnit = null) {
-    if (explicitUnit) return explicitUnit;
+    if (explicitUnit) return unitLabel(explicitUnit);
     const code = String(currencyCode || 'USD').trim().toUpperCase();
     if (code === 'INR') return 'Cr';
     if (code === 'JPY' || code === 'KRW') return 'B';
@@ -537,6 +537,20 @@ function renderMarketCheck(check, symbol, anchor) {
     anchor.insertAdjacentElement('afterend', panel);
 }
 
+/** Lists what the model assumed or worked out because the file did not say. */
+function renderModelNotes(notes) {
+    const panel = document.getElementById('model-notes-panel');
+    const list = document.getElementById('model-notes-list');
+    if (!panel || !list) return;
+    const lines = Array.isArray(notes) ? notes : [];
+    list.replaceChildren(...lines.map((line) => {
+        const item = document.createElement('li');
+        item.textContent = line;
+        return item;
+    }));
+    panel.style.display = lines.length ? 'block' : 'none';
+}
+
 export function renderLiveDashboard(data) {
     const resultsDashboard = document.getElementById('results-dashboard');
     if (resultsDashboard) resultsDashboard.style.display = 'block';
@@ -553,7 +567,9 @@ export function renderLiveDashboard(data) {
     const value = Number(company.fair_value_per_share || 0);
     const market = Number(company.current_market_price || 0);
     const upside = Number(company.upside_pct || 0);
-    const isPrivateBenchmark = market <= 0 || String(company.exchange || '').toLowerCase().includes('private');
+    // Private firms with no share count come back with a value per share of 0.
+    const hasValuePerShare = value !== 0;
+    const hasMarketPrice = hasValuePerShare && market > 0;
 
     const resEntity = document.getElementById('res-entity');
     const resMeta = document.getElementById('res-meta');
@@ -576,11 +592,17 @@ export function renderLiveDashboard(data) {
         const source = data.audit_annexure && data.audit_annexure.source_label;
         if (source) resMeta.textContent += ` · Source: ${source}`;
     }
-    if (valFairPrice) valFairPrice.textContent = isPrivateBenchmark ? 'EV Only' : `${symbol}${value.toFixed(2)}`;
-    if (valMarketComp) valMarketComp.textContent = isPrivateBenchmark
-        ? 'Private Partnership Benchmark (No Public Share Price)'
-        : `Market Price: ${symbol}${market.toFixed(2)} (${upside >= 0 ? '+' : ''}${upside.toFixed(2)}% modeled ${upside >= 0 ? 'upside' : 'downside'})`;
-    renderMarketCheck(isPrivateBenchmark ? null : data.market_check, symbol, valMarketComp);
+    if (valFairPrice) valFairPrice.textContent = hasValuePerShare ? `${symbol}${value.toFixed(2)}` : 'EV Only';
+    if (valMarketComp) {
+        const noComparison = hasValuePerShare
+            ? 'No market price to compare with'
+            : 'Private Partnership Benchmark (No Public Share Price)';
+        valMarketComp.textContent = hasMarketPrice
+            ? `Market Price: ${symbol}${market.toFixed(2)} (${upside >= 0 ? '+' : ''}${upside.toFixed(2)}% modeled ${upside >= 0 ? 'upside' : 'downside'})`
+            : noComparison;
+    }
+    renderMarketCheck(hasMarketPrice ? data.market_check : null, symbol, valMarketComp);
+    renderModelNotes(data.model_notes);
 
     const valEvLabel = valEv && valEv.parentElement.querySelector('.kpi-label');
     if (valEvLabel) valEvLabel.textContent = isBankFi ? 'Range of Value / Share' : 'Enterprise Value (Base DCF)';
@@ -610,7 +632,7 @@ export function renderLiveDashboard(data) {
         }
     } else {
         if (valEv) valEv.textContent = `${symbol}${Number(company.enterprise_value || 0).toLocaleString()} ${unit}`;
-        if (valWaccTgr) valWaccTgr.textContent = `WACC: ${company.wacc != null ? `${Number(company.wacc).toFixed(2)}%` : '--'}${monteCarlo.iterations ? ` · ${monteCarlo.iterations} Monte Carlo iterations` : ''}`;
+        if (valWaccTgr) valWaccTgr.textContent = `WACC: ${company.wacc != null ? `${Number(company.wacc).toFixed(2)}%` : '--'}${monteCarlo.iterations ? ` · ${Number(monteCarlo.iterations).toLocaleString()} Monte Carlo iterations` : ''}`;
         if (valEquity) valEquity.textContent = `${symbol}${Number(company.equity_value || 0).toLocaleString()} ${unit}`;
         if (valNetDebt) valNetDebt.textContent = 'Enterprise-to-equity bridge included';
     }
@@ -618,9 +640,12 @@ export function renderLiveDashboard(data) {
     if (valAuditRes) valAuditRes.textContent = audit.is_valid ? 'PASS' : 'REVIEW';
     if (valAuditStat) valAuditStat.textContent = `Audit max discrepancy: ${Number(audit.max_discrepancy || 0).toExponential(2)}`;
     if (valMcUnder) {
-        valMcUnder.textContent = monteCarlo.prob_undervalued != null
-            ? `Monte Carlo probability undervalued: ${Number(monteCarlo.prob_undervalued).toFixed(1)}%`
+        const withoutChance = monteCarlo.iterations
+            ? 'No market price, so no chance of being undervalued is given'
             : 'Monte Carlo not run for this pack';
+        valMcUnder.textContent = hasMarketPrice && monteCarlo.prob_undervalued != null
+            ? `Monte Carlo probability undervalued: ${Number(monteCarlo.prob_undervalued).toFixed(1)}%`
+            : withoutChance;
     }
     if (resBadge) {
         const auditStatusText = audit.is_valid ? 'Accounting checks passed' : 'Accounting checks require review';
