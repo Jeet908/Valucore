@@ -156,9 +156,17 @@ A missing interest or depreciation line counts as nil only when the file shows n
 
 Capital spending that is not reported is taken as the change in net fixed assets plus depreciation. With one year of accounts it is set to replace each year's depreciation.
 
+Gross profit, profit before tax and profit after tax are worked out in the same way for every year that has the lines they need. A file with no cost-of-sales line in any year is taken to have no such cost.
+
 Everything worked out this way, and every growth, tax, interest or depreciation rate that had to be assumed, is listed in the memo, the Word report and the `02_Assumptions` sheet. Method 5 cannot detect a cost the file leaves out, so the file must list them all.
 
 The what-if simulator and the diagnostics API re-run the valuation from the inputs it was issued on. When those inputs are no longer stored they return an error (409) instead of a result.
+
+## Years and missing figures in reports
+
+* **Years:** read from the headings of the accounts, such as FY25, 2024-25 or 31 March 2025, and put in time order, so a file may list its latest year first. Forecast years count on from the last reported year. If the headings name no year, "current" and "previous" are understood and otherwise the last column is taken as the latest; forecast years are then called Year +1E, Year +2E and so on, and the reports say so.
+* **Missing figures:** a past figure the accounts do not give is shown as a dash in the slides and the PDF, as an empty cell in the workbook and as "not given" in the memo. It is never shown as zero or counted in an average. Only a balance that the file gives in no year at all, such as debt, is taken as nil.
+* **Past cash flow:** the operating cash flow the company published. Without a published figure it stays blank, and so does free cash flow, which is operating cash flow less capital spending.
 
 ## What uploads assume
 

@@ -35,6 +35,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from financial_engine.core.fiscal_years import in_time_order
 from src.ingestion.ingester import UniversalIngester
 from src.engine.orchestrator import ModelOrchestrator
 from src.exporters.workbook_compiler import WorkbookCompiler
@@ -347,7 +348,7 @@ async def generate_pack(file: UploadFile = File(...)) -> JSONResponse:
         # Ingestion & Normalization
         if suffix == ".json":
             with open(tmp_path, "r", encoding="utf-8") as jf:
-                raw_json = json.load(jf)
+                raw_json = in_time_order(json.load(jf))
             norm = raw_json
             metadata = raw_json.get("metadata", {"name": Path(filename).stem})
         else:
@@ -445,7 +446,7 @@ async def generate(file: UploadFile = File(...)) -> JSONResponse:
         # Ingestion & Normalization
         if suffix == ".json":
             with open(tmp_path, "r", encoding="utf-8") as jf:
-                raw_json = json.load(jf)
+                raw_json = in_time_order(json.load(jf))
             normalized = raw_json
             metadata = raw_json.get("metadata", {"name": Path(filename).stem})
         else:

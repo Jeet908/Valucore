@@ -10,6 +10,8 @@ from typing import Any, Dict, List
 
 import pandas as pd
 
+from financial_engine.core.fiscal_years import names_this_or_last_year, time_order, year_end
+
 
 # ---------------------------------------------------------------------------
 # Keyword catalogs
@@ -102,6 +104,9 @@ _MONTH_MAP = {
     "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
     "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,
 }
+
+# Columns of numbers that are not amounts: "Note No.", "Sr. No.", "Schedule", "GL Code".
+_REFERENCE_COLUMN = re.compile(r"^\W*(?:notes?|sch(?:edule)?|ref(?:erence)?|s(?:e?r|l)?\.?\s*no|serial|(?:\w+\s+)?code)\b", re.IGNORECASE)
 
 
 def _flatten_text(df: pd.DataFrame) -> str:
@@ -260,7 +265,7 @@ class StandardDetector:
             {
                 "fy_end_month": int,            # e.g. 3 for March (Indian FY), 12 for Dec (US/IFRS)
                 "periodicity":  "Annual" | "Quarterly" | "Monthly",
-                "columns":      list[str]       # detected period column headers
+                "columns":      list[str]       # detected period column headers, oldest year first
             }
         """
         columns = [str(c) for c in df.columns]
@@ -317,15 +322,14 @@ class StandardDetector:
             r"(fy\s*\d{2,4}|20\d{2}|19\d{2}|q[1-4]|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[-/\s]?\d{2,4}|\d{1,2}[-/](mar|dec|jun|sep|\d{1,2})[-/]\d{2,4})",
             re.IGNORECASE
         )
-        period_cols = [
-            c for c in columns
-            if date_pattern.search(c)
-        ]
+        period_cols = [c for c in columns if date_pattern.search(c) or year_end(c) is not None]
         if not period_cols:
-            period_cols = columns[1:]  # assume first column is labels
+            # No heading names a year. The first column holds the labels, and note or serial numbers are not amounts.
+            figures = [c for c in columns[1:] if not _REFERENCE_COLUMN.search(c)]
+            period_cols = [c for c in figures if names_this_or_last_year(c)] or figures
 
         return {
             "fy_end_month": fy_end_month,
             "periodicity": periodicity,
-            "columns": period_cols,
+            "columns": [period_cols[i] for i in time_order(period_cols)],
         }

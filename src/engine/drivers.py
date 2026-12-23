@@ -8,7 +8,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Dict, List
 
-from src.engine.history import last_reported, numbers
+from src.engine.history import gross_profit, last_reported, numbers
 
 
 @dataclass
@@ -79,9 +79,7 @@ class DriverCalibrator:
             notes.append(f"Revenue growth cannot be measured from one year of accounts: {percent(DEFAULT_GROWTH)} a year is assumed.")
 
         # --- Margins (3-year average) ---
-        gross_profit = [g if g is not None else (r - (c or 0.0) if r is not None else None)
-                        for g, r, c in zip(line["gross_profit"], rev, cogs)]
-        avg_gross_margin = _mean(_ratios(gross_profit, rev)[-MARGIN_YEARS:], 0.40)
+        avg_gross_margin = _mean(_ratios(gross_profit(line), rev)[-MARGIN_YEARS:], 0.40)
         # Whoever runs the model refuses accounts without operating profit, unless a valuer gave the margin.
         avg_ebitda_margin = _mean(_ratios(line["ebitda"], rev)[-MARGIN_YEARS:], 0.18)
 

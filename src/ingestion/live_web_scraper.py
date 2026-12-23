@@ -31,6 +31,7 @@ from openpyxl.utils import get_column_letter
 
 import time
 from financial_engine.benchmarks.market_inputs import NoPublishedRates, market_inputs
+from financial_engine.core.fiscal_years import forecast_labels
 from src.ingestion import market_beta
 from src.ingestion.sales_forecast import forecast_sales_growth
 from src.ingestion.statement_lines import is_financial_company, total_sales
@@ -724,21 +725,6 @@ class LiveWebScraper:
             c_val = max(0.0, round(delta_nfa + depr[i], 4))
             capex.append(c_val)
 
-        ocf = []
-        icf = []
-        fcf = []
-        for i in range(n_years):
-            delta_ar = rec[i] - (rec[i-1] if i > 0 else rec[0] * 0.95)
-            delta_inv = inv[i] - (inv[i-1] if i > 0 else inv[0] * 0.95)
-            delta_ap = pay[i] - (pay[i-1] if i > 0 else pay[0] * 0.95)
-            oc = round(net_inc[i] + depr[i] - delta_ar - delta_inv + delta_ap, 4)
-            ic = round(-capex[i], 4)
-            delta_debt = debt[i] - (debt[i-1] if i > 0 else debt[0])
-            fc = round(delta_debt - div[i], 4)
-            ocf.append(oc)
-            icf.append(ic)
-            fcf.append(fc)
-
         histories = {
             "revenue": rev,
             "cogs": cogs,
@@ -764,9 +750,7 @@ class LiveWebScraper:
             "total_liabilities": total_liab,
             "total_equity": [round(s + r, 6) for s, r in zip(sc, re_reconciled)],
             "capex": capex,
-            "operating_cash_flow": ocf,
-            "investing_cash_flow": icf,
-            "financing_cash_flow": fcf,
+            **{line: [None] * n_years for line in ("operating_cash_flow", "investing_cash_flow", "financing_cash_flow")},
             "reported_net_income": net_inc,
         }
 
@@ -852,7 +836,7 @@ class LiveWebScraper:
             fin_currency = "GBP"
         currency = fin_currency or trade_currency
         scale = 1e7 if currency == "INR" else 1e9
-        histories: Dict[str, List[float]] = {
+        histories: Dict[str, List[Optional[float]]] = {
             key: [] for key in (
                 "revenue", "cogs", "employee_costs", "other_expenses", "depreciation",
                 "interest", "tax", "dividends", "cash", "receivables", "inventory",
@@ -964,13 +948,13 @@ class LiveWebScraper:
                 "reported_accounts_payable": reported_payables,
                 "total_assets": total_assets, "total_liabilities": total_liabilities,
                 "total_equity": total_equity, "capex": abs(spending),
-                "operating_cash_flow": row_value(cashflow, cashflow_column, ("Operating Cash Flow",), 0.0) or 0.0,
-                "investing_cash_flow": row_value(cashflow, cashflow_column, ("Investing Cash Flow",), 0.0) or 0.0,
-                "financing_cash_flow": row_value(cashflow, cashflow_column, ("Financing Cash Flow",), 0.0) or 0.0,
+                "operating_cash_flow": row_value(cashflow, cashflow_column, ("Operating Cash Flow",), None),
+                "investing_cash_flow": row_value(cashflow, cashflow_column, ("Investing Cash Flow",), None),
+                "financing_cash_flow": row_value(cashflow, cashflow_column, ("Financing Cash Flow",), None),
                 "reported_net_income": net_income,
             }
             for key, value in values.items():
-                histories[key].append(round(float(value) / scale, 6))
+                histories[key].append(None if value is None else round(float(value) / scale, 6))
             model_assets = round(total_assets / scale, 6)
             model_cash = histories["cash"][-1]
             model_receivables = histories["receivables"][-1]
@@ -1096,7 +1080,7 @@ class LiveWebScraper:
                 "currency_unit": c["currency_unit"],
                 "shares_unit": c["shares_unit"],
                 "historical_years": c["years"],
-                "projection_years": ["FY26E", "FY27E", "FY28E", "FY29E", "FY30E"],
+                "projection_years": forecast_labels(c["years"][-1], len(proj_growth)),
                 "description": (
                     f"{c.get('data_source') or 'Financial statements and quote'} for {c['name']} ({c['exchange']})"
                     + (f" [{c['data_tier']}]" if c.get("data_tier") else "")

@@ -164,6 +164,15 @@ def test_spending_that_is_not_reported_is_never_taken_as_zero(monkeypatch, row):
         _read(monkeypatch, **changes)
 
 
+def test_cash_flow_that_is_not_reported_is_left_blank(monkeypatch):
+    """The reports would print a zero as a real figure."""
+    history = _read(monkeypatch, drop=("Operating Cash Flow",),
+                    cash_rows={"Financing Cash Flow": [float("nan"), -220e6, -240e6, -260e6]})["historicals"]
+    assert history["operating_cash_flow"] == [None] * 4
+    assert history["financing_cash_flow"] == [None, -0.22, -0.24, -0.26]
+    assert history["investing_cash_flow"] == [-0.1, -0.11, -0.12, -0.13]
+
+
 def _read_five_years(monkeypatch, unreported, frame="cashflow", row="Capital Expenditure", income_rows=None):
     """Five years listed, one of them (0 is the oldest) without the given row."""
     ticker = _fake_ticker()

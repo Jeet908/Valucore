@@ -8,18 +8,28 @@ Guarantees 100% mathematical parity across Web UI, Excel (.xlsx), PDF, and PPTX.
 from __future__ import annotations
 
 from types import SimpleNamespace
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from financial_engine.valuation.bank_model import is_bank_model
 
 
+def reported_accounts(company: Dict[str, Any]) -> Dict[str, Any]:
+    """A fetched company's accounts, with their years, as the reports print them."""
+    accounts = {"periods": list(company["years"]), **company["historicals"]}
+    if company.get("model_archetype") == "advisory_partnership":
+        # It publishes no accounts: the spending in them is our estimate for the forecast.
+        return {**accounts, "capex": [None] * len(company["years"])}
+    return accounts
+
+
 def financial_model_to_engine_output(
     model: Any,
-    normalized_financials: Any = None,
+    normalized_financials: Dict[str, Any] | None = None,
     company_data: Dict[str, Any] | None = None,
 ) -> Dict[str, Any]:
     """
     Transforms a solved institutional FinancialModel into the engine_output format.
+    `normalized_financials` holds the accounts, whose past cash flows the model itself does not keep.
     Ensures that every line item, WACC, cash flow, and valuation figure in the
     downloaded deliverables reconciles identically to the web dashboard.
     """
@@ -92,33 +102,18 @@ def financial_model_to_engine_output(
     cfo_proj = list(getattr(cf_stmt, "cf_operations", getattr(cf_stmt, "cash_from_operations", [])))
     cfi_proj = list(getattr(cf_stmt, "cf_investing", getattr(cf_stmt, "cash_from_investing", [])))
     cff_proj = list(getattr(cf_stmt, "cf_financing", getattr(cf_stmt, "cash_from_financing", [])))
-    net_chg_proj = list(getattr(cf_stmt, "net_change_in_cash", []))
-    closing_cash_proj = list(getattr(cf_stmt, "ending_cash", getattr(cf_stmt, "closing_cash", [])))
     capex_proj = [abs(float(x)) for x in getattr(cf_stmt, "capex", [])]
 
-    hist_obj = getattr(cfg, "historicals", None)
-    hist_cfo = list(getattr(hist_obj, "operating_cash_flow", None) or [0.0] * n_hist)
-    hist_cfi = list(getattr(hist_obj, "investing_cash_flow", None) or [0.0] * n_hist)
-    hist_cff = list(getattr(hist_obj, "financing_cash_flow", None) or [0.0] * n_hist)
-    hist_capex = [abs(float(x)) for x in (getattr(hist_obj, "capex", None) or [0.0] * n_hist)]
-    hist_cash = list(getattr(hist_obj, "cash", None) or [0.0] * n_hist)
-
-    def _map_hist_proj(h_list: List[float], p_list: List[float]) -> Dict[str, float]:
-        d: Dict[str, float] = {}
-        for i, p in enumerate(hist_years):
-            d[p] = float(h_list[i]) if i < len(h_list) else 0.0
-        for i, p in enumerate(proj_years):
-            d[p] = float(p_list[i]) if i < len(p_list) else 0.0
-        return d
+    def _with_forecast(line: str, forecast: List[float]) -> Dict[str, Optional[float]]:
+        """The line as reported, None for a year without it, followed by the forecast."""
+        past = (normalized_financials or {}).get(line) or [None] * n_hist
+        return dict(zip(all_periods, [*past, *forecast]))
 
     cf_dict = {
-        "cfo": _map_hist_proj(hist_cfo, cfo_proj),
-        "cfi": _map_hist_proj(hist_cfi, cfi_proj),
-        "cff": _map_hist_proj(hist_cff, cff_proj),
-        "net_change_in_cash": _map_hist_proj([0.0] * n_hist, net_chg_proj),
-        "closing_cash": _map_hist_proj(hist_cash, closing_cash_proj),
-        "operating_cash_flow": _map_hist_proj(hist_cfo, cfo_proj),
-        "capex": _map_hist_proj(hist_capex, capex_proj),
+        "cfo": _with_forecast("operating_cash_flow", cfo_proj),
+        "cfi": _with_forecast("investing_cash_flow", cfi_proj),
+        "cff": _with_forecast("financing_cash_flow", cff_proj),
+        "capex": _with_forecast("capex", capex_proj),
     }
 
     # 4. Map Model Output for WorkbookCompiler

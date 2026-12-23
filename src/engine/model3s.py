@@ -6,6 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import List
 
+from financial_engine.core.fiscal_years import forecast_labels
 from src.engine.drivers import ProjectedDrivers
 from src.engine.history import AccountsIncomplete
 
@@ -43,6 +44,7 @@ class ModelOutput:
 
     # Cash Flow Statement
     cf_cfo: List[float] = field(default_factory=list)
+    cf_capex: List[float] = field(default_factory=list)
     cf_cfi: List[float] = field(default_factory=list)
     cf_cff: List[float] = field(default_factory=list)
     cf_net_change: List[float] = field(default_factory=list)
@@ -51,8 +53,6 @@ class ModelOutput:
 
     periods: List[str] = field(default_factory=list)
 
-
-import re
 
 def _last(lst, default=0.0) -> float:
     if not lst:
@@ -101,18 +101,8 @@ class ThreeStatementModel:
         last_other_assets = _last(hist.get("other_assets"), 0.0)
         last_other_liab = _last(hist.get("other_liabilities"), 0.0)
 
-        # Historical periods count — derive last FY label
-        hist_periods = hist.get("periods", [])
-        last_fy = 25
-        if hist_periods:
-            try:
-                p_str = str(hist_periods[-1])
-                match = re.search(r"(\d{2,4})", p_str)
-                if match:
-                    val = int(match.group(1))
-                    last_fy = val % 100
-            except Exception:
-                last_fy = 25
+        reported_years = hist.get("periods") or [""]
+        out.periods = forecast_labels(str(reported_years[-1]), n_years)
 
         # Driver shortcuts
         g = drivers.revenue_growth                # revenue growth rate
@@ -139,9 +129,6 @@ class ThreeStatementModel:
         other_liab = last_other_liab
 
         for yr in range(1, n_years + 1):
-            period_label = f"FY{last_fy + yr}E"
-            out.periods.append(period_label)
-
             # ── Income Statement ─────────────────────────────────────────────
             revenue = prev_rev * (1 + g)
             cogs = revenue * (1 - gross_margin)
@@ -235,6 +222,7 @@ class ThreeStatementModel:
             out.bs_total_liab_equity.append(total_liab_equity)
 
             out.cf_cfo.append(cfo)
+            out.cf_capex.append(capex)
             out.cf_cfi.append(cfi)
             out.cf_cff.append(cff)
             out.cf_net_change.append(net_change)

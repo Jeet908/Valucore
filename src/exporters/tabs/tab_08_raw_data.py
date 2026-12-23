@@ -104,7 +104,7 @@ def build_raw_data(wb, normalized):
     ws.cell(row + 3, 1, "Unit").font = Font(bold=True)
     ws.cell(row + 3, 2, _safe_excel_val(data.get("unit", ""))).font = Font(color=S.BLUE)
     ws.cell(row + 4, 1, "Multiplier").font = Font(bold=True)
-    ws.cell(row + 4, 2, data.get("multiplier", 1)).font = Font(color=S.BLUE)
+    ws.cell(row + 4, 2, data.get("multiplier", "")).font = Font(color=S.BLUE)
 
     ws.column_dimensions["A"].width = 28
     for c_idx in range(2, max(3, len(periods) + 2)):

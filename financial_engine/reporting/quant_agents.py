@@ -208,6 +208,29 @@ def review_quant_anomalies(
     return QuantReviewReport(status=status, anomalies=tuple(anomalies), summary=summary).to_dict()
 
 
+def _last_year_bullets(base: Dict[str, Any], curr: str) -> Tuple[Optional[str], Optional[str]]:
+    """Revenue and margins of the last forecast year, or None for each without them."""
+    revenue = (base.get("income_statement") or {}).get("revenue") or {}
+    last_year, last_revenue = list(revenue.items())[-1] if revenue else ("", None)
+    if _safe_float(last_revenue) <= 0:
+        return None, None
+    ebitda_margin, gross_margin = _extract_latest_margin_pct(base)
+    # Without cost of sales there is no gross margin to speak of.
+    margins = (f"Gross margin is {gross_margin:.1f}% and EBITDA margin {ebitda_margin:.1f}% in {last_year}."
+               if 0 < round(gross_margin, 1) < 100 else f"EBITDA margin is {ebitda_margin:.1f}% in {last_year}.")
+    return f"Revenue reaches {curr} {_safe_float(last_revenue):,.1f} in {last_year}.", margins
+
+
+def _balance_bullet(net_debt: Any, curr: str) -> Optional[str]:
+    """What cash and debt do to the value of the shares."""
+    if net_debt is None:
+        return None
+    amount = _safe_float(net_debt)
+    if amount < 0:
+        return f"Net cash of {curr} {-amount:,.1f} is added to enterprise value to reach equity value."
+    return f"Net debt of {curr} {amount:,.1f} is deducted from enterprise value to reach equity value."
+
+
 def generate_ic_thesis(
     engine_output: Dict[str, Any],
     meta: Dict[str, Any],
@@ -221,6 +244,7 @@ def generate_ic_thesis(
     """
     IC Thesis Agent.
     Synthesizes 4 company-specific Investment Committee pillars strictly grounded in solved metrics.
+    Every bullet gives a figure of the model; one without its figure is left out.
     Returns list of (title, bullets, accent_key) where accent_key in {'blue', 'emerald', 'amber', 'rose'}.
     """
     base = engine_output.get("Base", engine_output.get("base", {})) if isinstance(engine_output, dict) else {}
@@ -229,13 +253,11 @@ def generate_ic_thesis(
 
     name = meta.get("name", "Enterprise")
     curr = meta.get("currency", "INR")
-    std = meta.get("display_standard", "Ind AS / Indian GAAP")
 
     ev_base = _safe_float(dcf_base.get("enterprise_value"), 0.0)
     ev_bear = _safe_float(dcf_bear.get("enterprise_value"), 0.0)
     ev_bull = _safe_float(dcf_bull.get("enterprise_value"), 0.0)
     p_base = _safe_float(dcf_base.get("price_per_share"), 0.0)
-    nd = _safe_float(dcf_base.get("net_debt"), 0.0)
     pv_fcf = sum(_safe_float(x) for x in (dcf_base.get("pv_ufcfs") or []))
     pv_tv = _safe_float(dcf_base.get("pv_tv"), 0.0)
     tv_share = (pv_tv / ev_base * 100.0) if ev_base > 0 else 0.0
@@ -243,17 +265,8 @@ def generate_ic_thesis(
     if wacc > 1.0:
         wacc /= 100.0
 
-    # Latest revenue & margins
-    inc = base.get("income_statement", {}) if isinstance(base, dict) else {}
-    rev_map = inc.get("revenue", {}) if isinstance(inc, dict) else {}
-    last_rev = _safe_float(list(rev_map.values())[-1], 0.0) if isinstance(rev_map, dict) and rev_map else 0.0
-    ebitda_m, gross_m = _extract_latest_margin_pct(base)
-
+    revenue_bullet, margin_bullet = _last_year_bullets(base if isinstance(base, dict) else {}, curr)
     margin_pp = pp.get("margin", {}) if isinstance(pp, dict) else {}
-    if margin_pp.get("ebitda_margin"):
-        ebitda_m = _safe_float(margin_pp.get("ebitda_margin"), ebitda_m)
-    if margin_pp.get("gross_margin"):
-        gross_m = _safe_float(margin_pp.get("gross_margin"), gross_m)
     sga_pct = _safe_float(margin_pp.get("sga_pct"), 0.0)
 
     ccc_pp = pp.get("ccc", {}) if isinstance(pp, dict) else {}
@@ -272,12 +285,6 @@ def generate_ic_thesis(
         else f"Base Target {curr} {p_base:,.2f}/sh"
     )
 
-    balance_sheet_note = (
-        f"Net cash position of {curr} {abs(nd):,.1f} strengthens downside resilience."
-        if nd < 0
-        else f"Net debt of {curr} {nd:,.1f} bridges EV to implied equity value."
-    )
-
     anomalies = q_rev.get("anomalies", [])
     top_risk = (
         f"{anomalies[0]['title']} ({anomalies[0]['metric']})."
@@ -285,12 +292,12 @@ def generate_ic_thesis(
         else "No critical quant anomalies flagged across WACC, TV share, or working capital."
     )
 
-    return [
+    pillars = (
         (
             "Growth & Scale Trajectory",
             [
-                f"{name} models a {cagr * 100.0:.1f}% 5-year revenue CAGR under {std}.",
-                f"Terminal-horizon revenue reaches {curr} {last_rev:,.1f} across the forecast." if last_rev > 0 else "Revenue baseline calibrated from audited historical statements.",
+                f"{name}: revenue is forecast to grow {cagr * 100.0:.1f}% a year over five years.",
+                revenue_bullet,
                 f"Scenario EV spans {curr} {ev_bear:,.1f} (Bear) to {curr} {ev_bull:,.1f} (Bull).",
             ],
             "blue",
@@ -298,18 +305,19 @@ def generate_ic_thesis(
         (
             "Operating Margin & Leverage",
             [
-                f"Gross margin anchors at {gross_m:.1f}% with EBITDA margin at {ebitda_m:.1f}%." if gross_m > 0 else f"Operating EBITDA margin stands at {ebitda_m:.1f}%.",
-                f"SG&A intensity tracks at {sga_pct:.1f}% of revenue." if sga_pct > 0 else "Fixed-cost operating leverage modeled consistently across scenarios.",
-                f"ROIC of {roic_pct:.1f}% yields a {spread_pct:+.1f}% spread over WACC." if roic_pct > 0 else f"Discount rate anchored at {wacc:.2%} CAPM WACC.",
+                margin_bullet,
+                f"SG&A intensity tracks at {sga_pct:.1f}% of revenue." if sga_pct > 0 else None,
+                f"ROIC of {roic_pct:.1f}% yields a {spread_pct:+.1f}% spread over WACC." if roic_pct > 0 else None,
+                f"The discount rate is {wacc:.2%}.",
             ],
             "emerald",
         ),
         (
             "Cash Conversion & Capital",
             [
-                f"Cumulative PV of discrete UFCFs contributes {curr} {pv_fcf:,.1f} ({100.0 - tv_share:.1f}% of EV)." if ev_base > 0 else "Unlevered FCFs modeled from 3-statement working capital schedule.",
-                f"Cash Conversion Cycle is {ccc_days:.1f} days (DSO {dso:.0f}d, DPO {dpo:.0f}d)." if (dso > 0 or dpo > 0) else "Working capital days normalized from historical balance sheet ratios.",
-                balance_sheet_note,
+                f"Cumulative PV of discrete UFCFs is {curr} {pv_fcf:,.1f}" + (f" ({100.0 - tv_share:.1f}% of EV)." if ev_base > 0 else "."),
+                f"Cash Conversion Cycle is {ccc_days:.1f} days (DSO {dso:.0f}d, DPO {dpo:.0f}d)." if dso > 0 and dpo > 0 else None,
+                _balance_bullet(dcf_base.get("net_debt"), curr),
             ],
             "amber",
         ),
@@ -317,9 +325,10 @@ def generate_ic_thesis(
             "Valuation & Quant Guardrails",
             [
                 f"Intrinsic DCF implies {upside_str} at {wacc:.2%} WACC.",
-                f"Terminal Value accounts for {tv_share:.1f}% of Base Enterprise Value." if ev_base > 0 else "Terminal value calibrated via Gordon Growth perpetuity.",
+                f"Terminal Value accounts for {tv_share:.1f}% of Base Enterprise Value." if ev_base > 0 else None,
                 f"Quant Review: {top_risk}",
             ],
             "rose",
         ),
-    ]
+    )
+    return [(title, [bullet for bullet in bullets if bullet], accent) for title, bullets, accent in pillars]

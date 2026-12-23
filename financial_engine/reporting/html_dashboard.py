@@ -48,6 +48,7 @@ class HTMLDashboardGenerator:
 
         # Years
         all_years = meta.historical_years + meta.projection_years
+        last_reported = meta.historical_years[-1].removesuffix("A")
 
         histogram_bins = mc.histogram_bins
         histogram_counts = mc.histogram_counts
@@ -506,7 +507,7 @@ tr.highlight-row td {{ background: rgba(56, 189, 248, 0.08); font-weight: 600; }
           <tr class="highlight-row"><td>NOPAT</td>{''.join(f'<td>{v:,.1f}</td>' for v in dcf.nopat)}</tr>
           <tr><td>Add: Depreciation</td>{''.join(f'<td>+{v:,.1f}</td>' for v in dcf.depreciation_addback)}</tr>
           <tr><td>Less: Capex</td>{''.join(f'<td>-{v:,.1f}</td>' for v in dcf.capex_deduction)}</tr>
-          <tr><td>Less: Increase in NWC, net of Other Liabilities</td>{''.join(f'<td>-{v:,.1f}</td>' for v in dcf.delta_nwc_deduction)}</tr>
+          <tr><td>Less: Increase in NWC, net of Other Liabilities</td>{''.join(f'<td>{-v:+,.1f}</td>' for v in dcf.delta_nwc_deduction)}</tr>
           <tr class="total-row"><td>Free Cash Flow to Firm (FCFF)</td>{''.join(f'<td>{v:,.1f}</td>' for v in dcf.fcff)}</tr>
           <tr><td>Discount Factor (WACC = {dcf.wacc*100:.1f}%)</td>{''.join(f'<td>{v:.3f}</td>' for v in dcf.discount_factors)}</tr>
           <tr class="highlight-row"><td>Present Value of FCFF</td>{''.join(f'<td>{v:,.1f}</td>' for v in dcf.pv_fcff)}</tr>
@@ -525,8 +526,8 @@ tr.highlight-row td {{ background: rgba(56, 189, 248, 0.08); font-weight: 600; }
             <tr><td>Terminal Value (Gordon Growth @ {dcf.terminal_growth_rate*100:.1f}%)</td><td>{dcf.terminal_value_gordon:,.1f}</td></tr>
             <tr><td>Present Value of Terminal Value</td><td style="font-weight:700;">{dcf.pv_terminal_value_gordon:,.1f}</td></tr>
             <tr class="total-row"><td>ENTERPRISE VALUE</td><td>{dcf.enterprise_value:,.1f}</td></tr>
-            <tr><td>Less: Total Debt (FY25)</td><td>-{dcf.base_debt:,.1f}</td></tr>
-            <tr><td>Add: Cash & Cash Eq. (FY25)</td><td>+{dcf.base_cash:,.1f}</td></tr>
+            <tr><td>Less: Total Debt ({last_reported})</td><td>-{dcf.base_debt:,.1f}</td></tr>
+            <tr><td>Add: Cash & Cash Eq. ({last_reported})</td><td>+{dcf.base_cash:,.1f}</td></tr>
             <tr class="total-row"><td>IMPLIED EQUITY VALUE</td><td>{dcf.equity_value:,.1f}</td></tr>
             <tr><td>Shares Outstanding</td><td>{dcf.shares_outstanding:.1f} {meta.shares_unit}</td></tr>
             <tr class="total-row" style="background: rgba(52, 211, 153, 0.15); color: var(--accent-green); font-size: 16px;">

@@ -15,6 +15,14 @@ def _money(currency: str, value: float) -> str:
     return f"{currency} {value:,.2f}"
 
 
+def _reported(currency: str, value: Any) -> str:
+    """An amount of the latest year; one the file leaves out is not a zero."""
+    try:
+        return _money(currency, float(value))
+    except (TypeError, ValueError):
+        return "not given"
+
+
 def _unit_note(currency: str, unit: str) -> str:
     scale = f"{currency} {unit}".strip() if unit.strip() else currency
     return f"*Amounts in {scale}, except per-share values.*"
@@ -69,9 +77,9 @@ def build_upload_memo(name: str, currency: str, preview: Mapping[str, Any], unit
         *_bridge_lines(currency, ev, equity),
         "## Latest year",
         "",
-        f"- Revenue: {_money(currency, _num(preview, 'revenue'))}",
-        f"- EBITDA: {_money(currency, _num(preview, 'ebitda'))}",
-        f"- Profit after tax: {_money(currency, _num(preview, 'pat'))}",
+        f"- Revenue: {_reported(currency, preview.get('revenue'))}",
+        f"- EBITDA: {_reported(currency, preview.get('ebitda'))}",
+        f"- Profit after tax: {_reported(currency, preview.get('pat'))}",
         f"- Projected revenue growth (CAGR): {_num(preview, 'cagr') * 100:.1f}%",
         "",
         *(["## Worked out or assumed", "", *(f"- {note}" for note in notes), ""] if notes else []),

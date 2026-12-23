@@ -65,12 +65,29 @@ def _operating_costs(hist: Dict[str, Any], width: int) -> Series:
     return [_all_or_none(s, o) for s, o in zip(staff, other)]
 
 
+def gross_profit(line: Dict[str, Series]) -> Series:
+    """Revenue less cost of sales where it is not printed. Accounts without that line have no such cost."""
+    given = last_reported(line["cogs"]) is not None
+    costs = line["cogs"] if given else [0.0] * len(line["cogs"])
+    return [g if g is not None else _all_or_none(r, -c if c is not None else None)
+            for g, r, c in zip(line["gross_profit"], line["revenue"], costs)]
+
+
+def _net_profit(hist: Dict[str, Any], pbt: Series, tax: Series) -> Series:
+    """Profit after tax as reported under any of its names, or profit before tax less tax."""
+    reported = next((hist[name] for name in ("pat", "net_income", "reported_net_income") if hist.get(name)), None)
+    return [p if p is not None else _all_or_none(before, -t if t is not None else None)
+            for p, before, t in zip(numbers(reported, len(pbt)), pbt, tax)]
+
+
 def complete_history(hist: Dict[str, Any]) -> Dict[str, Any]:
-    """A copy with EBITDA, EBIT, profit before tax and capital spending worked out where missing."""
+    """A copy with profit at every level and capital spending worked out where missing."""
     width = len(hist.get("revenue") or [])
     line = {key: numbers(hist.get(key), width) for key in (
-        "revenue", "cogs", "ebitda", "ebit", "depreciation", "interest", "pbt", "tax", "pat",
+        "revenue", "cogs", "gross_profit", "ebitda", "ebit", "depreciation", "interest", "pbt", "tax", "pat",
         "other_income", "net_fixed_assets", "debt", "capex")}
+    charged = {charge: [_nil_without(c, b) for c, b in zip(line[charge], line[balance])]
+               for charge, balance in (("depreciation", "net_fixed_assets"), ("interest", "debt"))}
     costs = _operating_costs(hist, width)
     used: List[str] = []
 
@@ -81,8 +98,7 @@ def complete_history(hist: Dict[str, Any]) -> Dict[str, Any]:
 
     ebitda: Series = []
     for i in range(width):
-        depreciation = _nil_without(line["depreciation"][i], line["net_fixed_assets"][i])
-        interest = _nil_without(line["interest"][i], line["debt"][i])
+        depreciation, interest = charged["depreciation"][i], charged["interest"][i]
         other_income = -(line["other_income"][i] or 0.0)
         value = line["ebitda"][i]
         if value is None:
@@ -99,9 +115,9 @@ def complete_history(hist: Dict[str, Any]) -> Dict[str, Any]:
         ebitda.append(value)
 
     ebit = [e if e is not None else _all_or_none(p, -d if d is not None else None)
-            for e, p, d in zip(line["ebit"], ebitda, line["depreciation"])]
+            for e, p, d in zip(line["ebit"], ebitda, charged["depreciation"])]
     pbt = [t if t is not None else _all_or_none(e, -n if n is not None else None)
-           for t, e, n in zip(line["pbt"], ebit, line["interest"])]
+           for t, e, n in zip(line["pbt"], ebit, charged["interest"])]
     capex, capex_worked_out = _capital_spending(line)
 
     notes = list(hist.get("history_notes") or [])
@@ -109,7 +125,8 @@ def complete_history(hist: Dict[str, Any]) -> Dict[str, Any]:
         notes.append(f"EBITDA is not reported, so it was worked out as {'; or '.join(used)}.")
     if capex_worked_out:
         notes.append("Capital spending is not reported, so it was worked out as the change in fixed assets plus depreciation.")
-    return {**hist, "ebitda": ebitda, "ebit": ebit, "pbt": pbt, "capex": capex, "history_notes": notes}
+    return {**hist, "gross_profit": gross_profit(line), "ebitda": ebitda, "ebit": ebit, "pbt": pbt,
+            "pat": _net_profit(hist, pbt, line["tax"]), "capex": capex, "history_notes": notes}
 
 
 def _capital_spending(line: Dict[str, Series]) -> tuple[Series, bool]:
