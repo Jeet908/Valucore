@@ -152,12 +152,25 @@ def test_model_endpoints_require_verified_session_and_csrf(client):
     assert client.cookies.get("marketlens_csrf") == csrf
 
 
-def test_guest_free_run_survives_a_failed_run_but_not_a_successful_one(client):
+def test_guest_free_run_survives_a_failed_run_but_not_a_successful_one(client, monkeypatch):
+    from src.ingestion.live_web_scraper import LiveWebScraper
+
+    read_filing = LiveWebScraper._extract_live_company
+
+    def with_a_loss_making_company(candidate):
+        company = read_filing(candidate)
+        if candidate["ticker"] != "TSLA":
+            return company
+        hist = company["historicals"]
+        return {**company, "historicals": {**hist, "other_expenses": list(hist["revenue"])}}
+
+    monkeypatch.setattr(LiveWebScraper, "_extract_live_company", staticmethod(with_a_loss_making_company))
+
     def run(ticker: str) -> int:
         return client.post("/api/v1/model/live-scrape", json={"ticker": ticker}).status_code
 
     assert run("NOSUCH") == 202  # no filings: the job fails and is not charged
-    assert run("TSLA") == 202  # fixture DCF is negative: no report, not charged
+    assert run("TSLA") == 202  # made to lose money, so its value is negative: no report, not charged
     assert run("TATACONSUM.NS") == 202  # still allowed, and succeeds
     assert run("TATACONSUM.NS") == 429
 

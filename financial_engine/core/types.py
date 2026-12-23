@@ -79,10 +79,14 @@ class HistoricalFinancials:
     retained_earnings: List[float] = field(default_factory=lambda: [380.0, 470.1, 578.2])
     # Owed, but neither supplier bills (payables) nor debt. Zero in every year when not given.
     other_liabilities: List[float] = field(default_factory=list)
+    # Owned, but not worn out or used up: goodwill, investments, deferred tax. Zero when not given.
+    other_assets: List[float] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if not self.other_liabilities:
             self.other_liabilities = [0.0] * len(self.payables)
+        if not self.other_assets:
+            self.other_assets = [0.0] * len(self.payables)
 
 
 @dataclass

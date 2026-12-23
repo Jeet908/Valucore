@@ -15,6 +15,7 @@ class BalanceSheet:
     receivables: List[float] = field(default_factory=list)
     inventory: List[float] = field(default_factory=list)
     net_fixed_assets: List[float] = field(default_factory=list)
+    other_assets: List[float] = field(default_factory=list)
     total_assets: List[float] = field(default_factory=list)
 
     # Liabilities & Equity
@@ -60,7 +61,12 @@ def build_balance_sheet(
     all_inv = list(historicals.inventory) + list(proj_inventory)
     all_nfa = list(historicals.net_fixed_assets) + list(proj_net_fixed_assets)
 
-    all_assets = [all_cash[i] + all_ar[i] + all_inv[i] + all_nfa[i] for i in range(len(all_cash))]
+    # Goodwill, investments and the like stay at their latest balance, so they need no cash.
+    all_other_assets = list(historicals.other_assets) + [historicals.other_assets[-1]] * len(proj_cash)
+
+    all_assets = [
+        all_cash[i] + all_ar[i] + all_inv[i] + all_nfa[i] + all_other_assets[i] for i in range(len(all_cash))
+    ]
 
     all_ap = list(historicals.payables) + list(proj_payables)
     all_other = list(historicals.other_liabilities) + list(proj_other_liabilities)
@@ -77,6 +83,7 @@ def build_balance_sheet(
         receivables=all_ar,
         inventory=all_inv,
         net_fixed_assets=all_nfa,
+        other_assets=all_other_assets,
         total_assets=all_assets,
         payables=all_ap,
         other_liabilities=all_other,

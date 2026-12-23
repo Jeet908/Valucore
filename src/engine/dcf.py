@@ -6,7 +6,7 @@ from __future__ import annotations
 import math
 from typing import List, Optional
 
-from financial_engine.valuation.terminal import NO_WORKING_CAPITAL, EndingWorkingCapital
+from financial_engine.valuation.terminal import YearAfterForecast
 from src.engine.model3s import ModelOutput
 
 
@@ -48,12 +48,7 @@ class DCFEngine:
 
         for i in range(n):
             ebit = model_output.is_ebit[i]
-            tax_rate = (
-                model_output.is_tax[i] / model_output.is_pbt[i]
-                if model_output.is_pbt[i] != 0
-                else 0.25
-            )
-            nopat = ebit * (1.0 - tax_rate)
+            nopat = ebit * (1.0 - self._tax_rate(model_output, i))
             da = model_output.is_depreciation[i]
             capex = -model_output.cf_cfi[i]  # CFI is negative for capex
 
@@ -67,12 +62,19 @@ class DCFEngine:
         return ufcfs
 
     @staticmethod
-    def ending_working_capital(model_output: ModelOutput) -> EndingWorkingCapital:
-        """Receivables and inventory less payables as the forecast ends. Other liabilities are held flat."""
+    def _tax_rate(model_output: ModelOutput, year: int) -> float:
+        profit = model_output.is_pbt[year]
+        return model_output.is_tax[year] / profit if profit != 0 else 0.25
+
+    def year_after_forecast(self, model_output: ModelOutput, depreciation_rate: float) -> YearAfterForecast:
+        """The year after the forecast. Other assets and other liabilities are held flat, so need no cash."""
         m = model_output
-        return EndingWorkingCapital(
-            balance=m.bs_receivables[-1] + m.bs_inventory[-1] - m.bs_payables[-1],
-            change=m.is_pat[-1] + m.is_depreciation[-1] - m.cf_cfo[-1],
+        return YearAfterForecast.after(
+            ebitda=m.is_ebitda[-1],
+            tax_rate=self._tax_rate(m, -1),
+            depreciation_rate=depreciation_rate,
+            fixed_assets=m.bs_nfa[-1],
+            working_capital=m.bs_receivables[-1] + m.bs_inventory[-1] - m.bs_payables[-1],
         )
 
     # ── Terminal Value ───────────────────────────────────────────────────────
@@ -85,10 +87,10 @@ class DCFEngine:
         exit_multiple: float = 8.0,
         ebitda_terminal: Optional[float] = None,
         method: str = "gordon",
-        ending: EndingWorkingCapital = NO_WORKING_CAPITAL,
+        year_after: Optional[YearAfterForecast] = None,
     ) -> float:
         """
-        method: 'gordon'  → TV = FCF_(n+1) / (wacc - tgr), working capital growing at tgr
+        method: 'gordon'  → TV = FCF_(n+1) / (wacc - tgr), everything growing at tgr
                 'exit'    → TV = ebitda_terminal * exit_multiple
                 'hybrid'  → average of both
         """
@@ -97,7 +99,7 @@ class DCFEngine:
         if wacc <= tgr:
             wacc = tgr + 0.01  # guard against infinite TV
 
-        tv_gordon = ending.next_year_cash(last_ufcf, tgr) / (wacc - tgr)
+        tv_gordon = (year_after or YearAfterForecast.growing(last_ufcf)).cash(tgr) / (wacc - tgr)
 
         if ebitda_terminal is not None and exit_multiple:
             tv_exit = ebitda_terminal * exit_multiple

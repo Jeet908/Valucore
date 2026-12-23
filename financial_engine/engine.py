@@ -42,6 +42,7 @@ from financial_engine.statements.balance_sheet import (
     build_balance_sheet,
 )
 from financial_engine.valuation.dcf import DCFResult, run_dcf_valuation
+from financial_engine.valuation.terminal import YearAfterForecast
 from financial_engine.valuation.wacc import calculate_wacc, WACCResult
 from financial_engine.benchmarks import region_for_currency
 from financial_engine.valuation.comps import CompsResult, run_comps_analysis
@@ -322,8 +323,14 @@ class FinancialEngine:
             proj_depreciation=fixed_assets.depreciation,
             proj_capex=fixed_assets.capex,
             proj_delta_nwc=proj_delta_nwc,
-            closing_working_capital=working_cap.net_working_capital[-1]
-            - (proj_other[-1] if assump.other_liabilities_follow_revenue else 0.0),
+            year_after_forecast=YearAfterForecast.after(
+                ebitda=proj_ebitda[-1],
+                tax_rate=marginal_tax,
+                depreciation_rate=assump.depreciation_pct_opening_nb[-1],
+                fixed_assets=proj_nb[-1],
+                working_capital=working_cap.net_working_capital[-1]
+                - (proj_other[-1] if assump.other_liabilities_follow_revenue else 0.0),
+            ),
             base_debt=hist.debt[-1],
             base_cash=hist.cash[-1],
             marginal_tax_rate=marginal_tax,
@@ -362,7 +369,7 @@ class FinancialEngine:
             shares_outstanding=val_in.shares_outstanding,
             center_wacc=dcf_res.wacc,
             center_growth=val_in.terminal_growth_rate,
-            ending=dcf_res.ending_working_capital,
+            year_after=dcf_res.year_after_forecast,
         )
 
         # 15. Run Scenario Manager
@@ -433,7 +440,7 @@ class FinancialEngine:
                 base_growth=val_in.terminal_growth_rate,
                 current_market_price=val_in.current_market_price,
                 iterations=mc_iterations,
-                ending=dcf_res.ending_working_capital,
+                year_after=dcf_res.year_after_forecast,
             )
         else:
             monte_carlo = MonteCarloStats(

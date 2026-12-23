@@ -41,8 +41,8 @@ export const sensState = {
     // Filled from each result. Nothing here is a sample figure: with no data the
     // heatmap says it is not available rather than drawing made-up prices.
     fcffList: [],
-    endingBalance: 0,
-    endingChange: 0,
+    // Free cash flow of the year after the forecast: `cash` if growth stopped, plus `perGrowth` times growth.
+    yearAfter: { cash: 0, perGrowth: 0 },
     baseDebt: 0,
     baseCash: 0,
     shares: 0,
@@ -50,6 +50,19 @@ export const sensState = {
     currencySymbol: '$',
     currencyUnit: 'B'
 };
+
+/** The year after the forecast. Results saved by earlier versions keep the value they were issued with. */
+function yearAfterForecast(sens, fcffList) {
+    if (sens.year_after_forecast) {
+        return {
+            cash: Number(sens.year_after_forecast.without_growth) || 0,
+            perGrowth: Number(sens.year_after_forecast.per_growth) || 0
+        };
+    }
+    const working = sens.ending_working_capital || {};
+    const cash = (Number(fcffList[fcffList.length - 1]) || 0) + (Number(working.change) || 0);
+    return { cash, perGrowth: cash - (Number(working.balance) || 0) };
+}
 
 export function initSensitivityHeatmap(data) {
     const comp = (data && data.company) || {};
@@ -62,10 +75,6 @@ export function initSensitivityHeatmap(data) {
     sensState.marketPrice = Number(comp.current_market_price) > 0 ? Number(comp.current_market_price) : 0;
     // Start from nothing each time, so one company's figures never carry into the next.
     sensState.fcffList = [];
-    // Results saved before this was sent have none, and keep the value they were issued with.
-    const ending = sens.ending_working_capital || {};
-    sensState.endingBalance = Number(ending.balance) || 0;
-    sensState.endingChange = Number(ending.change) || 0;
     sensState.baseDebt = 0;
     sensState.baseCash = 0;
     sensState.shares = 0;
@@ -95,6 +104,7 @@ export function initSensitivityHeatmap(data) {
         sensState.directRows = null;
         sensState.directCols = null;
     }
+    sensState.yearAfter = yearAfterForecast(sens, sensState.fcffList);
     if (sens.base_debt !== undefined) sensState.baseDebt = sens.base_debt;
     if (sens.base_cash !== undefined) sensState.baseCash = sens.base_cash;
     if (sens.shares_outstanding !== undefined && sens.shares_outstanding > 0) {
@@ -133,8 +143,7 @@ export function calculateSensitivityCell(w, g) {
     for (let t = 0; t < n; t++) {
         pvFcff += sensState.fcffList[t] / Math.pow(1 + w, t + 1);
     }
-    // The year after the forecast: working capital grows at g from its closing balance.
-    const nextYearFcff = (sensState.fcffList[n - 1] + sensState.endingChange) * (1 + g) - sensState.endingBalance * g;
+    const nextYearFcff = sensState.yearAfter.cash + sensState.yearAfter.perGrowth * g;
     const tv = nextYearFcff / (w - g);
     const pvTv = tv / Math.pow(1 + w, n);
     const ev = pvFcff + pvTv;

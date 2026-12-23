@@ -105,22 +105,27 @@ def test_kaveri_foods_benchmark_values():
     assert round(dcf.discount_factors[-1], 3) == 0.578
     # PV of FCFF FY30 (Step 11.7)
     assert round(dcf.pv_fcff[-1], 1) == 117.8
-    # Steps 11.8 to 11.10: the specification repeats the last year's 8% growth in working capital forever,
+    # Steps 11.8 to 11.10: the specification repeats the last year's spending and 8% working capital growth forever,
     # which gives a terminal value of 1,877.9 and 252 a share. The engine's inputs still reproduce that.
     specified = dcf.fcff[-1] * 1.05 / (dcf.wacc - 0.05) * dcf.discount_factors[-1]
     assert round(specified, 1) == 1877.9
     assert round(dcf.sum_pv_fcff + specified, 1) == 2486.9
     assert round((dcf.sum_pv_fcff + specified - dcf.base_debt + dcf.base_cash) / dcf.shares_outstanding) == 252
 
-    # The engine lets working capital grow at the 5% long-run rate instead: the first year after the
-    # forecast is (203.8 + 15.9) x 1.05 - 214.9 x 5% = 220.0, so less cash is tied up and the value is higher.
-    assert round(dcf.first_cash_flow_after_forecast, 1) == 220.0
-    assert round(dcf.pv_terminal_value_gordon, 1) == 1930.2
-    assert round(dcf.enterprise_value, 1) == 2539.3
-    assert round(dcf.value_per_share) == 257
+    # The engine lets fixed assets (628.9) and working capital (214.9) grow at the 5% long-run rate instead.
+    # EBITDA 407.6 x 1.05 less 10% wear on 628.9, after 25.17% tax, is 273.2; spending equals that wear plus
+    # 5% growth, so the first year after the forecast is 273.2 - 5% x (628.9 + 214.9) = 231.0.
+    assert round(model.income_statement.ebitda[-1], 1) == 407.6
+    assert round(model.fixed_assets.closing_net_block[-1], 1) == 628.9
+    assert round(model.working_capital.net_working_capital[-1], 1) == 214.9
+    assert round((407.601 * 1.05 - 62.890) * (1 - 0.2517) - 0.05 * (628.902 + 214.922), 1) == 231.0
+    assert round(dcf.first_cash_flow_after_forecast, 1) == 231.0
+    assert round(dcf.pv_terminal_value_gordon, 1) == 2027.1
+    assert round(dcf.enterprise_value, 1) == 2636.2
+    assert round(dcf.value_per_share) == 267
 
     # 8. Sensitivity Matrix checks (Module 12)
     # Center cell F44 (Step 12.2)
-    assert round(sens.center_value) == 257
+    assert round(sens.center_value) == 267
     # Top-left corner cell D42 (Step 12.1), 9.6% and 4%: 307 in the specification
-    assert round(sens.matrix[0][0]) == 316
+    assert round(sens.matrix[0][0]) == 335

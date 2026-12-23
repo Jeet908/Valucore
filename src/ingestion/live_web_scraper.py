@@ -266,6 +266,38 @@ def split_payables(histories: Dict[str, List[float]]) -> Dict[str, List[float]]:
     return {**histories, "payables": bills, "other_liabilities": [round(t - b, 6) for t, b in zip(owed, bills)]}
 
 
+def split_fixed_assets(histories: Dict[str, List[float]]) -> Dict[str, List[float]]:
+    """Keep what wears out as fixed assets and move goodwill, investments and the rest to other assets.
+
+    Filings arrive, and older cache files are saved, with every asset but cash, receivables and
+    inventory under fixed assets. Depreciating and replacing that whole line would treat goodwill or
+    an investment as machinery. Older files do not say how much of it is patents, so there only
+    property and equipment is kept.
+    """
+    if "other_assets" in histories or "reported_net_ppe" not in histories:
+        return histories
+    owned, equipment = histories["net_fixed_assets"], histories["reported_net_ppe"]
+    patents = histories.get("reported_intangibles") or [0.0] * len(owned)
+    wearing = [min(total, max(0.0, e + p)) for total, e, p in zip(owned, equipment, patents)]
+    return {**histories, "net_fixed_assets": wearing, "other_assets": [round(t - w, 6) for t, w in zip(owned, wearing)]}
+
+
+def split_filing(histories: Dict[str, List[float]]) -> Dict[str, List[float]]:
+    return split_fixed_assets(split_payables(histories))
+
+
+def yearly_wear(depreciation: List[float], fixed_assets: List[float]) -> Tuple[float, float]:
+    """Share of fixed assets that wears out in a year, and depreciation those assets cannot explain.
+
+    All years count together against the average of opening and closing balances, because one large
+    purchase makes a single year's rate meaningless.
+    """
+    worn = sum(depreciation[1:])
+    held = sum((opening + closing) / 2.0 for opening, closing in zip(fixed_assets, fixed_assets[1:]))
+    rate = min(1.0, worn / held) if held > 0 else 0.0
+    return rate, worn - rate * held
+
+
 class LiveWebScraper:
     """
     Autonomous multi-source financial scraper and dual-format output generator.
@@ -296,7 +328,7 @@ class LiveWebScraper:
             if max_age_hours > 0 and cached_ts > 0 and (time.time() - cached_ts) > max_age_hours * 3600.0:
                 return None
             data = {k: payload[k] for k in FILING_KEYS if k in payload}
-            data["historicals"] = split_payables(data["historicals"])
+            data["historicals"] = split_filing(data["historicals"])
             if not payload.get("_beta_reported") and data.get("beta") in ASSUMED_BETAS:
                 del data["beta"]
             if "beta" in data and not data.get("beta_source"):  # saved before betas were measured
@@ -734,6 +766,7 @@ class LiveWebScraper:
             "receivables": rec,
             "inventory": inv,
             "net_fixed_assets": nfa,
+            "other_assets": [0.0] * n_years,
             "payables": pay,
             "other_liabilities": [0.0] * n_years,
             "debt": debt,
@@ -835,7 +868,7 @@ class LiveWebScraper:
                 "revenue", "cogs", "employee_costs", "other_expenses", "depreciation",
                 "interest", "tax", "dividends", "cash", "receivables", "inventory",
                 "net_fixed_assets", "payables", "debt", "share_capital",
-                "retained_earnings", "reported_net_ppe", "reported_accounts_payable",
+                "retained_earnings", "reported_net_ppe", "reported_intangibles", "reported_accounts_payable",
                 "total_assets", "total_liabilities", "total_equity", "capex",
                 "operating_cash_flow", "investing_cash_flow", "financing_cash_flow",
                 "reported_net_income",
@@ -863,14 +896,13 @@ class LiveWebScraper:
                 total_liabilities = total_assets - total_equity
 
             cogs = row_value(income, income_column, ("Cost Of Revenue", "Reconciled Cost Of Revenue"), 0.0) or 0.0
-            depreciation = row_value(
-                income, income_column,
-                ("Depreciation And Amortization In Income Statement", "Reconciled Depreciation", "Depreciation"),
-                None,
-            )
+            # The income statement's own row leaves out depreciation counted in cost of sales, so it comes last.
+            depreciation = row_value(income, income_column, ("Reconciled Depreciation",), None)
+            if depreciation is None:
+                depreciation = row_value(cashflow, cashflow_column, ("Depreciation And Amortization", "Depreciation"), None)
             if depreciation is None:
                 depreciation = row_value(
-                    cashflow, cashflow_column, ("Depreciation And Amortization", "Depreciation"), 0.0
+                    income, income_column, ("Depreciation And Amortization In Income Statement", "Depreciation"), 0.0
                 ) or 0.0
             interest = row_value(
                 income, income_column, ("Interest Expense Non Operating", "Interest Expense"), 0.0
@@ -900,6 +932,12 @@ class LiveWebScraper:
             ) or 0.0
             inventory = row_value(balance, balance_column, ("Inventory",), 0.0) or 0.0
             reported_ppe = row_value(balance, balance_column, ("Net PPE", "Net Property Plant Equipment"), 0.0) or 0.0
+            intangibles = row_value(balance, balance_column, ("Other Intangible Assets",), None)
+            if intangibles is None:
+                # A combined total alone does not say how much is goodwill, so it stays with other assets.
+                combined = row_value(balance, balance_column, ("Goodwill And Other Intangible Assets",), None)
+                goodwill = row_value(balance, balance_column, ("Goodwill",), None)
+                intangibles = max(0.0, combined - goodwill) if combined is not None and goodwill is not None else 0.0
             debt = row_value(balance, balance_column, ("Total Debt",), None)
             if debt is None:
                 debt = (
@@ -927,7 +965,8 @@ class LiveWebScraper:
                 "cash": cash, "receivables": receivables, "inventory": inventory,
                 "net_fixed_assets": other_assets_and_ppe, "payables": other_liabilities_and_payables,
                 "debt": debt, "share_capital": share_capital, "retained_earnings": retained_earnings,
-                "reported_net_ppe": reported_ppe, "reported_accounts_payable": reported_payables,
+                "reported_net_ppe": reported_ppe, "reported_intangibles": intangibles,
+                "reported_accounts_payable": reported_payables,
                 "total_assets": total_assets, "total_liabilities": total_liabilities,
                 "total_equity": total_equity, "capex": capex,
                 "operating_cash_flow": row_value(cashflow, cashflow_column, ("Operating Cash Flow",), 0.0) or 0.0,
@@ -996,7 +1035,7 @@ class LiveWebScraper:
             "beta_source": beta.source,
             "beta_is_assumed": found_beta is None,
             "years": years,
-            "historicals": split_payables(histories),
+            "historicals": split_filing(histories),
             "data_source": "Yahoo Finance annual statements and current quote",
         })
         return company
@@ -1045,8 +1084,9 @@ class LiveWebScraper:
         # Capex & depr %
         capex_pct = sum(hist["capex"]) / max(1.0, sum(revs))
         capex_pct = max(0.02, min(0.15, capex_pct))
-        depr_ref = hist["net_fixed_assets"][-2] if len(hist["net_fixed_assets"]) >= 2 else hist["net_fixed_assets"][-1]
-        depr_pct = hist["depreciation"][-1] / max(1.0, depr_ref)
+        depr_pct, unexplained = yearly_wear(hist["depreciation"], hist["net_fixed_assets"])
+        # Depreciation of assets the accounts do not show is still a cost.
+        avg_oth += unexplained / sum(revs[1:])
 
         # Tax rate
         tax_rate = max(0.18, min(0.30, hist["tax"][-1] / max(1.0, (hist["revenue"][-1] - hist["cogs"][-1] - hist["employee_costs"][-1] - hist["other_expenses"][-1] - hist["depreciation"][-1] - hist["interest"][-1]))))
@@ -1075,8 +1115,8 @@ class LiveWebScraper:
                 "description": (
                     f"{c.get('data_source') or 'Financial statements and quote'} for {c['name']} ({c['exchange']})"
                     + (f" [{c['data_tier']}]" if c.get("data_tier") else "")
-                    + "; other assets are carried with net fixed assets, and amounts owed other than supplier bills"
-                      " and debt " + ("grow with revenue." if owed_follows_sales else "are held at their latest balance.")
+                    + "; goodwill, investments and other assets stay at their latest balance, and amounts owed other than"
+                      " supplier bills and debt " + ("grow with revenue." if owed_follows_sales else "are held at their latest balance.")
                 )
             },
             "historicals": hist,
@@ -1174,7 +1214,8 @@ class LiveWebScraper:
             ("Accounts Receivable", *hist["receivables"]),
             ("Inventory", *hist["inventory"]),
             ("Net PPE (reported)", *hist["reported_net_ppe"]),
-            ("Other Assets & Net PP&E (engine aggregation)", *hist["net_fixed_assets"]),
+            ("Net Fixed Assets (PP&E and Intangibles)", *hist["net_fixed_assets"]),
+            ("Goodwill, Investments & Other Assets", *hist["other_assets"]),
             ("Total Assets", *hist["total_assets"]),
             ("Accounts Payable", *hist["payables"]),
             ("Other Liabilities (excluding debt)", *hist["other_liabilities"]),
@@ -1205,8 +1246,11 @@ class LiveWebScraper:
             ("Trade Receivables (AR)", *hist["receivables"]),
             ("Inventories", *hist["inventory"]),
             ("Net PP&E (reported)", *hist["reported_net_ppe"]),
-            ("Other Assets & Net PP&E (engine aggregation)", *hist["net_fixed_assets"]),
-            ("TOTAL ASSETS", *[hist["cash"][i] + hist["receivables"][i] + hist["inventory"][i] + hist["net_fixed_assets"][i] for i in range(len(years))]),
+            ("Net Fixed Assets (PP&E and Intangibles)", *hist["net_fixed_assets"]),
+            ("Goodwill, Investments & Other Assets", *hist["other_assets"]),
+            ("TOTAL ASSETS", *[sum(line) for line in zip(*(hist[k] for k in (
+                "cash", "receivables", "inventory", "net_fixed_assets", "other_assets"
+            )))]),
             ("Accounts Payable", *hist["payables"]),
             ("Other Liabilities (excluding debt)", *hist["other_liabilities"]),
             ("Total Borrowings & Debt", *hist["debt"]),

@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable, List, Optional
 
-from financial_engine.valuation.terminal import NO_WORKING_CAPITAL, EndingWorkingCapital
+from financial_engine.valuation.terminal import YearAfterForecast
 
 BISECTION_STEPS = 200
 RATE_GAP = 0.0005          # keep WACC strictly above terminal growth
@@ -55,12 +55,12 @@ class MarketImpliedCheck:
 
 def price_per_share(
     fcff: List[float], wacc: float, growth: float, debt: float, cash: float, shares: float,
-    ending: EndingWorkingCapital = NO_WORKING_CAPITAL,
+    year_after: Optional[YearAfterForecast] = None,
 ) -> float:
     """Value per share with the engine's DCF formula (end-year discounting, Gordon TV)."""
     factors = [1.0 / ((1.0 + wacc) ** (t + 1)) for t in range(len(fcff))]
     pv = sum(f * d for f, d in zip(fcff, factors))
-    terminal = ending.next_year_cash(fcff[-1], growth) / (wacc - growth)
+    terminal = (year_after or YearAfterForecast.growing(fcff[-1])).cash(growth) / (wacc - growth)
     return (pv + terminal * factors[-1] - debt + cash) / shares
 
 
@@ -81,10 +81,10 @@ def _bisect(fn: Callable[[float], float], lo: float, hi: float) -> Optional[floa
 
 def implied_wacc(
     price: float, fcff: List[float], growth: float, debt: float, cash: float, shares: float,
-    ending: EndingWorkingCapital = NO_WORKING_CAPITAL,
+    year_after: Optional[YearAfterForecast] = None,
 ) -> Optional[float]:
     return _bisect(
-        lambda w: price_per_share(fcff, w, growth, debt, cash, shares, ending) - price,
+        lambda w: price_per_share(fcff, w, growth, debt, cash, shares, year_after) - price,
         growth + RATE_GAP,
         MAX_RATE,
     )
@@ -92,10 +92,10 @@ def implied_wacc(
 
 def implied_terminal_growth(
     price: float, fcff: List[float], wacc: float, debt: float, cash: float, shares: float,
-    ending: EndingWorkingCapital = NO_WORKING_CAPITAL,
+    year_after: Optional[YearAfterForecast] = None,
 ) -> Optional[float]:
     return _bisect(
-        lambda g: price_per_share(fcff, wacc, g, debt, cash, shares, ending) - price,
+        lambda g: price_per_share(fcff, wacc, g, debt, cash, shares, year_after) - price,
         MIN_GROWTH,
         wacc - RATE_GAP,
     )
@@ -131,9 +131,9 @@ def market_implied_check(
     cash = float(dcf_result.base_cash)
     model_value = float(dcf_result.value_per_share)
     gap_pct = (model_value / market_price - 1.0) * 100.0
-    ending = getattr(dcf_result, "ending_working_capital", NO_WORKING_CAPITAL)
-    imp_w = implied_wacc(market_price, fcff, growth, debt, cash, shares, ending)
-    imp_g = implied_terminal_growth(market_price, fcff, wacc, debt, cash, shares, ending)
+    year_after = getattr(dcf_result, "year_after_forecast", None)
+    imp_w = implied_wacc(market_price, fcff, growth, debt, cash, shares, year_after)
+    imp_g = implied_terminal_growth(market_price, fcff, wacc, debt, cash, shares, year_after)
     exit_value = getattr(dcf_result, "value_per_share_exit_multiple", None)
     exit_mult = exit_multiple
     return MarketImpliedCheck(

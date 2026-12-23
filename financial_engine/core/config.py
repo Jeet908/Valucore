@@ -64,6 +64,7 @@ class ModelConfiguration:
             share_capital=hist_dict.get("share_capital", [50.0, 50.0, 50.0]),
             retained_earnings=hist_dict.get("retained_earnings", [380.0, 470.1, 578.2]),
             other_liabilities=hist_dict.get("other_liabilities", []),
+            other_assets=hist_dict.get("other_assets", []),
         )
 
         assump_dict = data.get("assumptions", {})
@@ -142,6 +143,7 @@ class ModelConfiguration:
                 "share_capital": self.historicals.share_capital,
                 "retained_earnings": self.historicals.retained_earnings,
                 "other_liabilities": self.historicals.other_liabilities,
+                "other_assets": self.historicals.other_assets,
             },
             "assumptions": {
                 "revenue_growth": self.assumptions.revenue_growth,

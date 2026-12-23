@@ -77,6 +77,7 @@ def financial_model_to_engine_output(
         "receivables": _map_series(bs_stmt.receivables),
         "inventory": _map_series(bs_stmt.inventory),
         "net_fixed_assets": _map_series(bs_stmt.net_fixed_assets),
+        "other_assets": _map_series(bs_stmt.other_assets),
         "total_assets": _map_series(bs_stmt.total_assets),
         "payables": _map_series(bs_stmt.payables),
         "other_liabilities": _map_series(bs_stmt.other_liabilities),

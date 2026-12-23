@@ -297,7 +297,7 @@ class EntityHydrator:
         growth = [0.0] + [b - a for a, b in zip(equity, equity[1:])]
         zero_lines = (
             "cogs", "employee_costs", "depreciation", "interest", "cash", "receivables", "inventory",
-            "payables", "other_liabilities", "debt", "share_capital", "reported_net_ppe", "reported_accounts_payable",
+            "other_assets", "payables", "other_liabilities", "debt", "share_capital", "reported_net_ppe", "reported_accounts_payable",
             "total_liabilities",
         )
         return {

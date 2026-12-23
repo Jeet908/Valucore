@@ -8,19 +8,41 @@ from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
-class EndingWorkingCapital:
-    """Working capital as the forecast ends, net of other liabilities that grow with revenue.
+class YearAfterForecast:
+    """Free cash flow of the year after the forecast, at any long-run growth rate.
 
-    A company growing 10% in its last forecast year ties up (or frees) cash for 10% growth. Once it grows
-    at the long-run rate it needs only enough for that, so the last year's change cannot simply be repeated.
+    A company growing 10% in its last forecast year invests for 10% growth, or lives off assets it is not
+    replacing. Neither can be repeated forever, so this is one more forecast year in which sales, working
+    capital and fixed assets all grow at the long-run rate.
     """
 
-    balance: float = 0.0  # at the end of the last forecast year
-    change: float = 0.0  # over that year, already deducted from its cash flow
+    without_growth: float  # cash flow if the company stopped growing
+    per_growth: float  # added for growth of 100%, so usually more negative the more assets it needs
 
-    def next_year_cash(self, last_cash_flow: float, growth: float) -> float:
-        """Everything grows at the long-run rate, working capital from its closing balance."""
-        return (last_cash_flow + self.change) * (1.0 + growth) - self.balance * growth
+    def cash(self, growth: float) -> float:
+        return self.without_growth + self.per_growth * growth
 
+    @classmethod
+    def growing(cls, last_cash_flow: float) -> YearAfterForecast:
+        """For a caller that knows only the last cash flow: it simply grows."""
+        return cls(last_cash_flow, last_cash_flow)
 
-NO_WORKING_CAPITAL = EndingWorkingCapital()
+    @classmethod
+    def after(
+        cls,
+        ebitda: float,
+        tax_rate: float,
+        depreciation_rate: float,
+        fixed_assets: float,
+        working_capital: float,
+    ) -> YearAfterForecast:
+        """From the last forecast year's EBITDA and closing balances.
+
+        Working capital is net of other liabilities where those grow with revenue. Capital spending is the
+        year's depreciation plus growth in fixed assets, so depreciation only leaves through profit.
+        """
+        kept = 1.0 - tax_rate
+        return cls(
+            without_growth=(ebitda - depreciation_rate * fixed_assets) * kept,
+            per_growth=ebitda * kept - fixed_assets - working_capital,
+        )

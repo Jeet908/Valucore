@@ -8,7 +8,7 @@ import random
 from dataclasses import dataclass, field
 from typing import List, Dict, Any, Optional
 
-from financial_engine.valuation.terminal import NO_WORKING_CAPITAL, EndingWorkingCapital
+from financial_engine.valuation.terminal import YearAfterForecast
 
 
 @dataclass
@@ -41,7 +41,7 @@ def run_monte_carlo_simulation(
     current_market_price: Optional[float] = None,
     iterations: int = 10000,
     seed: int = 42,
-    ending: EndingWorkingCapital = NO_WORKING_CAPITAL,
+    year_after: Optional[YearAfterForecast] = None,
 ) -> MonteCarloStats:
     """
     Executes stochastic valuation simulation:
@@ -51,6 +51,7 @@ def run_monte_carlo_simulation(
     """
     random.seed(seed)
     n_proj = len(fcff_base_list)
+    year_after = year_after or YearAfterForecast.growing(fcff_base_list[-1])
     prices: List[float] = []
 
     sigma_wacc = 0.0075      # 75 bps std dev on WACC
@@ -76,7 +77,7 @@ def run_monte_carlo_simulation(
         pv_fcff_sum = sum(sim_fcff[t] / ((1.0 + w) ** (t + 1)) for t in range(n_proj))
 
         # Terminal Value, moved by the same shock as the last forecast year
-        tv = ending.next_year_cash(fcff_base_list[-1], g) * shock / (w - g)
+        tv = year_after.cash(g) * shock / (w - g)
         pv_tv = tv / ((1.0 + w) ** n_proj)
 
         ev = pv_fcff_sum + pv_tv

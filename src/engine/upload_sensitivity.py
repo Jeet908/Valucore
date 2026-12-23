@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
-from financial_engine.valuation.terminal import NO_WORKING_CAPITAL, EndingWorkingCapital
+from financial_engine.valuation.terminal import YearAfterForecast
 
 WACC_STEPS = (-0.02, -0.01, 0.0, 0.01, 0.02)
 GROWTH_STEPS = (-0.01, -0.005, 0.0, 0.005, 0.01)
@@ -28,19 +28,19 @@ BINS = 15
 
 def value_per_share(
     flows: Sequence[float], wacc: float, growth: float, net_debt: float, shares: float,
-    ending: EndingWorkingCapital = NO_WORKING_CAPITAL,
+    year_after: Optional[YearAfterForecast] = None,
 ) -> Optional[float]:
     """Discounted cash flows plus a growing perpetuity, less net debt; None when growth reaches the rate."""
     if not flows or not shares or wacc <= growth:
         return None
     present = sum(flow / (1.0 + wacc) ** (year + 1) for year, flow in enumerate(flows))
-    terminal = ending.next_year_cash(flows[-1], growth) / (wacc - growth) / (1.0 + wacc) ** len(flows)
+    terminal = (year_after or YearAfterForecast.growing(flows[-1])).cash(growth) / (wacc - growth) / (1.0 + wacc) ** len(flows)
     return (present + terminal - net_debt) / shares
 
 
 def sensitivity_table(
     flows: Sequence[float], wacc: float, growth: float, net_debt: float, shares: float,
-    ending: EndingWorkingCapital = NO_WORKING_CAPITAL,
+    year_after: Optional[YearAfterForecast] = None,
 ) -> Dict[str, Any]:
     """Value per share at five discount rates (rows) and five growth rates (columns)."""
     rates: List[float] = [wacc + step for step in WACC_STEPS]
@@ -49,13 +49,13 @@ def sensitivity_table(
         "title": TITLE,
         "row_values": rates,
         "col_values": growths,
-        "matrix": [[value_per_share(flows, r, g, net_debt, shares, ending) for g in growths] for r in rates],
+        "matrix": [[value_per_share(flows, r, g, net_debt, shares, year_after) for g in growths] for r in rates],
     }
 
 
 def simulate(
     flows: Sequence[float], wacc: float, growth: float, net_debt: float, shares: float,
-    market_price: Optional[float] = None, ending: EndingWorkingCapital = NO_WORKING_CAPITAL,
+    market_price: Optional[float] = None, year_after: Optional[YearAfterForecast] = None,
 ) -> Optional[Dict[str, Any]]:
     """Value per share across random discount rates, growth rates and cash flows; None without cash flows."""
     if not flows or not shares:
@@ -67,7 +67,7 @@ def simulate(
 
     cash = np.asarray(flows, dtype=float)
     discount = (1.0 + rates[:, None]) ** -np.arange(1, len(cash) + 1)
-    terminal = ending.next_year_cash(cash[-1], growths) / (rates - growths) * discount[:, -1]
+    terminal = (year_after or YearAfterForecast.growing(cash[-1])).cash(growths) / (rates - growths) * discount[:, -1]
     prices = ((discount @ cash + terminal) * scale - net_debt) / shares
 
     counts, edges = np.histogram(prices, bins=BINS)
@@ -97,13 +97,13 @@ def page_figures(
     if not dcf:
         return {}, None
     flows, wacc, growth = list(scenario["ufcf"]), scenario["wacc"], dcf["terminal_growth_rate"]
-    net_debt, shares, ending = dcf["net_debt"], dcf["shares"], scenario["ending_working_capital"]
+    net_debt, shares, year_after = dcf["net_debt"], dcf["shares"], scenario["year_after_forecast"]
     table = {
         # Full precision: the page revalues from these, and its centre must match the headline.
         "center_wacc": wacc,
         "center_growth": growth,
         "fcff_list": flows,
-        "ending_working_capital": asdict(ending),
+        "year_after_forecast": asdict(year_after),
         "base_debt": max(0.0, net_debt),
         "base_cash": max(0.0, -net_debt),
         "shares_outstanding": shares,
@@ -112,4 +112,4 @@ def page_figures(
         "col_values": dcf["sensitivity_col_values"],
         "matrix": [[None if v is None else round(v, 2) for v in row] for row in dcf["sensitivity_matrix"]],
     }
-    return table, simulate(flows, wacc, growth, net_debt, shares, market_price, ending)
+    return table, simulate(flows, wacc, growth, net_debt, shares, market_price, year_after)

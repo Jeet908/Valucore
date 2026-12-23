@@ -10,6 +10,7 @@ from financial_engine.valuation.wacc import (
 )
 from financial_engine.core.types import ValuationInputs
 from financial_engine.valuation.dcf import run_dcf_valuation
+from financial_engine.valuation.terminal import YearAfterForecast
 from financial_engine.core.exceptions import ValuationDivergenceError
 
 
@@ -59,7 +60,7 @@ def test_valuation_divergence_guard():
             proj_depreciation=[20.0] * 5,
             proj_capex=[20.0] * 5,
             proj_delta_nwc=[5.0] * 5,
-            closing_working_capital=50.0,
+            year_after_forecast=YearAfterForecast.growing(90.0),
             base_debt=50.0,
             base_cash=20.0,
             marginal_tax_rate=0.25,
