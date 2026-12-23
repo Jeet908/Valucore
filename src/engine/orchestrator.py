@@ -278,6 +278,7 @@ class ModelOrchestrator:
                 "drivers": drivers,
                 # How missing lines were worked out, and what had to be assumed.
                 "model_notes": [*hist["history_notes"], *drivers.notes, *input_notes],
+                "input_notes": input_notes,
                 # The inputs in use, so the workbook can repeat the calculation.
                 "valuation_inputs": {
                     **vi,

@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
-from financial_engine.valuation.terminal import YearAfterForecast
+from financial_engine.valuation.terminal import YearAfterForecast, smallest_gap
 
 WACC_STEPS = (-0.02, -0.01, 0.0, 0.01, 0.02)
 GROWTH_STEPS = (-0.01, -0.005, 0.0, 0.005, 0.01)
@@ -42,14 +42,16 @@ def sensitivity_table(
     flows: Sequence[float], wacc: float, growth: float, net_debt: float, shares: float,
     year_after: Optional[YearAfterForecast] = None,
 ) -> Dict[str, Any]:
-    """Value per share at five discount rates (rows) and five growth rates (columns)."""
+    """Value per share at five discount rates (rows) and five growth rates (columns); None where they are too close."""
     rates: List[float] = [wacc + step for step in WACC_STEPS]
     growths: List[float] = [growth + step for step in GROWTH_STEPS]
+    gap = smallest_gap(wacc, growth)
     return {
         "title": TITLE,
         "row_values": rates,
         "col_values": growths,
-        "matrix": [[value_per_share(flows, r, g, net_debt, shares, year_after) for g in growths] for r in rates],
+        "matrix": [[None if r - g < gap else value_per_share(flows, r, g, net_debt, shares, year_after)
+                    for g in growths] for r in rates],
     }
 
 

@@ -5,8 +5,15 @@ Renders interactive financial statements, waterfall charts, 2D sensitivity heatm
 
 import html as html_lib
 import json
-from typing import Dict, Any
+from typing import Any, Dict, Optional
 from financial_engine.engine import FinancialModel
+
+
+def _heat_cell(value: Optional[float]) -> str:
+    if value is None:
+        return "<td>n/a</td>"
+    red, green = (280 - value) * 2 if value < 280 else 30, value * 0.9 if value < 300 else 200
+    return f'<td style="background: rgba({red}, {green}, 100, 0.25);">{value:.0f}</td>'
 
 
 class HTMLDashboardGenerator:
@@ -32,6 +39,12 @@ class HTMLDashboardGenerator:
         upside_pct = ((dcf.value_per_share / curr_price) - 1.0) * 100.0 if curr_price > 0 else 0.0
         upside_color = "#10b981" if upside_pct >= 0 else "#ef4444"
         upside_sign = "+" if upside_pct >= 0 else ""
+
+        rate_sources = "".join(f"<li>{html_lib.escape(note)}</li>" for note in meta.notes)
+        rate_sources = (
+            '<div class="table-wrapper"><h3 style="margin-bottom: 12px; font-size: 15px;">Where the rates come from</h3>'
+            f'<ul style="padding-left: 18px;">{rate_sources}</ul></div>'
+        ) if rate_sources else ""
 
         # Years
         all_years = meta.historical_years + meta.projection_years
@@ -547,6 +560,7 @@ tr.highlight-row td {{ background: rgba(56, 189, 248, 0.08); font-weight: 600; }
         </table>
       </div>
     </div>
+    {rate_sources}
   </div>
 
   <!-- TAB 6: Simulation & Sensitivity -->
@@ -563,7 +577,7 @@ tr.highlight-row td {{ background: rgba(56, 189, 248, 0.08); font-weight: 600; }
             </tr>
           </thead>
           <tbody>
-            {''.join(f'<tr><td style="font-weight:700; text-align:left;">{w*100:.1f}%</td>' + ''.join(f'<td style="background: rgba({(280-val)*2 if val<280 else 30}, {val*0.9 if val<300 else 200}, 100, 0.25);">{val:.0f}</td>' for val in row) + '</tr>' for w, row in zip(sens.row_values, sens.matrix))}
+            {''.join(f'<tr><td style="font-weight:700; text-align:left;">{w*100:.1f}%</td>' + ''.join(_heat_cell(val) for val in row) + '</tr>' for w, row in zip(sens.row_values, sens.matrix))}
           </tbody>
         </table>
         <p style="font-size: 11px; color: var(--text-muted); margin-top: 8px;">The centre cell is the base case, {meta.currency.value} {sens.center_value:.0f} per share.</p>

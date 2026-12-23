@@ -169,9 +169,10 @@ def bank_value_range(model: Any) -> BankValueRange:
 
 
 def build_bank_config(
-    company: Dict[str, Any], risk_free_rate: float, equity_risk_premium: float, long_run_growth: float
+    company: Dict[str, Any], risk_free_rate: float, equity_risk_premium: float, long_run_growth: float,
+    notes: Sequence[str] = (),
 ) -> Dict[str, Any]:
-    """Engine configuration whose DCF equals the bank's equity value."""
+    """Engine configuration whose DCF equals the bank's equity value. `notes` say where the rates came from."""
     hist = company["historicals"]
     beta = float(company["beta"])
     cost_of_equity = risk_free_rate + beta * equity_risk_premium
@@ -205,6 +206,7 @@ def build_bank_config(
                 "Assets are shown net of deposits and all other liabilities, so they equal shareholders' equity."
             ),
             "valuation_model": BANK_VALUATION_MODEL,
+            "notes": list(notes),
         },
         "historicals": hist,
         "assumptions": {

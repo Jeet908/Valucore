@@ -8,7 +8,7 @@ import random
 from dataclasses import dataclass, field
 from typing import List, Dict, Any, Optional
 
-from financial_engine.valuation.terminal import YearAfterForecast
+from financial_engine.valuation.terminal import MIN_RATE_GAP, YearAfterForecast
 
 
 @dataclass
@@ -63,9 +63,10 @@ def run_monte_carlo_simulation(
         w = random.gauss(base_wacc, sigma_wacc)
         g = random.gauss(base_growth, sigma_growth)
 
-        # Ensure mathematical boundaries
-        w = max(0.04, min(0.25, w))
-        g = max(0.01, min(w - 0.01, g))  # Enforce w > g by at least 100 bps
+        # Growth must stay below the discount rate, or the value has no limit. Neither rate has a floor of
+        # its own: in a country with low rates that would pull every draw to one side of the main value.
+        w = min(0.25, w)
+        g = min(w - MIN_RATE_GAP, g)
 
         # Perturb cash flow trajectory
         sim_fcff = []

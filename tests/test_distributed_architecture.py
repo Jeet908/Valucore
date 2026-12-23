@@ -14,6 +14,7 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
+from financial_engine.benchmarks import dataset
 from src.portal.database import (
     AuditArtifact,
     Job,
@@ -173,9 +174,9 @@ def test_celery_daily_benchmark_refresh_task():
     )
     # The task reports the bundled Damodaran dataset; it no longer claims a refresh.
     assert result["status"] == "dataset_reported"
-    assert result["dataset_dates"] == ["2025-01-05", "2026-01-05"]
-    assert result["file_dates"]["APAC"]["EVA"] == "2025-01-05"
-    assert result["file_dates"]["APAC"]["margin"] == "2026-01-05"
+    saved = {region: {kind: file["updated"] for kind, file in data["files"].items()} for region, data in dataset()["regions"].items()}
+    assert result["file_dates"] == saved
+    assert result["dataset_dates"] == sorted({day for files in saved.values() for day in files.values()})
     assert result["industries"] > 300
     assert "timestamp" in result
 

@@ -29,10 +29,10 @@ ValuCore eliminates manual spreadsheet errors and modeling drift by programmatic
   * **Banks:** Residual income on reported shareholders' equity, with a low-to-high range (see `docs/METHODOLOGY.md`).
   * **Trading Comps & LBO Screening:** Sector-aware peer multiples (EV/EBITDA, P/E, EV/Sales) and 5-year PE sponsor returns (IRR, MoIC).
   * **5-Way DuPont ROE & C-Suite Pain Points:** Operational DSO/DIO/DPO/CCC diagnostics (prioritizing `reported_accounts_payable` when available), EBITDA margin bridge, and ROIC-vs-WACC spread.
-* **Risk & Stochastic Simulation:** Interactive 5×5 WACC vs. Terminal Growth sensitivity heatmap (rendering `N/A` where `WACC <= TGR`), Bull/Base/Bear scenarios, and 10,000-path Monte Carlo simulation with 95% Parametric VaR.
+* **Risk & Stochastic Simulation:** Interactive 5×5 WACC vs. Terminal Growth sensitivity heatmap (`N/A` where growth comes within one point of the discount rate), Bull/Base/Bear scenarios, and 10,000-path Monte Carlo simulation with 95% Parametric VaR.
 * **Synchronized Institutional Deliverables (`.xlsx`, `.pdf`, `.pptx`, `.zip`):**
   * **Live-Formula Excel Workbook (`.xlsx`):** Wall Street color coding, `CHOOSE` scenario switches, cross-sheet formulas, and `FormulaChecker` scan (`0` `#REF!` / `#DIV/0!` / `#VALUE!` / `#NAME?`).
-  * **2-Page Vector PDF Tear Sheet (`.pdf`)** & **8-Slide Executive Pitchbook (`.pptx`)** synchronized from the identical `FinancialModel` state.
+  * **PDF Report (`.pdf`)** & **PowerPoint Deck (`.pptx`)** built from the same `FinancialModel` results.
   * **4-Stage SHA-256 Merkle Provenance Ledger:** Tamper-evident audit certificates verifiable via `/api/v1/audit/verify/{job_id}` and `/api/v1/audit/verify-hash`.
 
 ---

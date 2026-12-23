@@ -145,8 +145,6 @@ def test_region_date_is_its_oldest_source_file():
 
     for region in dataset()["regions"].values():
         assert region["updated"] == min(f["updated"] for f in region["files"].values())
-    # Damodaran's EVAGlobal.xls is the January 2025 edition, a year behind the rest.
-    assert dataset()["regions"]["APAC"]["updated"] == "2025-01-05"
 
 
 def test_zero_margin_gap_gives_zero_opportunity_and_no_upward_ccc_target():

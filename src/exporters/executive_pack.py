@@ -166,7 +166,7 @@ class ExecutivePackCompiler:
         Executes end-to-end synchronization and compilation of:
           1. Dynamic 8-Tab Excel Financial Model (.xlsx)
           2. 2-Page Institutional Valuation Tear-Sheet (.pdf)
-          3. 8-Slide Board & Investor Valuation Pitchbook (.pptx)
+          3. Board & Investor Valuation Pitchbook (.pptx)
           4. Unified ZIP archive (<clean_name>_Client_Valuation_Pack.zip)
 
         Returns dictionary with paths and preview metrics.
@@ -252,7 +252,7 @@ class ExecutivePackCompiler:
             quant_review=quant_review,
         )
 
-        # 5. Deliverable 3: 8-Slide Valuation Pitchbook (.pptx)
+        # 5. Deliverable 3: Valuation Pitchbook (.pptx)
         pptx_path = os.path.join(output_dir, f"{clean_name}_Valuation_Pitchbook.pptx")
         self._build_pptx_pitchbook(
             pptx_path=pptx_path,
@@ -841,7 +841,7 @@ class ExecutivePackCompiler:
             story.append(Spacer(1, 3))
 
             shares_unit = _xml_escape(str(metadata.get("shares_unit", "M")))
-            ff_headers = ["Valuation Metric", "Bear Scenario", "Base Case (Consensus)", "Bull Scenario"]
+            ff_headers = ["Valuation Metric", "Bear Scenario", "Base Case", "Bull Scenario"]
             ff_rows = [
                 ff_headers,
                 [
@@ -922,8 +922,8 @@ class ExecutivePackCompiler:
             for i, w_lbl in enumerate(wacc_labels):
                 r_vals = [w_lbl]
                 for j in range(len(tgr_vals)):
-                    val = sens_matrix[i][j] if (sens_matrix and i < len(sens_matrix) and j < len(sens_matrix[i])) else 0.0
-                    if (val is None or abs(float(val)) < 1e-9) and wacc_vals[i] <= tgr_vals[j] + 1e-4:
+                    val = sens_matrix[i][j] if (sens_matrix and i < len(sens_matrix) and j < len(sens_matrix[i])) else None
+                    if val is None:
                         r_vals.append("N/A")
                     else:
                         r_vals.append(_fmt_currency(val, sens_decimals))
@@ -1015,6 +1015,11 @@ class ExecutivePackCompiler:
                 story.append(qr_tbl)
 
             story.append(Spacer(1, 6))
+
+            # ── Where the rates came from, and what had to be assumed ───────────
+            notes = [Paragraph(f"&bull; {_xml_escape(str(note))}", cell_style) for note in base.get("model_notes") or ()]
+            if notes:
+                story += [Paragraph("<b>SOURCES AND ASSUMPTIONS</b>", section_style), Spacer(1, 3), *notes, Spacer(1, 6)]
 
             # Footer Note
             # Never print a made-up fingerprint: without a real certificate the report says so.
@@ -1232,7 +1237,7 @@ class ExecutivePackCompiler:
         ]))
         return tbl
 
-    # ── Deliverable 3: 8-Slide PowerPoint Pitchbook ──────────────────────────
+    # ── Deliverable 3: PowerPoint Pitchbook ──────────────────────────────────
 
     def _build_pptx_pitchbook(
         self,
@@ -1277,6 +1282,8 @@ class ExecutivePackCompiler:
 
         # Slide 6: DCF Valuation Buildup & WACC Breakdown
         self._slide_6_dcf_buildup(prs, metadata, base, dcf_base)
+        if base.get("input_notes"):
+            self._slide_input_sources(prs, base["input_notes"])
 
         # Slide 7: 2D Sensitivity Matrix & Scenario Football Field
         self._slide_7_sensitivity_football_field(prs, metadata, base, dcf_base, dcf_bull, dcf_bear, is_startup, normalized_financials)
@@ -1461,10 +1468,10 @@ class ExecutivePackCompiler:
             accent_color=PPTX_ROSE,
         )
 
-        # Base Card (Consensus Highlight)
+        # Base Card
         self._add_kpi_card(
             slide, 4.9, 4.3, 3.5, 2.0,
-            "Base Case (Consensus)",
+            "Base Case",
             f"{curr} {_fmt_currency(p_base, 2)}",
             f"Enterprise Value: {curr} {_fmt_currency(ev_base, 1)}",
             accent_color=PPTX_EMERALD,
@@ -1693,7 +1700,7 @@ class ExecutivePackCompiler:
         d_bull = bull.get("drivers")
         d_bear = bear.get("drivers")
 
-        headers = ["Operating Assumption", "Bear Scenario", "Base Case (Consensus)", "Bull Scenario"]
+        headers = ["Operating Assumption", "Bear Scenario", "Base Case", "Bull Scenario"]
         rows = [
             [
                 "Revenue Growth Rate (CAGR)",
@@ -1738,10 +1745,9 @@ class ExecutivePackCompiler:
                 f"{getattr(d_bull, 'dpo_days', 45.0):.0f} Days",
             ],
             [
-                "Terminal Growth Rate (TGR)",
-                "2.0%",
-                "2.5%",
-                "3.0%",
+                "Long-run growth",
+                *(_fmt_pct((case.get("dcf") or case.get("dcf_results") or {}).get("terminal_growth_rate"), 1)
+                  for case in (bear, base, bull)),
             ],
             [
                 "Discount Rate (WACC)",
@@ -1766,21 +1772,20 @@ class ExecutivePackCompiler:
         p0.font.color.rgb = PPTX_BLUE
 
         p1 = tfrc.add_paragraph()
-        p1.text = "Driver Sensitivity Logic"
+        p1.text = "How the three cases differ"
         p1.font.size = Pt(13)
         p1.font.bold = True
         p1.font.color.rgb = PPTX_TEXT_LIGHT
 
         body_bullets = [
-            "Base Case: Aligned to company historical CAGR and normalized EBITDA conversion margins.",
-            "Bull Scenario: Reflects accelerating digital adoption, operational efficiencies, and 150bps margin expansion.",
-            "Bear Scenario: Stress-tests macroeconomic stagnation, margin compression, and extended DSO cycle.",
-            "WACC Calibration: Incorporates sovereign yield, beta adjustments, and conservative equity risk premia.",
+            "Base case: measured from the company's own accounts, or assumed where they do not show a figure.",
+            "Bull and bear cases: fixed steps above and below the base case, as the table shows. They do not describe a particular event.",
+            "Discount rate: the same in all three cases.",
         ]
         for b in body_bullets:
             pb = tfrc.add_paragraph()
             pb.text = f"• {b}"
-            pb.font.size = Pt(8.5)
+            pb.font.size = Pt(11)
             pb.font.color.rgb = PPTX_TEXT_MUTED
             pb.space_before = Pt(8)
 
@@ -1945,6 +1950,23 @@ class ExecutivePackCompiler:
         bridge_rows = [[k, v] for k, v in bridge_items]
         self._add_pptx_table(slide, 7.0, 2.7, 5.3, 3.7, bridge_headers, bridge_rows, [3.5, 1.8])
 
+    def _slide_input_sources(self, prs, notes: list):
+        slide = self._add_slide(prs)
+        self._add_slide_header(
+            slide,
+            "Where the Valuation Inputs Come From",
+            subtitle="The source and date of each input, or the assumption used in its place",
+        )
+        self._add_card(slide, 0.8, 1.8, 11.7, 4.8)
+        text = slide.shapes.add_textbox(Inches(1.0), Inches(2.0), Inches(11.3), Inches(4.4)).text_frame
+        text.word_wrap = True
+        for index, note in enumerate(notes):
+            paragraph = text.paragraphs[0] if index == 0 else text.add_paragraph()
+            paragraph.text = str(note)
+            paragraph.font.size = Pt(14)
+            paragraph.font.color.rgb = PPTX_TEXT_LIGHT
+            paragraph.space_after = Pt(12)
+
     def _slide_7_sensitivity_football_field(
         self,
         prs,
@@ -2011,8 +2033,8 @@ class ExecutivePackCompiler:
             for i, w_lbl in enumerate(wacc_labels):
                 r_vals = [w_lbl]
                 for j in range(len(tgr_vals)):
-                    v = sens_matrix[i][j] if (sens_matrix and i < len(sens_matrix) and j < len(sens_matrix[i])) else 0.0
-                    if (v is None or abs(float(v)) < 1e-9) and wacc_vals[i] <= tgr_vals[j] + 1e-4:
+                    v = sens_matrix[i][j] if (sens_matrix and i < len(sens_matrix) and j < len(sens_matrix[i])) else None
+                    if v is None:
                         r_vals.append("N/A")
                     else:
                         r_vals.append(_fmt_currency(v, sens_decimals))
@@ -2087,7 +2109,7 @@ class ExecutivePackCompiler:
             ("Cash Flow Reconciliation", "Closing cash on Cash Flow Statement checked against Balance Sheet cash across all periods."),
             ("Formula Integrity Verification", "Workbook cells scanned via FormulaChecker for formula syntax and evaluation errors."),
             ("Cryptographic Audit Ledger", "Output metrics anchored via deterministic SHA-256 Merkle Provenance Chain."),
-            ("Cross-Deliverable Synchronization", "Dynamic Excel Model, 2-Page PDF Tear-Sheet, and 8-Slide Pitchbook synchronized from identical model state."),
+            ("Cross-Deliverable Synchronization", "The Excel model, PDF report and PowerPoint deck are built from the same model results."),
         ]
 
         for p_title, p_desc in pillars:

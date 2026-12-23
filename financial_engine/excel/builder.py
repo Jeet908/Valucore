@@ -34,6 +34,7 @@ from financial_engine.excel.styles import (
     FORMAT_DISCOUNT_FACTOR,
     FORMAT_SHARE_PRICE,
 )
+from financial_engine.valuation.terminal import too_close_in_excel
 
 
 class InstitutionalExcelBuilder:
@@ -245,6 +246,12 @@ class InstitutionalExcelBuilder:
             c.font = font_hardcode
             c.number_format = fmt
             c.alignment = align_right
+        if meta.notes:
+            ws_in["B56"] = "[Where the rates come from]"
+            ws_in["B56"].font = font_section
+            for row, note in enumerate(meta.notes, start=57):
+                ws_in[f"B{row}"] = note
+                ws_in[f"B{row}"].font = font_formula
 
         # ==========================================
         # 3. Income Statement (IS) Sheet
@@ -696,7 +703,7 @@ class InstitutionalExcelBuilder:
 
         # Two-way sensitivity formula
         sens_formula = (
-            '=IF($C{r}<={col}$41,"n/a",(NPV($C{r},$' + first + "$11:$" + last + "$11)"
+            "=IF(" + too_close_in_excel("$C{r}", "{col}$41", "$C$44", "$F$41") + ',"n/a",(NPV($C{r},$' + first + "$11:$" + last + "$11)"
             "+($C$19+$C$20*{col}$41)/($C{r}-{col}$41)/(1+$C{r})^" + str(len(proj_cols)) + "-$C$33+$C$34)/$C$36)"
         )
         for r in range(42, 47):

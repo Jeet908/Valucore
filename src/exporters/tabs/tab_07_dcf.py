@@ -5,12 +5,12 @@ Discount rate, free cash flow, value per share and its sensitivity.
 from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter as col
 
+from financial_engine.valuation.terminal import MIN_RATE_GAP, too_close_in_excel
 from src.exporters.styles import ExcelStyles as S
 from src.exporters.tabs.cells import put, safe_text, single, yearly
 from src.exporters.workbook_spec import BALANCE, DCF, INCOME, SCHEDULES, WorkbookSpec
 
 PRICE_CELL = "B44"
-MIN_RATE_GAP = 0.01  # src.engine's floor on discount rate less growth in the terminal value
 WACC_STEPS, GROWTH_STEPS = (-0.02, -0.01, 0.0, 0.01, 0.02), (-0.01, -0.005, 0.0, 0.005, 0.01)
 
 
@@ -101,7 +101,8 @@ def _sensitivity(ws, last: str, n_years: int) -> None:
         put(ws, row, 1, f"=$B$13+({step})", S.pct_format, bold=True)
         for c in range(2, 2 + len(GROWTH_STEPS)):
             x = col(c)
-            put(ws, row, c, f'=IF($A{row}<={x}$47,"n/a",(NPV($A{row},$B$24:${last}$24)+($B$30+$B$31*{x}$47)'
+            put(ws, row, c, f'=IF({too_close_in_excel(f"$A{row}", f"{x}$47", "$B$13", "$B$29")},"n/a",'
+                            f"(NPV($A{row},$B$24:${last}$24)+($B$30+$B$31*{x}$47)"
                             f"/($A{row}-{x}$47)/(1+$A{row})^{n_years}-$B$41)/$B$43)")
 
 

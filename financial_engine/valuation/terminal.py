@@ -6,6 +6,23 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+MIN_RATE_GAP = 0.01
+ROUNDING, NEARLY_NOTHING = 0.000001, 0.0001
+
+
+def smallest_gap(rate: float, growth: float) -> float:
+    """How far above growth a discount rate must stay for a sensitivity table to print a value.
+
+    Within a point of each other the value soars towards infinity and says nothing. When the main rates are
+    themselves closer, their own distance is the limit, so the main value always keeps its cell.
+    """
+    return max(min(MIN_RATE_GAP, rate - growth) - ROUNDING, NEARLY_NOTHING)
+
+
+def too_close_in_excel(rate: str, growth: str, main_rate: str, main_growth: str) -> str:
+    """The same rule as a condition on four cells, so it still holds when a reader changes the rates."""
+    return f"{rate}-{growth}<MAX(MIN({MIN_RATE_GAP},{main_rate}-{main_growth})-{ROUNDING:.6f},{NEARLY_NOTHING})"
+
 
 @dataclass(frozen=True)
 class YearAfterForecast:

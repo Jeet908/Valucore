@@ -1,14 +1,16 @@
 """Build financial_engine/benchmarks/damodaran.json from Aswath Damodaran's public industry datasets.
 
 Usage (needs xlrd, a dev-only dependency: py -m pip install xlrd):
+    py scripts/build_damodaran_benchmarks.py --download
     py scripts/build_damodaran_benchmarks.py DOWNLOAD_DIR
 
-DOWNLOAD_DIR holds the .xls files from
-https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datacurrent.html, saved under
-their original names (margin.xls, EVA.xls, wcdata.xls, vebitda.xls, psdata.xls and
-the India, Europe and Global variants). Every figure in the output comes from one
-cell of one of those files; the output records each file's URL and SHA-256 so the
-figures can be checked against the published copies.
+The first fetches the 20 .xls files listed on
+https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datacurrent.html; the second reads
+copies saved under their original names (margin.xls, EVA.xls, wcdata.xls, vebitda.xls,
+psdata.xls and the India, Europe and Global variants). Every figure in the output comes
+from one cell of one of those files; the output records each file's URL and SHA-256 so
+the figures can be checked against the published copies.
+.github/workflows/refresh-market-inputs.yml runs the first every month and proposes the result.
 
 Damodaran publishes industry aggregates (for example total receivables over total
 sales across the industry), not quartiles, so the output has one benchmark value
@@ -20,13 +22,18 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import httpx
 import xlrd
 
+OUTPUT = Path(__file__).resolve().parents[1] / "financial_engine" / "benchmarks" / "damodaran.json"
 BASE_URL = "https://pages.stern.nyu.edu/~adamodar/pc/datasets/"
+TIMEOUT_SECONDS = 60
 DAYS_PER_YEAR = 365.0
+KINDS = ("margin", "EVA", "wcdata", "vebitda", "ps")
 
 # ValuCore region -> (file suffix, Damodaran's own name for the sample).
 REGIONS: Dict[str, tuple[str, str]] = {
@@ -42,6 +49,16 @@ def _file_name(kind: str, suffix: str) -> str:
     if kind == "ps":
         return "psdata.xls" if not suffix else f"ps{suffix}.xls"
     return f"{kind}{suffix}.xls"
+
+
+def download(folder: Path) -> None:
+    """Save the published files in the folder under their original names."""
+    for suffix, _ in REGIONS.values():
+        for kind in KINDS:
+            name = _file_name(kind, suffix)
+            response = httpx.get(BASE_URL + name, timeout=TIMEOUT_SECONDS, follow_redirects=True)
+            response.raise_for_status()
+            (folder / name).write_bytes(response.content)
 
 
 def _sha256(path: Path) -> str:
@@ -116,8 +133,8 @@ def _days(numerator_to_sales: Optional[float], base_to_sales: Optional[float] = 
 
 
 def build_region(folder: Path, suffix: str) -> Dict[str, Any]:
-    files = {kind: folder / _file_name(kind, suffix) for kind in ("margin", "EVA", "wcdata", "vebitda", "ps")}
-    margin, eva, wc, veb, ps = (_sheet(files[k]) for k in ("margin", "EVA", "wcdata", "vebitda", "ps"))
+    files = {kind: folder / _file_name(kind, suffix) for kind in KINDS}
+    margin, eva, wc, veb, ps = (_sheet(files[k]) for k in KINDS)
 
     m = _rows(margin, {
         "firms": 1,
@@ -199,10 +216,14 @@ def main(argv: List[str]) -> int:
     if len(argv) != 2:
         print(__doc__)
         return 2
-    out = Path(__file__).resolve().parents[1] / "financial_engine" / "benchmarks" / "damodaran.json"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(build(Path(argv[1])), indent=1, sort_keys=True) + "\n", encoding="utf-8")
-    print(f"Wrote {out}")
+    if argv[1] == "--download":
+        with tempfile.TemporaryDirectory() as folder:
+            download(Path(folder))
+            data = build(Path(folder))
+    else:
+        data = build(Path(argv[1]))
+    OUTPUT.write_text(json.dumps(data, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    print(f"Wrote {OUTPUT}")
     return 0
 
 

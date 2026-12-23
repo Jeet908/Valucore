@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 
 from app import app
 from financial_engine.audit.provenance import build_provenance_ledger
+from financial_engine.benchmarks.market_inputs import market_inputs
 from financial_engine.valuation.bank_valuation import run_bank_excess_return_valuation
 from financial_engine.valuation.comps import run_comps_analysis
 from src.datalake.hydrator import EntityHydrator
@@ -24,18 +25,15 @@ from src.engine.dcf import DCFEngine
 from src.exporters.formula_checker import FormulaChecker
 from src.exporters.tabs.tab_08_raw_data import build_raw_data
 from src.exporters.tabs.tab_09_audit_ledger import build_audit_ledger
-from src.ingestion.live_web_scraper import LiveDataUnavailable, LiveWebScraper
+from src.ingestion.live_web_scraper import LiveDataUnavailable
 from src.portal.security import _secure_cookies, check_csrf
 
 
-def test_wave1_sovereign_capm_defaults_and_tier3_fx_scaling():
-    """Verify sovereign CAPM defaults (incl. SEK/JPY/GBP/EUR) and non-USD Tier-3 FX scaling."""
-    rf_jp, _, tgr_jp = LiveWebScraper._capm_defaults("JPY")
-    rf_se, _, _ = LiveWebScraper._capm_defaults("SEK")
-    rf_in, _, tgr_in = LiveWebScraper._capm_defaults("INR")
-    assert rf_jp < 0.02 and tgr_jp < 0.02
-    assert rf_se < 0.04
-    assert rf_in > 0.06 and tgr_in == 0.045
+def test_wave1_sovereign_rates_and_tier3_fx_scaling():
+    """Each currency has its own rates, and a company without filings is refused in any of them."""
+    yen, rupee = market_inputs("JPY"), market_inputs("INR")
+    assert yen.risk_free_rate < rupee.risk_free_rate and yen.long_run_growth < rupee.long_run_growth
+    assert yen.equity_risk_premium < rupee.equity_risk_premium
 
     ent = UniverseEntity(
         entity_id="JP:7203.T",

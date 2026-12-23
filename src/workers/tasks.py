@@ -26,7 +26,7 @@ from src.storage import object_store
 from .celery_app import celery_app
 from src.exporters.audit_annexure import source_label_for
 
-from src.ingestion.live_web_scraper import FinancialCompany, LiveDataUnavailable, SpendingNotReported
+from src.ingestion.live_web_scraper import FinancialCompany, LiveDataUnavailable, RatesNotPublished, SpendingNotReported
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +34,7 @@ JOB_ERROR_GUIDANCE = {
     "live_data_unavailable": "Live company data is unavailable right now, so no valuation was run. Your monthly usage was not charged. Try again in a few minutes, or upload the company's accounts.",
     SpendingNotReported.code: f"{SpendingNotReported.lasting_reason} Your monthly usage was not charged. Try another company, or upload its accounts.",
     FinancialCompany.code: f"{FinancialCompany.lasting_reason} Your monthly usage was not charged. Try another company, or a bank from our list: those are valued with a bank model.",
+    RatesNotPublished.code: f"{RatesNotPublished.lasting_reason} Your monthly usage was not charged. Try another company, or upload its accounts and set your own rates.",
     "no_positive_value": "The valuation gives this company no positive value per share on its reported figures, so no report was issued. Your monthly usage was not charged. Try another company, or upload its accounts and set your own assumptions.",
     "no_operating_profit": "We found no operating profit in this file and could not work it out, so no valuation was run. Your monthly usage was not charged. Add a line for EBITDA, or for Profit before tax with Interest and Depreciation, then upload it again.",
     "accounts_incomplete": "This file does not have enough figures to value the company, so no valuation was run. Your monthly usage was not charged.",
@@ -279,7 +280,7 @@ def live_scrape_task(
             "current_market_price": round(float(current_price), 2),
             "row_values": [round(float(v), 4) for v in model.sensitivity.row_values],
             "col_values": [round(float(v), 4) for v in model.sensitivity.col_values],
-            "matrix": [[round(float(p), 2) for p in row] for row in model.sensitivity.matrix],
+            "matrix": [[None if p is None else round(float(p), 2) for p in row] for row in model.sensitivity.matrix],
         }
         monte_carlo_out = {
             "iterations": model.monte_carlo.iterations,
@@ -372,6 +373,7 @@ def live_scrape_task(
             "sensitivity": sensitivity_out,
             "monte_carlo": monte_carlo_out,
             "dupont_roe": None if bank else getattr(model, "dupont_roe", None),
+            "model_notes": list(model.config.metadata.notes),
             "files": download_links,
             "_s3_keys": s3_keys,
             "_private_files": private_files,

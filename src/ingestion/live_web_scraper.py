@@ -30,6 +30,7 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
 import time
+from financial_engine.benchmarks.market_inputs import NoPublishedRates, market_inputs
 from src.ingestion import market_beta
 from src.ingestion.statement_lines import is_financial_company, total_sales
 from src.ingestion.yahoo_quote import fetch_quote_info
@@ -119,8 +120,21 @@ class FinancialCompany(LiveDataUnavailable):
     )
 
 
+class RatesNotPublished(LiveDataUnavailable):
+    """The accounts are in a currency we hold no published interest rate for.
+
+    Another country's rates would give a value in the wrong money.
+    """
+
+    code = "rates_not_published"
+    lasting_reason = (
+        "This company reports in a currency we have no published interest rate for, "
+        "so its cash flows cannot be valued and no valuation was run."
+    )
+
+
 # Listed companies offered per domain. Identity only: accounts, price, share count and beta come
-# from the live source, and the other valuation inputs are the same for every company.
+# from the live source, and the other valuation inputs are the same for every company in a currency.
 DOMAIN_CATALOG: Dict[str, List[Dict[str, Any]]] = {
     "Indian IT & Defence": [
         {
@@ -211,6 +225,7 @@ DOMAIN_CATALOG: Dict[str, List[Dict[str, Any]]] = {
 
 MAX_WORKING_CAPITAL_DAYS = 730.0
 EXIT_MULTIPLE_EV_EBITDA = 14.0
+DEBT_MARGIN = 0.022
 MODELLED_SOURCE = "Modelled from headline figures, not reported statements"
 
 # What the cache may hold: figures and identity from the source. Valuation assumptions
@@ -421,32 +436,6 @@ class LiveWebScraper:
             "exchange": champ.get("exchange", "NSE" if is_in else "NASDAQ"),
             "industry": f"{champ.get('sector', '')} - {champ.get('sub_industry', '')}".strip(" -"),
         }
-
-    @staticmethod
-    def _capm_defaults(currency: str) -> Tuple[float, float, float]:
-        """Returns sovereign (risk_free_rate, equity_risk_premium, terminal_growth_rate) by currency."""
-        curr_code = str(currency or "USD").upper()
-        table = {
-            "USD": (0.042, 0.048, 0.025),
-            "INR": (0.068, 0.060, 0.045),
-            "EUR": (0.024, 0.052, 0.020),
-            "GBP": (0.0425, 0.052, 0.022),
-            "CHF": (0.0065, 0.048, 0.015),
-            "JPY": (0.0105, 0.052, 0.012),
-            "CAD": (0.033, 0.049, 0.022),
-            "AUD": (0.043, 0.050, 0.025),
-            "SGD": (0.029, 0.050, 0.022),
-            "HKD": (0.037, 0.055, 0.025),
-            "CNY": (0.021, 0.062, 0.032),
-            "TWD": (0.016, 0.054, 0.022),
-            "KRW": (0.030, 0.056, 0.022),
-            "DKK": (0.023, 0.050, 0.020),
-            "SEK": (0.024, 0.050, 0.020),
-            "SAR": (0.046, 0.056, 0.028),
-            "AED": (0.045, 0.055, 0.028),
-            "BRL": (0.115, 0.075, 0.040),
-        }
-        return table.get(curr_code, (0.042, 0.052, 0.025))
 
     def discover_and_extract(
         self,
@@ -1053,10 +1042,15 @@ class LiveWebScraper:
 
     def _build_engine_config(self, c: Dict[str, Any]) -> Dict[str, Any]:
         """Calibrates historical statements into financial_engine schema."""
+        try:
+            rates = market_inputs(c["currency"])
+        except NoPublishedRates as exc:
+            raise RatesNotPublished(str(exc)) from exc
         if c.get("model_archetype") == "bank_fi":
             from financial_engine.valuation.bank_model import build_bank_config
 
-            return build_bank_config(c, *self._capm_defaults(str(c["currency"]).upper()))
+            return build_bank_config(
+                c, rates.risk_free_rate, rates.equity_risk_premium, rates.long_run_growth, notes=rates.notes)
         hist = c["historicals"]
         n_hist = len(c["years"])
 
@@ -1108,10 +1102,7 @@ class LiveWebScraper:
         mcap_ref = float(c.get("market_cap") or (c.get("current_market_price", 0.0) * c.get("shares_outstanding", 1.0)) or sum(revs) or 100.0)
         debt_weight = hist["debt"][-1] / max(1.0, hist["debt"][-1] + mcap_ref)
         debt_weight = max(0.01, min(0.35, debt_weight))
-        is_usd = str(c.get("currency", "USD")).upper() == "USD"
-
-        curr_code = str(c.get("currency", "USD")).upper()
-        risk_free, equity_premium, long_run_growth = self._capm_defaults(curr_code)
+        cost_of_debt = round(rates.risk_free_rate + DEBT_MARGIN, 4)
         return {
             "metadata": {
                 "name": c["name"],
@@ -1127,7 +1118,14 @@ class LiveWebScraper:
                     + (f" [{c['data_tier']}]" if c.get("data_tier") else "")
                     + "; goodwill, investments and other assets stay at their latest balance, and amounts owed other than"
                       " supplier bills and debt " + ("grow with revenue." if owed_follows_sales else "are held at their latest balance.")
-                )
+                ),
+                "notes": [
+                    *rates.notes,
+                    f"Cost of debt {cost_of_debt:.2%}: the risk-free rate plus a standard {DEBT_MARGIN:.2%}. "
+                    "That margin is our assumption, not a published figure.",
+                    f"Exit multiple {EXIT_MULTIPLE_EV_EBITDA:.1f}x EBITDA: our assumption, not a published figure. It gives "
+                    "a second opinion and the leveraged-buyout check, and does not change the value itself.",
+                ],
             },
             "historicals": hist,
             "assumptions": {
@@ -1147,12 +1145,12 @@ class LiveWebScraper:
                 "dividend_payout": [0.25] * 5
             },
             "valuation_inputs": {
-                "risk_free_rate": risk_free,
+                "risk_free_rate": rates.risk_free_rate,
                 "beta": c.get("beta", 1.0),
-                "equity_risk_premium": equity_premium,
-                "pretax_cost_of_debt": round(risk_free + 0.022, 4),
+                "equity_risk_premium": rates.equity_risk_premium,
+                "pretax_cost_of_debt": cost_of_debt,
                 "debt_weight": debt_weight,
-                "terminal_growth_rate": long_run_growth,
+                "terminal_growth_rate": rates.long_run_growth,
                 "shares_outstanding": c.get("shares_outstanding", 1.0),
                 "exit_multiple_ev_ebitda": EXIT_MULTIPLE_EV_EBITDA,
                 "current_market_price": c.get("current_market_price", 0.0)
