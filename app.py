@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from src.ingestion.live_web_scraper import DOMAIN_CATALOG
-from src.portal import api_keys, auth, billing, datalake_routes, diagnostics_routes, erp_routes, firm, index_routes, jobs, saml_sso, verify_routes
+from src.portal import api_keys, auth, billing, datalake_routes, diagnostics_routes, erp_routes, firm, jobs, saml_sso, verify_routes
 from src.portal.database import database_ready, get_storage_backend, init_database, utc_now
 from src.portal.mailer import email_delivery_configured
 from src.runtime_config import (
@@ -108,7 +108,6 @@ app.include_router(api_keys.router)
 app.include_router(firm.router)
 app.include_router(diagnostics_routes.router)
 app.include_router(datalake_routes.router)
-app.include_router(index_routes.router)
 app.include_router(verify_routes.router)
 
 
@@ -556,7 +555,7 @@ _DAILY_PREVIEW_CACHE: dict[str, Any] = {}
 
 @app.get("/api/v1/market/daily-preview")
 async def get_daily_stochastic_preview():
-    """Returns a deterministic 24-hour rotating Top-100 benchmark 3-tier (Bear/Base/Bull) preview."""
+    """One of the 25 largest listed companies a day, with its bear, base and bull values."""
     today_key = utc_now().strftime("%Y-%m-%d")
     if _DAILY_PREVIEW_CACHE.get("as_of_date") == today_key and "payload" in _DAILY_PREVIEW_CACHE:
         return _DAILY_PREVIEW_CACHE["payload"]
@@ -565,6 +564,7 @@ async def get_daily_stochastic_preview():
         from src.ingestion.market_universe import market_universe
         from src.ingestion.live_web_scraper import LiveWebScraper
         from financial_engine.engine import FinancialEngine
+        from src.portal.daily_preview import preview_payload
 
         champions = market_universe.get_top_100(limit=25)
         pick = champions[utc_now().date().toordinal() % len(champions)] if champions else {"ticker": "AAPL", "name": "Apple Inc."}
@@ -572,52 +572,9 @@ async def get_daily_stochastic_preview():
 
         scraper = LiveWebScraper()
         company_data, _, json_config_path = scraper.discover_and_extract(ticker=ticker)
-        engine = FinancialEngine.from_json(json_config_path)
-        cfg = engine.config
-        model = engine.solve(run_mc=False, run_scenarios=True)
-
-        base_price = float(model.value_per_share)
-        base_wacc = float(model.wacc)
-        rev_g = float(sum(cfg.assumptions.revenue_growth) / max(1, len(cfg.assumptions.revenue_growth)))
-        ebitda_m = float(model.income_statement.ebitda_margin[-1]) if model.income_statement.ebitda_margin else 0.25
-
-        bull_price = base_price * 1.22
-        bear_price = base_price * 0.82
-        if getattr(model, "scenarios", None) and hasattr(model.scenarios, "scenarios"):
-            for sc in model.scenarios.scenarios:
-                s_name = str(getattr(sc, "scenario_type", "")).lower()
-                if "bull" in s_name:
-                    bull_price = float(getattr(sc, "value_per_share", bull_price))
-                elif "bear" in s_name:
-                    bear_price = float(getattr(sc, "value_per_share", bear_price))
-
-        payload = {
-            "status": "success",
-            "as_of_date": today_key,
-            "ticker": company_data.get("ticker", ticker),
-            "name": company_data.get("name", pick.get("name", ticker)),
-            "currency": company_data.get("currency", "USD"),
-            "bear": {
-                "price": round(bear_price, 2),
-                "vs_base_pct": round(((bear_price / base_price) - 1.0) * 100.0, 1) if base_price else -18.0,
-                "wacc_pct": round((base_wacc + 0.005) * 100.0, 1),
-                "rev_growth_pct": round(max(0.02, rev_g - 0.04) * 100.0, 1),
-                "ebitda_margin_pct": round(max(0.05, ebitda_m - 0.04) * 100.0, 1),
-            },
-            "base": {
-                "price": round(base_price, 2),
-                "wacc_pct": round(base_wacc * 100.0, 1),
-                "rev_growth_pct": round(rev_g * 100.0, 1),
-                "ebitda_margin_pct": round(ebitda_m * 100.0, 1),
-            },
-            "bull": {
-                "price": round(bull_price, 2),
-                "vs_base_pct": round(((bull_price / base_price) - 1.0) * 100.0, 1) if base_price else 22.0,
-                "wacc_pct": round(max(0.03, base_wacc - 0.005) * 100.0, 1),
-                "rev_growth_pct": round((rev_g + 0.04) * 100.0, 1),
-                "ebitda_margin_pct": round(min(0.85, ebitda_m + 0.035) * 100.0, 1),
-            },
-        }
+        model = FinancialEngine.from_json(json_config_path).solve(run_mc=False, run_scenarios=True)
+        company = {"ticker": ticker, "name": pick.get("name", ticker), **company_data}
+        payload = preview_payload(model, company, today_key)
         _DAILY_PREVIEW_CACHE["as_of_date"] = today_key
         _DAILY_PREVIEW_CACHE["payload"] = payload
         return payload

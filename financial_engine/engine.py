@@ -368,6 +368,7 @@ class FinancialEngine:
                         value_per_share=dcf_res.value_per_share,
                         revenue_cagr=(proj_rev[-1] / hist.revenue[-1]) ** (1.0 / n_proj) - 1.0,
                         terminal_ebitda=proj_ebitda[-1],
+                        ebitda_margin=proj_ebitda[-1] / proj_rev[-1],
                         wacc=dcf_res.wacc,
                     ))
                 else:
@@ -382,6 +383,7 @@ class FinancialEngine:
                         value_per_share=sub_model.value_per_share,
                         revenue_cagr=(sub_rev[-1] / hist.revenue[-1]) ** (1.0 / n_proj) - 1.0,
                         terminal_ebitda=sub_model.income_statement.ebitda[-1],
+                        ebitda_margin=sub_model.income_statement.ebitda[-1] / sub_rev[-1],
                         wacc=sub_model.wacc,
                     ))
 
