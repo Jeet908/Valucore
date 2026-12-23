@@ -88,6 +88,13 @@ class LiveDataUnavailable(RuntimeError):
     """
 
 
+class SpendingNotReported(LiveDataUnavailable):
+    """The accounts leave out capital spending, as some insurers' and property companies' do.
+
+    Taking it as zero would value the company as if it never replaced anything.
+    """
+
+
 # Listed companies offered per domain. Identity and valuation assumptions only: the
 # financial statements, price and share count always come from the live source.
 DOMAIN_CATALOG: Dict[str, List[Dict[str, Any]]] = {
@@ -385,6 +392,8 @@ class LiveWebScraper:
         except Exception as exc:
             logger.warning("Live fetch failed for %s: %s", ticker, exc)
             cached = self._load_cached_company(ticker, max_age_hours=0)
+            if cached is None and isinstance(exc, SpendingNotReported):
+                raise
             if cached is None:
                 raise LiveDataUnavailable(f"No live or cached filings are available for {ticker}.") from exc
             return self._with_assumptions(candidate, cached)
@@ -875,6 +884,7 @@ class LiveWebScraper:
             )
         }
         years = []
+        without_spending = None
 
         for period in periods:
             income_column = income_periods[period]
@@ -891,6 +901,10 @@ class LiveWebScraper:
                 balance, balance_column, ("Total Liabilities Net Minority Interest", "Total Liabilities"), None
             )
             if revenue is None or revenue <= 0 or total_assets is None or total_equity is None:
+                continue
+            spending = row_value(cashflow, cashflow_column, ("Capital Expenditure", "Capital Expenditures"), None)
+            if spending is None:
+                without_spending = period.year
                 continue
             if total_liabilities is None:
                 total_liabilities = total_assets - total_equity
@@ -949,7 +963,6 @@ class LiveWebScraper:
             ) or 0.0
             share_capital = row_value(balance, balance_column, ("Common Stock", "Capital Stock"), 0.0) or 0.0
             retained_earnings = total_equity - share_capital
-            capex = abs(row_value(cashflow, cashflow_column, ("Capital Expenditure", "Capital Expenditures"), 0.0) or 0.0)
             dividends = abs(row_value(
                 cashflow, cashflow_column, ("Cash Dividends Paid", "Common Stock Dividend Paid"), 0.0
             ) or 0.0)
@@ -968,7 +981,7 @@ class LiveWebScraper:
                 "reported_net_ppe": reported_ppe, "reported_intangibles": intangibles,
                 "reported_accounts_payable": reported_payables,
                 "total_assets": total_assets, "total_liabilities": total_liabilities,
-                "total_equity": total_equity, "capex": capex,
+                "total_equity": total_equity, "capex": abs(spending),
                 "operating_cash_flow": row_value(cashflow, cashflow_column, ("Operating Cash Flow",), 0.0) or 0.0,
                 "investing_cash_flow": row_value(cashflow, cashflow_column, ("Investing Cash Flow",), 0.0) or 0.0,
                 "financing_cash_flow": row_value(cashflow, cashflow_column, ("Financing Cash Flow",), 0.0) or 0.0,
@@ -991,6 +1004,9 @@ class LiveWebScraper:
             )
             years.append(f"FY{period.year % 100:02d}A")
 
+        # Only the oldest year listed may be left out: it is often incomplete.
+        if without_spending and (len(years) < 4 or without_spending > periods[0].year):
+            raise SpendingNotReported(f"{ticker_symbol} reports no capital spending for FY{without_spending}")
         if len(years) < 4:
             raise ValueError(f"only {len(years)} complete income/balance/cash-flow periods could be mapped")
 
@@ -1081,9 +1097,8 @@ class LiveWebScraper:
         # claims, not cash its owners can take out, so those stay at their latest balance.
         owed_follows_sales = "insurance" not in str(c["industry"]).lower()
 
-        # Capex & depr %
-        capex_pct = sum(hist["capex"]) / max(1.0, sum(revs))
-        capex_pct = max(0.02, min(0.15, capex_pct))
+        # The company's own share of sales, however high or low: chip makers spend 40% and software firms 1%.
+        capex_pct = sum(hist["capex"]) / sum(revs)
         depr_pct, unexplained = yearly_wear(hist["depreciation"], hist["net_fixed_assets"])
         # Depreciation of assets the accounts do not show is still a cost.
         avg_oth += unexplained / sum(revs[1:])

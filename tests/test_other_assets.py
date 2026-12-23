@@ -75,6 +75,19 @@ def test_wear_stays_a_cost_when_the_accounts_show_nothing_to_wear_out(tmp_path):
     assert extra == pytest.approx(share, abs=2e-4)
 
 
+@pytest.mark.parametrize("size", [1.0, 0.01])  # the second has sales far below one billion
+@pytest.mark.parametrize("share", [0.005, 0.0823, 0.406])
+def test_spending_is_forecast_at_the_share_of_sales_the_company_reported(tmp_path, share, size):
+    """Oracle spends 40% of its sales and Broadcom 1%, so neither may be moved to a usual range."""
+    filing = {key: [value * size for value in line] for key, line in _filing().items()}
+    unevenly = [share * sum(filing["revenue"]) * part for part in (0.1, 0.2, 0.3, 0.4)]
+    config = _scraper(tmp_path)._build_engine_config(_company(split_fixed_assets({**filing, "capex": unevenly})))
+    assert config["assumptions"]["capex_pct_revenue"] == [pytest.approx(share, abs=1e-4)] * 5
+    model = _solve(config)
+    assert model.fixed_assets.capex[-1] == pytest.approx(share * model.income_statement.revenue[-1], rel=0.02)
+    assert all(abs(check) < 1e-9 for check in model.balance_sheet.balance_check)
+
+
 def test_other_assets_held_flat_do_not_change_the_value():
     plain = ModelConfiguration().to_dict()
     holding = copy.deepcopy(plain)
