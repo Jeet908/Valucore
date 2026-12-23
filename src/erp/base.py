@@ -9,7 +9,9 @@ from __future__ import annotations
 import abc
 import hashlib
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
+
+SAMPLE_YEARS = ("FY23A", "FY24A", "FY25A")  # of the built-in sample figures
 
 
 class LedgerNotRead(RuntimeError):
@@ -87,6 +89,7 @@ class BaseERPAdapter(abc.ABC):
         share_capital: List[float],
         initial_retained_earnings: float = 0.0,
         dividends: Optional[List[float]] = None,
+        periods: Sequence[str] = (),
     ) -> Dict[str, Any]:
         """
         Guarantees strict mathematical equilibrium across all historical periods:
@@ -118,6 +121,7 @@ class BaseERPAdapter(abc.ABC):
                 adj_cash[i] = round(adj_cash[i] + diff, 2)
 
         return {
+            "periods": list(periods),
             "revenue": revenue,
             "cogs": cogs,
             "employee_costs": employee_costs,

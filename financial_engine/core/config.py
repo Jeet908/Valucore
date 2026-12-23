@@ -5,6 +5,7 @@ Configuration loading and management for financial modeling scenarios and datase
 import json
 from pathlib import Path
 from typing import Dict, Any, Optional
+from financial_engine.core.fiscal_years import forecast_labels
 from financial_engine.core.types import (
     CompanyMetadata,
     HistoricalFinancials,
@@ -32,6 +33,7 @@ class ModelConfiguration:
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "ModelConfiguration":
         meta_dict = data.get("metadata", {})
+        reported_years = meta_dict.get("historical_years", ["FY23A", "FY24A", "FY25A"])
         metadata = CompanyMetadata(
             name=meta_dict.get("name", "Target Company"),
             ticker=meta_dict.get("ticker", "TGT"),
@@ -39,8 +41,8 @@ class ModelConfiguration:
             currency=Currency(meta_dict.get("currency", "INR")),
             currency_unit=meta_dict.get("currency_unit", "INR crore"),
             shares_unit=meta_dict.get("shares_unit", "crore"),
-            historical_years=meta_dict.get("historical_years", ["FY23A", "FY24A", "FY25A"]),
-            projection_years=meta_dict.get("projection_years", ["FY26E", "FY27E", "FY28E", "FY29E", "FY30E"]),
+            historical_years=reported_years,
+            projection_years=meta_dict.get("projection_years") or forecast_labels(reported_years[-1], 5),
             description=meta_dict.get("description", ""),
             valuation_model=meta_dict.get("valuation_model", "dcf"),
             notes=list(meta_dict.get("notes") or []),

@@ -319,7 +319,7 @@ def _maybe_pivot_trial_balance(df: pd.DataFrame) -> pd.DataFrame:
     """
     Detects Debit/Credit Trial Balance tables (e.g. Account Code, Account Name,
     Account Type, Debit, Credit) and pivots them into a canonical
-    [Particulars, FY_Current] DataFrame compatible with _extract_series & CoAMappingAgent.
+    [Particulars, Current year] DataFrame compatible with _extract_series & CoAMappingAgent.
     """
     if df is None or df.empty or len(df.columns) < 3:
         return df
@@ -349,7 +349,7 @@ def _maybe_pivot_trial_balance(df: pd.DataFrame) -> pd.DataFrame:
         dr = _parse_financial_number(row.get(debit_col)) or 0.0
         cr = _parse_financial_number(row.get(credit_col)) or 0.0
         val = cr if abs(cr) > abs(dr) else dr
-        rows.append({"Particulars": label, "FY_Current": val})
+        rows.append({"Particulars": label, "Current year": val})
 
     if not rows:
         return df
@@ -378,7 +378,7 @@ def _maybe_pivot_trial_balance(df: pd.DataFrame) -> pd.DataFrame:
     """
     Detects Debit/Credit Trial Balance tables (e.g. Account Code, Account Name,
     Account Type, Debit, Credit) and pivots them into a canonical
-    [Particulars, FY_Current] DataFrame compatible with _extract_series & CoAMappingAgent.
+    [Particulars, Current year] DataFrame compatible with _extract_series & CoAMappingAgent.
     """
     if df is None or df.empty or len(df.columns) < 3:
         return df
@@ -408,7 +408,7 @@ def _maybe_pivot_trial_balance(df: pd.DataFrame) -> pd.DataFrame:
         dr = _parse_financial_number(row.get(debit_col)) or 0.0
         cr = _parse_financial_number(row.get(credit_col)) or 0.0
         val = cr if abs(cr) > abs(dr) else dr
-        rows.append({"Particulars": label, "FY_Current": val})
+        rows.append({"Particulars": label, "Current year": val})
 
     if not rows:
         return df

@@ -1090,7 +1090,7 @@ class ExecutivePackCompiler:
         rev_vals = [float(fin["revenue"].get(p, 0.0) or 0.0) for p in periods]
         ebitda_vals = [float(fin["ebitda"].get(p, 0.0) or 0.0) for p in periods]
 
-        bar_colors = ["#2563EB" if str(p).endswith(('A', 'a', 'H', 'h')) else "#60A5FA" for p in periods]
+        bar_colors = ["#2563EB" if p in fin["hist_periods"] else "#60A5FA" for p in periods]
 
         # Revenue bars
         ax1.bar(x, rev_vals, width=0.52, color=bar_colors, label="Revenue", zorder=2)

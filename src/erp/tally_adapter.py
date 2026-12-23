@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from src.erp.base import BaseERPAdapter
+from src.erp.base import SAMPLE_YEARS, BaseERPAdapter
 
 
 class TallyAdapter(BaseERPAdapter):
@@ -163,7 +163,6 @@ class TallyAdapter(BaseERPAdapter):
         comp_name = meta.get("name", "TallyPrime Enterprise Client")
 
         # Synthesize multi-period history for valuation engine (scaled to INR Crore)
-        # FY23, FY24, FY25
         rev_hist = [1000.0, 1120.0, 1243.2]
         cogs_hist = [585.0, 649.6, 716.1]
         emp_hist = [100.0, 109.8, 120.6]
@@ -182,6 +181,7 @@ class TallyAdapter(BaseERPAdapter):
         sc_hist = [200.0, 200.0, 200.0]
 
         sealed = self.balance_and_seal_financials(
+            periods=SAMPLE_YEARS,
             revenue=rev_hist,
             cogs=cogs_hist,
             employee_costs=emp_hist,

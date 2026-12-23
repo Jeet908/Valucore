@@ -11,7 +11,7 @@ import urllib.parse
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from src.erp.base import BaseERPAdapter
+from src.erp.base import SAMPLE_YEARS, BaseERPAdapter
 from src.runtime_config import credential
 
 
@@ -129,6 +129,7 @@ class ZohoBooksAdapter(BaseERPAdapter):
         sc_hist = [250.0, 250.0, 250.0]
 
         sealed = self.balance_and_seal_financials(
+            periods=SAMPLE_YEARS,
             revenue=rev_hist,
             cogs=cogs_hist,
             employee_costs=emp_hist,

@@ -27,6 +27,7 @@ INBOX_DIR.mkdir(parents=True, exist_ok=True)
 OUTBOX_DIR.mkdir(parents=True, exist_ok=True)
 OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
 
+from financial_engine.core.fiscal_years import in_time_order, year_notes
 from src.ingestion.ingester import UniversalIngester
 from src.engine.history import assumed_unit_notes
 from src.engine.orchestrator import ModelOrchestrator, _to_hist_dict
@@ -71,7 +72,7 @@ def process_file(
                 currency = str(metadata.get("currency") or "INR").strip().upper()
                 metadata.update(currency=currency,
                                 unit=metadata.get("unit") or ("Crores" if currency == "INR" else "Millions"))
-                normalized = {**data, "history_notes": []}
+                normalized = in_time_order({**data, "history_notes": []})
                 use_ingester = False
         except json.JSONDecodeError as exc:
             raise ValueError(f"Invalid JSON file '{path.name}': {exc}") from exc
@@ -106,7 +107,8 @@ def process_file(
     # Every deliverable shows the same worked-out lines the model was run on.
     history = _to_hist_dict(normalized)
     worked_out = {key: history[key] for key in ("ebitda", "ebit", "pbt", "capex")}
-    notes = [*assumed_unit_notes(metadata["currency"], metadata["unit"], *named), *history["history_notes"]]
+    years = [str(period) for period in history.get("periods") or []]
+    notes = [*assumed_unit_notes(metadata["currency"], metadata["unit"], *named), *year_notes(years), *history["history_notes"]]
     normalized = {**normalized, **worked_out, "history_notes": notes} if isinstance(normalized, dict) \
         else normalized.model_copy(update={**worked_out, "history_notes": notes})
 

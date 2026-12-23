@@ -31,6 +31,7 @@ from openpyxl.utils import get_column_letter
 
 import time
 from financial_engine.benchmarks.market_inputs import NoPublishedRates, market_inputs
+from financial_engine.core.fiscal_years import forecast_labels
 from src.ingestion import market_beta
 from src.ingestion.sales_forecast import forecast_sales_growth
 from src.ingestion.statement_lines import is_financial_company, total_sales
@@ -1096,7 +1097,7 @@ class LiveWebScraper:
                 "currency_unit": c["currency_unit"],
                 "shares_unit": c["shares_unit"],
                 "historical_years": c["years"],
-                "projection_years": ["FY26E", "FY27E", "FY28E", "FY29E", "FY30E"],
+                "projection_years": forecast_labels(c["years"][-1], len(proj_growth)),
                 "description": (
                     f"{c.get('data_source') or 'Financial statements and quote'} for {c['name']} ({c['exchange']})"
                     + (f" [{c['data_tier']}]" if c.get("data_tier") else "")

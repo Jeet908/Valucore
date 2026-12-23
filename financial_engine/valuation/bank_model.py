@@ -15,6 +15,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence
 
+from financial_engine.core.fiscal_years import forecast_labels
+
 BANK_VALUATION_MODEL = "bank_equity"
 FORECAST_YEARS = 5
 ROE_YEARS = 3
@@ -190,7 +192,6 @@ def build_bank_config(
         retained.append((closing - opening) / income)
         opening = closing
 
-    last_year = int(company["years"][-1][2:4])
     zeros = [0.0] * FORECAST_YEARS
     return {
         "metadata": {
@@ -201,7 +202,7 @@ def build_bank_config(
             "currency_unit": company["currency_unit"],
             "shares_unit": company["shares_unit"],
             "historical_years": company["years"],
-            "projection_years": [f"FY{(last_year + i) % 100:02d}E" for i in range(1, FORECAST_YEARS + 1)],
+            "projection_years": forecast_labels(company["years"][-1], FORECAST_YEARS),
             "description": (
                 f"{company.get('data_source') or 'Annual accounts and quote'} for {company['name']}. "
                 "Assets are shown net of deposits and all other liabilities, so they equal shareholders' equity."
