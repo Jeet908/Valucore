@@ -80,7 +80,11 @@ Closing cash feeds directly into Balance Sheet row 5. Retained Earnings incremen
   * *Long-run growth:* the International Monetary Fund's forecast of inflation and real growth for the last year it covers, never above the risk-free rate.
   * A currency without published figures is refused and the run is not charged. A report built on figures more than a year old says so.
   * A check runs every month (`.github/workflows/refresh-market-inputs.yml`). When a source has published something newer it proposes the new figures, which are used only once someone has approved them.
-* **Our own assumptions for listed companies,** named as such in every report: the cost of debt is the risk-free rate plus 2.2%, and the exit multiple is 14 times EBITDA. The multiple gives a second opinion and the leveraged-buyout check; it does not change the value.
+* **Sales growth for listed companies** starts from the company's own average over its reported years and moves towards the long-run growth without passing it, so no company speeds up when its forecast ends:
+  * *Faster than the long-run growth:* at most 35% a year to start from, of which 95%, 88%, 80%, 72% and 65% is kept in the five forecast years, and never less than the long-run growth. It drops to the long-run growth in the year after.
+  * *Slower:* it rises in equal steps from the company's own average, or from zero if sales shrank, to the long-run growth in year five.
+  * The report prints the company's own average next to the growth used. The 35% limit and how fast growth changes are our assumptions.
+* **Other assumptions of our own for listed companies,** named as such in every report: the cost of debt is the risk-free rate plus 2.2%, and the exit multiple is 14 times EBITDA. The multiple gives a second opinion and the leveraged-buyout check; it does not change the value.
 * **After-Tax Cost of Debt:**  
   $$K_{d,\text{after}} = K_{d,\text{pre}} \times (1 - t)$$
 * **WACC:**  

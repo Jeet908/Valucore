@@ -32,6 +32,7 @@ from openpyxl.utils import get_column_letter
 import time
 from financial_engine.benchmarks.market_inputs import NoPublishedRates, market_inputs
 from src.ingestion import market_beta
+from src.ingestion.sales_forecast import forecast_sales_growth
 from src.ingestion.statement_lines import is_financial_company, total_sales
 from src.ingestion.yahoo_quote import fetch_quote_info
 from src.observability.telemetry import (
@@ -1052,25 +1053,8 @@ class LiveWebScraper:
             return build_bank_config(
                 c, rates.risk_free_rate, rates.equity_risk_premium, rates.long_run_growth, notes=rates.notes)
         hist = c["historicals"]
-        n_hist = len(c["years"])
-
-        # Calculate historical revenue growth & project next 5 years
         revs = hist["revenue"]
-        growth_rates = [
-            (revs[i] - revs[i-1]) / revs[i-1]
-            for i in range(1, n_hist) if revs[i-1] > 0
-        ]
-        if not growth_rates:
-            raise ValueError("At least two positive-revenue periods are required to calibrate growth.")
-        avg_growth = max(0.04, min(0.35, sum(growth_rates) / len(growth_rates)))
-        # Taper growth gradually into steady state
-        proj_growth = [
-            round(avg_growth * 0.95, 4),
-            round(avg_growth * 0.88, 4),
-            round(avg_growth * 0.80, 4),
-            round(avg_growth * 0.72, 4),
-            round(avg_growth * 0.65, 4),
-        ]
+        proj_growth, growth_note = forecast_sales_growth(revs, rates.long_run_growth)
 
         # Calculate margin ratios
         avg_emp = sum(hist["employee_costs"]) / sum(revs)
@@ -1121,6 +1105,7 @@ class LiveWebScraper:
                 ),
                 "notes": [
                     *rates.notes,
+                    growth_note,
                     f"Cost of debt {cost_of_debt:.2%}: the risk-free rate plus a standard {DEBT_MARGIN:.2%}. "
                     "That margin is our assumption, not a published figure.",
                     f"Exit multiple {EXIT_MULTIPLE_EV_EBITDA:.1f}x EBITDA: our assumption, not a published figure. It gives "

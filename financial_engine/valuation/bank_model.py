@@ -55,7 +55,8 @@ def is_bank_model(config: Any) -> bool:
     return getattr(config.metadata, "valuation_model", "") == BANK_VALUATION_MODEL
 
 
-def _straight_line(start: float, end: float) -> List[float]:
+def straight_line(start: float, end: float) -> List[float]:
+    """A rate for each forecast year, moving in equal steps from this year's level to its long-run level."""
     step = (end - start) / (FORECAST_YEARS - 1)
     return [start + step * i for i in range(FORECAST_YEARS - 1)] + [end]
 
@@ -101,9 +102,9 @@ def forecast_bank(
     if long_run <= long_run_growth:
         raise BankValueUndefined("Long-run return on equity does not cover long-run growth.")
 
-    roe = _straight_line(start, long_run)
+    roe = straight_line(start, long_run)
     growth = [
-        min(g, r) for g, r in zip(_straight_line(starting_growth(profit, dividends, equity), long_run_growth), roe)
+        min(g, r) for g, r in zip(straight_line(starting_growth(profit, dividends, equity), long_run_growth), roe)
     ]
     opening, profits, closing = equity[-1], [], []
     for r, g in zip(roe, growth):
