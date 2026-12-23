@@ -28,6 +28,7 @@ OUTBOX_DIR.mkdir(parents=True, exist_ok=True)
 OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
 
 from src.ingestion.ingester import UniversalIngester
+from src.engine.history import assumed_unit_notes
 from src.engine.orchestrator import ModelOrchestrator, _to_hist_dict
 from src.exporters.executive_pack import ExecutivePackCompiler
 from src.exporters.formula_checker import FormulaChecker
@@ -66,7 +67,11 @@ def process_file(
                 isinstance(data.get("revenue"), list) or "metadata" in data
             ):
                 metadata = dict(data.get("metadata") or {"name": path.stem})
-                normalized = data
+                named = bool(metadata.get("currency")), bool(metadata.get("unit"))
+                currency = str(metadata.get("currency") or "INR").strip().upper()
+                metadata.update(currency=currency,
+                                unit=metadata.get("unit") or ("Crores" if currency == "INR" else "Millions"))
+                normalized = {**data, "history_notes": []}
                 use_ingester = False
         except json.JSONDecodeError as exc:
             raise ValueError(f"Invalid JSON file '{path.name}': {exc}") from exc
@@ -90,15 +95,20 @@ def process_file(
             "unit": getattr(norm_result, "unit", "Crores"),
             "fy_end_month": getattr(norm_result, "fiscal_year_end", 3),
         }
+        named = norm_result.currency_named, norm_result.unit_named
 
     if metadata_override:
         metadata.update(metadata_override)
+        named = named[0] or "currency" in metadata_override, named[1] or "unit" in metadata_override
+    # Value per share is an amount divided by the share count, so both are counted in the same unit.
+    metadata.setdefault("shares_unit", metadata["unit"])
 
     # Every deliverable shows the same worked-out lines the model was run on.
     history = _to_hist_dict(normalized)
     worked_out = {key: history[key] for key in ("ebitda", "ebit", "pbt", "capex")}
-    normalized = {**normalized, **worked_out, "history_notes": history["history_notes"]} if isinstance(normalized, dict) \
-        else normalized.model_copy(update={**worked_out, "history_notes": history["history_notes"]})
+    notes = [*assumed_unit_notes(metadata["currency"], metadata["unit"], *named), *history["history_notes"]]
+    normalized = {**normalized, **worked_out, "history_notes": notes} if isinstance(normalized, dict) \
+        else normalized.model_copy(update={**worked_out, "history_notes": notes})
 
     print(f"[*] Calibrating drivers & running 3-statement + DCF engine ({', '.join(scenarios)})...")
     orchestrator = ModelOrchestrator()

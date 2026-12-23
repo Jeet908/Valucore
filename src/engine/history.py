@@ -24,6 +24,13 @@ class OperatingProfitNotFound(AccountsIncomplete):
     code = "no_operating_profit"
 
 
+def assumed_unit_notes(currency: str, unit: str, currency_named: bool, unit_named: bool) -> List[str]:
+    """What the file leaves unsaid about its amounts."""
+    notes = [] if currency_named else [f"The file does not name its currency: {currency} is assumed."]
+    return notes if unit_named else [
+        *notes, f"The file does not say what unit its amounts are in: {unit} is assumed."]
+
+
 def numbers(values: Any, width: int) -> Series:
     """The series as floats or None, `width` long."""
     out: Series = []

@@ -78,6 +78,8 @@ RL_BG_ALT = colors.HexColor("#F1F5F9")
 RL_HIGHLIGHT_BLUE = colors.HexColor("#DBEAFE")
 
 
+SHARE_UNIT_LABELS = (("billion", "B"), ("crore", "Cr"), ("lakh", "Lakh"), ("thousand", "K"))
+
 # ── Formatting Helpers ───────────────────────────────────────────────────────
 
 def _latest_actuals(normalized_financials: Any) -> dict:
@@ -1871,6 +1873,7 @@ class ExecutivePackCompiler:
 
         curr = meta.get("currency", "INR")
         wacc = float(base.get("wacc", 0.1024))
+        set_rate = (base.get("valuation_inputs") or {}).get("discount_rate_set")
         rf = float(dcf_base.get("risk_free_rate", 0.065))
         erp = float(dcf_base.get("erp", 0.055))
         beta = float(dcf_base.get("beta", 1.0))
@@ -1908,7 +1911,7 @@ class ExecutivePackCompiler:
             ("Effective Marginal Tax Rate", f"{tax:.1%}"),
             ("After-Tax Cost of Debt", f"{kd_at:.2%}"),
             ("Target Capital Structure (E / D)", f"{we:.0%} / {wd:.0%}"),
-            ("Implied WACC", f"{wacc:.2%}"),
+            ("Discount Rate Set by the Valuer" if set_rate else "Implied WACC", f"{wacc:.2%}"),
         ]
 
         wacc_headers = ["Parameter", "Value"]
@@ -1927,7 +1930,7 @@ class ExecutivePackCompiler:
         pv_tv = dcf_base.get("pv_tv", 0.0)
 
         shares_unit_raw = str(meta.get("shares_unit", meta.get("unit", ""))).lower()
-        shares_unit_lbl = "B" if "billion" in shares_unit_raw else ("Cr" if "crore" in shares_unit_raw else "M")
+        shares_unit_lbl = next((label for name, label in SHARE_UNIT_LABELS if name in shares_unit_raw), "M")
         bridge_items = [
             ("Cumulative PV of Discrete UFCFs", _fmt_currency(pv_fcf, 1)),
             ("PV of Terminal Value", _fmt_currency(pv_tv, 1)),

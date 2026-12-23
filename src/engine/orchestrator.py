@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional, Union
 
 from src.engine.model3s import _last
 from src.engine.history import complete_history, require_operating_profit
+from src.engine.upload_sensitivity import sensitivity_table
 from src.engine.assumption_overrides import apply_driver_overrides, parse_overrides, resolve_rates
 
 
@@ -24,6 +25,21 @@ def valuation_date_net_debt(hist: dict) -> float:
     last year that has a value. A series with no values at all counts as zero.
     """
     return _last(hist.get("debt"), 0.0) - _last(hist.get("cash"), 0.0)
+
+
+def _assumed_input_notes(vi: dict, set_by_valuer: set) -> List[str]:
+    """Valuation inputs that come from neither the accounts nor the valuer."""
+    notes = [f"The share count is not taken from the file: {vi['shares_outstanding']:g} shares are assumed, counted in "
+             "the same unit as the amounts. The value per share depends directly on it."]
+    if "discount_rate" not in set_by_valuer:
+        notes.append(
+            "The discount rate uses standard inputs, not figures from the file: "
+            f"risk-free rate {vi['risk_free_rate'] * 100:g}%, equity risk premium {vi['equity_risk_premium'] * 100:g}%, "
+            f"beta {vi['beta']:g}, cost of debt {vi['pretax_cost_of_debt'] * 100:g}%, "
+            f"debt {vi['debt_weight'] * 100:g}% of capital.")
+    if "terminal_growth" not in set_by_valuer:
+        notes.append(f"Long-term growth of {vi['terminal_growth_rate'] * 100:g}% is a standard assumption.")
+    return notes
 
 
 def _to_hist_dict(data: Any) -> dict:
@@ -186,6 +202,7 @@ class ModelOrchestrator:
                 "exit_multiple_ev_ebitda": getattr(valuation_inputs, "exit_multiple_ev_ebitda", 8.0),
             }
 
+        input_notes = _assumed_input_notes(vi, {o.field for o in overrides}) if valuation_inputs is None else []
         engine_output = {}
 
         for scenario_name in scenarios:
@@ -222,10 +239,20 @@ class ModelOrchestrator:
                 net_debt=valuation_date_net_debt(hist),
             )
 
-            # Sensitivity matrices
-            wacc_range = [round(wacc - 0.02 + i * 0.01, 4) for i in range(5)]
-            tgr_range = [round(tgr - 0.01 + i * 0.005, 4) for i in range(5)]
-            sensitivity = self.dcf_engine.sensitivity_matrix(ufcf, tv, wacc_range, tgr_range)
+            grid = sensitivity_table(ufcf, wacc, tgr, dcf_results["net_debt"], dcf_results["shares"])
+            # The rates in use travel with the result, so no report has to guess them.
+            dcf_results = {
+                **dcf_results,
+                "wacc": wacc,
+                "terminal_growth_rate": tgr,
+                "risk_free_rate": vi["risk_free_rate"],
+                "erp": vi["equity_risk_premium"],
+                "beta": vi["beta"],
+                "cost_of_debt": vi["pretax_cost_of_debt"],
+                "debt_weight": vi["debt_weight"],
+                "equity_weight": 1.0 - vi["debt_weight"],
+                **{f"sensitivity_{key}": value for key, value in grid.items()},
+            }
 
             # Startup metrics
             startup_metrics = None
@@ -248,7 +275,7 @@ class ModelOrchestrator:
             engine_output[scenario_name] = {
                 "drivers": drivers,
                 # How missing lines were worked out, and what had to be assumed.
-                "model_notes": [*hist["history_notes"], *drivers.notes],
+                "model_notes": [*hist["history_notes"], *drivers.notes, *input_notes],
                 # The inputs in use, so the workbook can repeat the calculation.
                 "valuation_inputs": {
                     **vi,
@@ -260,7 +287,7 @@ class ModelOrchestrator:
                 "ufcf": ufcf,
                 "terminal_value": tv,
                 "dcf_results": dcf_results,
-                "sensitivity_wacc_tgr": sensitivity,
+                "sensitivity_wacc_tgr": grid["matrix"],
                 "startup_metrics": startup_metrics,
                 "assumption_log": [entry.to_dict() for entry in (assumption_log + rate_log)],
             }
