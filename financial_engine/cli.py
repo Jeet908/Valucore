@@ -1,6 +1,6 @@
 """
 Command-Line Interface (CLI) for the Automated Financial Modeling & Valuation Engine.
-Provides 100% zero-touch execution, scenario modeling, benchmarking, and multi-format exports.
+Provides execution, scenario modeling, benchmarking, and multi-format exports.
 """
 
 import sys
@@ -20,7 +20,7 @@ from financial_engine.valuation.bank_model import bank_summary, is_bank_model
 
 BANNER = r"""
 ================================================================================
-   AUTOMATED FINANCIAL MODELING & VALUATION ENGINE (100% ZERO-TOUCH)
+   AUTOMATED FINANCIAL MODELING & VALUATION ENGINE
    Institutional 3-Statement Forecasting, CAPM/WACC, DCF, Comps, LBO & Monte Carlo
 ================================================================================
 """
@@ -37,7 +37,7 @@ def run_pipeline(
     export_json: bool = True,
     quiet: bool = False,
 ) -> FinancialModel:
-    """Runs the full zero-touch valuation and reporting pipeline."""
+    """Runs the full valuation and reporting pipeline."""
     if not quiet:
         print(BANNER)
 
@@ -66,7 +66,7 @@ def run_pipeline(
         if not cert.is_valid:
             print("[!] WARNING: One or more accounting identities failed!")
         else:
-            print("[OK] ALL ACCOUNTING IDENTITIES STRICTLY VERIFIED (Zero plug error).")
+            print("[OK] All accounting checks passed.")
 
     # 4. Display Key Results
     dcf = model.dcf_result
@@ -134,7 +134,7 @@ def run_pipeline(
 
     if export_json:
         json_file = out_path / f"{slug}_valuation_output.json"
-        audit_file = out_path / f"{slug}_audit_certificate.json"
+        audit_file = out_path / f"{slug}_model_checks.json"
         with open(audit_file, "w", encoding="utf-8") as f:
             f.write(AuditReportGenerator(model).to_json())
         
@@ -181,17 +181,17 @@ def run_pipeline(
             json.dump(summary_payload, f, indent=2)
         if not quiet:
             print(f"[+] Saved structured JSON results:       {json_file}")
-            print(f"[+] Saved audit certificate JSON:        {audit_file}")
+            print(f"[+] Saved accounting checks JSON:        {audit_file}")
 
     if not quiet:
-        print("\n[OK] Pipeline execution finished with 100% success.\n")
+        print("\n[OK] Pipeline finished.\n")
 
     return model
 
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Automated Financial Modeling & Valuation Engine (100% Zero-Touch)"
+        description="Automated Financial Modeling & Valuation Engine"
     )
     parser.add_argument(
         "--company",

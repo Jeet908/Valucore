@@ -43,4 +43,4 @@ def test_cli_pipeline_execution(tmp_path):
     assert (output_dir / "kaveri_dashboard.html").exists()
     assert (output_dir / "kaveri_investment_memo.md").exists()
     assert (output_dir / "kaveri_valuation_output.json").exists()
-    assert (output_dir / "kaveri_audit_certificate.json").exists()
+    assert (output_dir / "kaveri_model_checks.json").exists()

@@ -8,7 +8,7 @@ cost of equity (residual income).
 
 `build_bank_config` states that forecast as an ordinary engine configuration with no debt,
 cash or working capital, so the engine's own DCF *is* the bank value. The website and every
-download then read one number, and the balance sheet still has to balance.
+download then read one number, and forecast equity still has to equal profit less payouts.
 """
 from __future__ import annotations
 

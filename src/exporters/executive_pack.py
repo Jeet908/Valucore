@@ -51,6 +51,8 @@ from src.exporters.audit_annexure import SCOPE_NOTE as ANNEXURE_SCOPE_NOTE
 from src.exporters.audit_annexure import TITLE as ANNEXURE_TITLE
 from src.exporters.audit_annexure import annexure_rows, verify_address
 from src.exporters.formula_checker import FormulaChecker
+from src.exporters.model_checks import NOT_AN_AUDIT, checks_heading, checks_line, model_checks
+from src.engine.balance_check import ASSET_LINES, largest_balance_difference
 from financial_engine.reporting.quant_agents import generate_ic_thesis, review_quant_anomalies
 
 
@@ -125,7 +127,6 @@ def _figures(by_year: Any) -> dict:
     return {year: None if figure is None else float(figure) for year, figure in by_year.items()}
 
 
-ASSET_LINES = ("cash", "receivables", "inventory", "net_fixed_assets", "other_assets")
 # Slide tables: the line as printed, and its key in the figures by year
 RESULT_LINES = (
     ("Revenue", "revenue"), ("Gross Profit", "gross_profit"), ("EBITDA", "ebitda"), ("EBIT", "ebit"),
@@ -254,28 +255,18 @@ class ExecutivePackCompiler:
             if sm:
                 base_scenario["dcf"]["sensitivity_matrix"] = sm
 
+        # The largest difference the model run found, or the one in the balance sheets these files print.
+        mo = base_scenario.get("model_output")
+        printed = largest_balance_difference(completed_accounts(normalized_financials), mo)
+        meta["max_discrepancy"] = max((d for d in (meta.get("max_discrepancy"), printed) if d is not None), default=None)
+
         # 3. Deliverable 1: Dynamic 8-Tab Excel Financial Model (.xlsx)
         xlsx_path = os.path.join(output_dir, f"{clean_name}_FinancialModel.xlsx")
         self.workbook_compiler.compile(prepared_output, normalized_financials, meta, xlsx_path)
 
-        # Audit scan formulas
-        fc_result = self.formula_checker.scan(xlsx_path)
-        no_formula_errors = not fc_result.has_errors
+        no_formula_errors = not self.formula_checker.scan(xlsx_path).has_errors
         meta["formula_scan_clean"] = no_formula_errors
-
-        # Check balance sheet equilibrium
-        mo = base_scenario.get("model_output")
-        bs_balanced = True
-        if mo and hasattr(mo, "bs_total_assets") and hasattr(mo, "bs_total_liab_equity"):
-            for a, le in zip(mo.bs_total_assets, mo.bs_total_liab_equity):
-                if abs(a - le) > 1e-3:
-                    bs_balanced = False
-                    break
-
-        if "audit_passed" in meta:
-            audit_passed = no_formula_errors and bs_balanced and bool(meta["audit_passed"])
-        else:
-            audit_passed = no_formula_errors and bs_balanced
+        audit_passed = all(check.passed for check in model_checks(meta)) and bool(meta.get("audit_passed", True))
         meta["audit_passed"] = audit_passed
         pp_data = kwargs.get("pain_points") or base_scenario.get("pain_points")
         if pp_data is None and normalized_financials is not None:
@@ -360,6 +351,7 @@ class ExecutivePackCompiler:
             "zip_path": zip_path,
             "preview": preview,
             "formula_scan_clean": no_formula_errors,
+            "checks_line": checks_line(meta, audit_passed),
         }
 
     def _compile_bank_pack(self, model: Any, meta: dict, output_dir: str, clean_name: str) -> dict:
@@ -376,7 +368,7 @@ class ExecutivePackCompiler:
         build_bank_workbook(model, xlsx_path, str(meta.get("merkle_root_sha256") or ""))
         formula_scan_clean = not self.formula_checker.scan(xlsx_path).has_errors
         audit_passed = formula_scan_clean and bool(meta.get("audit_passed", model.audit_certificate.is_valid))
-        meta = {**meta, "formula_scan_clean": formula_scan_clean, "audit_passed": audit_passed}
+        meta = {**meta, "is_bank": True, "formula_scan_clean": formula_scan_clean, "audit_passed": audit_passed}
         build_bank_pdf(self, pdf_path, report, meta, audit_passed)
         build_bank_pptx(self, pptx_path, report, meta, audit_passed, PPTX_TEXT_LIGHT)
         with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -663,23 +655,10 @@ class ExecutivePackCompiler:
         story.append(header_tbl)
         story.append(Spacer(1, 4))
 
-        # ── Audit Trust Badge Banner ────────────────────────────────────────
-        max_disc = float(metadata.get("max_discrepancy", 0.0) or 0.0)
-        if audit_passed:
-            badge_text = (
-                "<div align='center'><b><font size='8.5' color='#FFFFFF'>"
-                f"✔ AUDIT VERIFIED: Assets = Liabilities + Equity ({_xml_escape(currency)} {max_disc:,.2f} Variance) &nbsp;|&nbsp; "
-                "100% CoA Mapped &nbsp;|&nbsp; 0 Formula Errors"
-                "</font></b></div>"
-            )
-            badge_bg = RL_EMERALD
-        else:
-            badge_text = (
-                "<div align='center'><b><font size='8.5' color='#FFFFFF'>"
-                f"⚠ AUDIT WARNING: Reconciliation Variance ({_xml_escape(currency)} {max_disc:,.2f}) or Formula Exception Detected"
-                "</font></b></div>"
-            )
-            badge_bg = colors.HexColor("#DC2626")
+        # ── What the software checked ───────────────────────────────────────
+        badge_text = (f"<div align='center'><b><font size='8.5' color='#FFFFFF'>{checks_line(metadata, audit_passed)}"
+                      "</font></b></div>")
+        badge_bg = RL_EMERALD if audit_passed else colors.HexColor("#DC2626")
         badge_tbl = Table([[Paragraph(badge_text, cell_bold)]], colWidths=[540])
         badge_tbl.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, -1), badge_bg),
@@ -906,16 +885,15 @@ class ExecutivePackCompiler:
 
             story.append(Spacer(1, 8))
 
-            # ── Quant Reviewer Agent & IC Guardrails ────────────────────────────
+            # ── Automatic review of the results ─────────────────────────────────
             q_rev = quant_review or review_quant_anomalies(engine_output, metadata)
-            q_status = str(q_rev.get("status", "clean")).upper()
             q_anomalies = q_rev.get("anomalies", [])
-            story.append(Paragraph(f"<b>QUANT REVIEWER AGENT &amp; IC GUARDRAILS ({q_status})</b>", section_style))
+            story.append(Paragraph("<b>AUTOMATIC REVIEW OF THE RESULTS</b>", section_style))
             story.append(Spacer(1, 3))
             if not q_anomalies:
                 story.append(
                     Paragraph(
-                        f"<font size='7.5' color='#047857'>✔ {_xml_escape(str(q_rev.get('summary', 'All quantitative diagnostics within institutional guardrails.')))}</font>",
+                        f"<font size='7.5' color='#047857'>✔ {_xml_escape(str(q_rev.get('summary', '')))}</font>",
                         cell_style,
                     )
                 )
@@ -955,14 +933,9 @@ class ExecutivePackCompiler:
             merkle_root = str(metadata.get("merkle_root_sha256") or "")
             root_label = f"{merkle_root[:24]}..." if merkle_root else "not issued"
 
-            inv_status_str = (
-                f"Verified (Max Err: {max_disc:.2e})"
-                if audit_passed
-                else f"Audit Warning (Max Err: {max_disc:.2e})"
-            )
             footer_p = Paragraph(
-                f"<font size='6.5' color='#64748B'><b>Audit certificate ID:</b> {root_label} &nbsp;|&nbsp; "
-                f"<b>Invariants:</b> {inv_status_str} &nbsp;|&nbsp; "
+                f"<font size='6.5' color='#64748B'><b>Certificate ID:</b> {root_label} &nbsp;|&nbsp; "
+                f"<b>{checks_heading(audit_passed)}</b> &nbsp;|&nbsp; "
                 f"<b>Verify a copy:</b> {_xml_escape(verify_address())}</font>",
                 subtitle_style,
             )
@@ -972,7 +945,7 @@ class ExecutivePackCompiler:
                 canvas.saveState()
                 canvas.setFont("Helvetica-Bold", 6.5)
                 canvas.setFillColor(RL_GRAY_TEXT)
-                canvas.drawString(36, 12, f"Audit certificate ID: {root_label} | {inv_status_str} | Verify a copy: {verify_address()}")
+                canvas.drawString(36, 12, f"Certificate ID: {root_label} | {checks_heading(audit_passed)} | Verify a copy: {verify_address()}")
                 canvas.drawRightString(612 - 36, 12, f"Page {doc_obj.page}")
                 canvas.restoreState()
 
@@ -1201,7 +1174,7 @@ class ExecutivePackCompiler:
         # Slide 7: 2D Sensitivity Matrix & Scenario Football Field
         self._slide_7_sensitivity_football_field(prs, metadata, base, dcf_base, dcf_bull, dcf_bear, is_startup, normalized_financials)
 
-        # Slide 8: Automated Audit & Reconciliation Certificate
+        # Slide 8: Model checks
         self._slide_8_audit_certificate(prs, metadata, audit_passed, quant_review=quant_review)
 
         prs.save(pptx_path)
@@ -1352,16 +1325,16 @@ class ExecutivePackCompiler:
         self._add_card(slide, 1.0, 3.2, 11.3, 0.7, bg_color=PPTX_BG_CARD, border_color=PPTX_BORDER_CARD)
         meta_box = slide.shapes.add_textbox(Inches(1.2), Inches(3.3), Inches(10.9), Inches(0.5))
         p_m = meta_box.text_frame.paragraphs[0]
-        is_verified = bool(meta.get("audit_passed", True))
+        passed = bool(meta.get("audit_passed"))
         p_m.text = (
             f"Valuation Date: {meta.get('valuation_date')}   |   "
             f"Accounting Standard: {meta.get('display_standard')}   |   "
             f"Reporting Currency: {meta.get('currency')} ({meta.get('unit')})   |   "
-            f"Model Status: {'Audit Verified' if is_verified else 'Audit Warning — Review Required'}"
+            f"{checks_heading(passed)}"
         )
         p_m.font.size = Pt(9.5)
         p_m.font.bold = True
-        p_m.font.color.rgb = PPTX_EMERALD if is_verified else PPTX_ROSE
+        p_m.font.color.rgb = PPTX_EMERALD if passed else PPTX_ROSE
 
         # 3 Valuation Range Cards
         curr = meta.get("currency", "INR")
@@ -1859,85 +1832,37 @@ class ExecutivePackCompiler:
         ]
         self._add_pptx_table(slide, 7.3, 2.4, 5.0, 3.8, ff_headers, ff_rows, [1.4, 1.2, 1.2, 1.2])
 
-    def _slide_8_audit_certificate(self, prs, meta: dict, audit_passed: bool, quant_review: Optional[dict] = None):
+    def _slide_8_audit_certificate(self, prs, meta: dict, audit_passed: bool, quant_review: Optional[dict] = None) -> None:
+        """What the software checked and what came out, and how to check a copy of the report."""
         slide = self._add_slide(prs)
-        self._add_slide_header(
-            slide,
-            "Automated Audit & Reconciliation Certificate",
-            subtitle="Official Certification of Financial Statement Integrity & Mathematical Equilibrium",
+        self._add_slide_header(slide, "Model checks", subtitle=NOT_AN_AUDIT)
+        accent = PPTX_EMERALD if audit_passed else PPTX_ROSE
+        self._add_card(slide, 1.5, 1.7, 10.3, 4.9, bg_color=PPTX_BG_CARD, border_color=accent)
+
+        # Never print a made-up fingerprint: without a real certificate the slide says so.
+        certificate = str(meta.get("merkle_root_sha256") or "")
+        issued = f"{certificate[:24]}..." if certificate else "not issued"
+        flagged = int((quant_review or {}).get("anomaly_count", 0))
+        checked_at = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        lines = (
+            (checks_heading(audit_passed), 18, True, accent),
+            (f"Company: {meta.get('name')}  |  Accounting standard: {meta.get('display_standard')}", 13, True, PPTX_TEXT_LIGHT),
+            *((f"{check.mark} {check.name}: {check.result}", 13, False, PPTX_TEXT_LIGHT) for check in model_checks(meta)),
+            ("The Excel model, the PDF report and these slides are built from the same results.", 11, False, PPTX_TEXT_MUTED),
+            ("The certificate ID is a fingerprint (SHA-256) of the source figures and the results. If either changes, "
+             "so does the ID.", 11, False, PPTX_TEXT_MUTED),
+            (f"Checked by the ValuCore software on {checked_at}. No auditor has examined these figures.", 11, False,
+             PPTX_TEXT_MUTED),
+            (f"Certificate ID: {issued}  |  Points to review: {flagged}  |  Verify a copy: {verify_address()}", 10, False,
+             PPTX_TEXT_MUTED),
         )
-
-        # Large Certificate Container
-        cert_accent = PPTX_EMERALD if audit_passed else PPTX_ROSE
-        curr_lbl = str(meta.get("currency", "USD"))
-        max_disc_val = float(meta.get("max_discrepancy", 0.0) or 0.0)
-        self._add_card(slide, 1.5, 1.7, 10.3, 5.0, bg_color=PPTX_BG_CARD, border_color=cert_accent)
-
-        # Certificate Badge
-        badge = slide.shapes.add_textbox(Inches(2.0), Inches(1.9), Inches(9.3), Inches(0.4))
-        pb = badge.text_frame.paragraphs[0]
-        if audit_passed:
-            pb.text = f"OFFICIAL AUDIT VERIFIED CERTIFICATION — {curr_lbl} {max_disc_val:,.2f} RECONCILIATION VARIANCE"
-        else:
-            pb.text = f"AUDIT REVIEW REQUIRED — {curr_lbl} {max_disc_val:,.2f} VARIANCE / FORMULA EXCEPTION"
-        pb.font.size = Pt(11)
-        pb.font.bold = True
-        pb.font.color.rgb = cert_accent
-
-        # Certificate Body
-        cb = slide.shapes.add_textbox(Inches(2.0), Inches(2.4), Inches(9.3), Inches(3.2))
-        tfc = cb.text_frame
-        tfc.word_wrap = True
-
-        p0 = tfc.paragraphs[0]
-        p0.text = f"Entity Under Audit: {meta.get('name')}  |  Reporting Standard: {meta.get('display_standard')}"
-        p0.font.size = Pt(13)
-        p0.font.bold = True
-        p0.font.color.rgb = PPTX_TEXT_LIGHT
-
-        pillars = [
-            ("Balance Sheet Equilibrium", f"Assets = Liabilities + Equity check across historical and projected periods (max variance: {curr_lbl} {max_disc_val:,.2f})."),
-            ("Cash Flow Reconciliation", "Closing cash on Cash Flow Statement checked against Balance Sheet cash across all periods."),
-            ("Formula Integrity Verification", "Workbook cells scanned via FormulaChecker for formula syntax and evaluation errors."),
-            ("Cryptographic Audit Ledger", "Output metrics anchored via deterministic SHA-256 Merkle Provenance Chain."),
-            ("Cross-Deliverable Synchronization", "The Excel model, PDF report and PowerPoint deck are built from the same model results."),
-        ]
-
-        for p_title, p_desc in pillars:
-            p_item = tfc.add_paragraph()
-            p_item.text = f"✔ {p_title}: {p_desc}"
-            p_item.font.size = Pt(9.5)
-            p_item.font.color.rgb = PPTX_TEXT_MUTED
-            p_item.space_before = Pt(6)
-
-        merkle_root = str(meta.get("merkle_root_sha256") or "")
-        root_label = f"{merkle_root[:24]}..." if merkle_root else "not issued"
-
-        # Signature & Timestamp Block
-        sig = slide.shapes.add_textbox(Inches(2.0), Inches(5.4), Inches(9.3), Inches(1.1))
-        tfs = sig.text_frame
-        tfs.word_wrap = True
-
-        ps1 = tfs.paragraphs[0]
-        ps1.text = "Verified by: ValuCore Automated Financial Modeling Engine v2.0"
-        ps1.font.size = Pt(9)
-        ps1.font.bold = True
-        ps1.font.color.rgb = PPTX_BLUE
-
-        ps2 = tfs.add_paragraph()
-        ps2.text = f"Audit Timestamp: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S UTC')}  |  Status: {'PASSED (VERIFIED)' if audit_passed else 'WARNING'}"
-        ps2.font.size = Pt(8.5)
-        ps2.font.color.rgb = PPTX_EMERALD if audit_passed else PPTX_ROSE
-
-        ps3 = tfs.add_paragraph()
-        q_status = str((quant_review or {}).get("status", "clean")).upper()
-        q_count = int((quant_review or {}).get("anomaly_count", 0))
-        ps3.text = (
-            f"Audit certificate ID: {root_label} | "
-            f"Quant Reviewer: {q_status} ({q_count} flag(s)) | Verify a copy: {verify_address()}"
-        )
-        ps3.font.size = Pt(8)
-        ps3.font.color.rgb = PPTX_TEXT_MUTED
+        frame = slide.shapes.add_textbox(Inches(2.0), Inches(1.95), Inches(9.3), Inches(4.4)).text_frame
+        frame.word_wrap = True
+        for i, (text, size, bold, colour) in enumerate(lines):
+            paragraph = frame.add_paragraph() if i else frame.paragraphs[0]
+            paragraph.text = text
+            paragraph.font.size, paragraph.font.bold, paragraph.font.color.rgb = Pt(size), bold, colour
+            paragraph.space_after = Pt(10)
 
 
 # ── Standalone Module Functions ──────────────────────────────────────────────

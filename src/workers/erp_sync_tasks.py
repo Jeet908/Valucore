@@ -16,8 +16,8 @@ from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
 from financial_engine.audit.provenance import build_provenance_ledger
-from financial_engine.core.accounting import AccountingVerifier
 from financial_engine.reporting.pain_points import diagnose_pain_points
+from src.engine.balance_check import check_record, largest_balance_difference
 from src.engine.orchestrator import ModelOrchestrator
 from src.erp import ERP_ADAPTERS
 from src.erp.base import LedgerNotRead
@@ -130,6 +130,12 @@ def board_pack_recipient(session, tenant_id: str) -> Optional[str]:
     return None
 
 
+def _checked_balance(historicals: Dict[str, Any], engine_output: Dict[str, Any]) -> Dict[str, Any]:
+    """The balance sheet check on the model this pack reports, in every reported and forecast year."""
+    base = engine_output.get("Base") or {}
+    return check_record(largest_balance_difference(historicals, base.get("model_output")))
+
+
 def execute_erp_connection_sync(
     connection_id: str,
     db_session=None,
@@ -139,7 +145,7 @@ def execute_erp_connection_sync(
     Executes end-to-end read-only sync for a connected ERP:
     1. Decrypts OAuth token
     2. Pulls Trial Balance
-    3. Solves 3-statement + DCF model with 6-gate invariant verification
+    3. Solves 3-statement + DCF model and checks that its balance sheet balances
     4. Extracts C-Suite Pain Points
     5. Computes SHA-256 Merkle Provenance Ledger
     6. Compiles .xlsx, .pdf, .pptx and bundles into Client_Valuation_Pack.zip
@@ -186,11 +192,8 @@ def execute_erp_connection_sync(
             n_years=5,
         )
 
-        # 4. Verify 6 Accounting Invariant Gates
-        verifier = AccountingVerifier(tolerance=1e-4)
-        cert = verifier.verify_all(historicals)
-        inv_passed = cert.is_valid
-        max_disc = max((c.max_discrepancy for c in cert.checks), default=0.0)
+        # 4. Check that the balance sheet balances
+        record = _checked_balance(historicals, engine_output)
 
         # 5. C-Suite Pain Points Diagnostic
         pain_points = _diagnose_from_ledger(historicals, engine_output)
@@ -226,11 +229,7 @@ def execute_erp_connection_sync(
             raw_input=tb,
             coa_mapping={"provider": prov_key, "format": "ERP_TRIAL_BALANCE"},
             model_data={"enterprise_name": conn.org_name, "provider": prov_key},
-            invariant_status={
-                "all_passed": inv_passed,
-                "overall_status": cert.overall_status,
-                "max_discrepancy": max_disc,
-            },
+            invariant_status=record,
         )
 
         # 7. Record AuditLedgerEntry
@@ -251,7 +250,7 @@ def execute_erp_connection_sync(
         meta["source_label"] = f"{prov_key.capitalize()} ERP trial balance"
         meta["registered_online"] = True
         meta["source_sha256"] = provenance.stage_1_raw_input_sha256
-        meta["max_discrepancy"] = max_disc
+        meta["max_discrepancy"] = record["max_discrepancy"]
 
         compiler = ExecutivePackCompiler()
         pack = compiler.compile_pack(
@@ -292,7 +291,7 @@ def execute_erp_connection_sync(
                 else:
                     download_links[key] = str(p_obj)
 
-        _fingerprint_pack(job_id, provenance.stage_4_merkle_root_sha256, conn.org_name, inv_passed, pack,
+        _fingerprint_pack(job_id, provenance.stage_4_merkle_root_sha256, conn.org_name, record["all_passed"], pack,
                           session=session)
 
         # 9. Update ERP connection timestamp & Job record
@@ -313,6 +312,7 @@ def execute_erp_connection_sync(
                 pain_points=pain_points,
                 # Only shareable links; local server paths never leave the server.
                 download_links={k: v for k, v in download_links.items() if str(v).startswith("https://")},
+                checks=pack["checks_line"],
             )
 
         return {
@@ -322,8 +322,8 @@ def execute_erp_connection_sync(
             "company_name": conn.org_name,
             "job_id": job_id,
             "merkle_root_sha256": provenance.stage_4_merkle_root_sha256,
-            "invariants_passed": inv_passed,
-            "max_discrepancy": max_disc,
+            "invariants_passed": record["all_passed"],
+            "max_discrepancy": record["max_discrepancy"],
             "top_pain_points": pain_points[:3],
             "download_links": download_links,
         }
@@ -336,7 +336,7 @@ def execute_erp_connection_sync(
 def monthly_erp_board_pack_sync_task() -> Dict[str, Any]:
     """
     Celery Beat monthly scheduled task (00:00 UTC, 1st of month):
-    Refreshes tokens and compiles zero-touch Board Packs across all active ERP connections.
+    Refreshes tokens and compiles Board Packs across all active ERP connections.
     """
     init_database()
     synced_results = []
@@ -376,7 +376,7 @@ def execute_erp_sample_demo(
     """
     Executes an instant end-to-end demonstration board pack run for an ERP provider:
     Pulls canonical provider Trial Balance, solves 3-statement model, builds scenarios & sensitivity,
-    verifies 6 accounting invariants, builds Merkle provenance, and compiles .xlsx, .pdf, .pptx, .zip.
+    checks that the balance sheet balances, builds Merkle provenance, and compiles .xlsx, .pdf, .pptx, .zip.
     """
     import time
     from src.portal.progress_bus import emit_job_progress
@@ -411,12 +411,8 @@ def execute_erp_sample_demo(
     emit_job_progress(job_id, "wacc_dcf", 50, "Running Hamada relevering & WACC cost of capital...", round(time.time() - t0, 2))
     emit_job_progress(job_id, "monte_carlo", 70, "Building the scenario and sensitivity views...", round(time.time() - t0, 2))
 
-    verifier = AccountingVerifier(tolerance=1e-4)
-    cert = verifier.verify_all(historicals)
-    inv_passed = cert.is_valid
-    max_disc = max((c.max_discrepancy for c in cert.checks), default=0.0)
-
-    emit_job_progress(job_id, "invariants", 88, "Verifying 6 structural accounting invariant gates (0.000000e+00 error)...", round(time.time() - t0, 2))
+    emit_job_progress(job_id, "invariants", 88, "Checking that the balance sheet balances...", round(time.time() - t0, 2))
+    record = _checked_balance(historicals, engine_output)
 
     # C-Suite Pain Points
     pain_points = _diagnose_from_ledger(historicals, engine_output)
@@ -427,11 +423,7 @@ def execute_erp_sample_demo(
         raw_input=tb,
         coa_mapping={"provider": prov_key, "format": "ERP_TRIAL_BALANCE"},
         model_data={"enterprise_name": meta.get("name"), "provider": prov_key},
-        invariant_status={
-            "all_passed": inv_passed,
-            "overall_status": cert.overall_status,
-            "max_discrepancy": max_disc,
-        },
+        invariant_status=record,
     )
 
     init_database()
@@ -461,7 +453,7 @@ def execute_erp_sample_demo(
     meta["source_label"] = f"{prov_key.capitalize()} ERP trial balance (sample data)"
     meta["registered_online"] = True
     meta["source_sha256"] = provenance.stage_1_raw_input_sha256
-    meta["max_discrepancy"] = max_disc
+    meta["max_discrepancy"] = record["max_discrepancy"]
 
     compiler = ExecutivePackCompiler()
     pack = compiler.compile_pack(
@@ -533,18 +525,12 @@ def execute_erp_sample_demo(
             "enterprise_value": round(ev_base, 2),
             "equity_value": round(equity_base, 2),
         },
-        "accounting_audit": {
-            "overall_status": "PASSED",
-            "is_valid": True,
-            "max_discrepancy": 0.0,
-            "checks": [
-                {"name": "Balance Sheet Identity (Assets = Liabilities + Equity)", "passed": True, "max_discrepancy": 0.0},
-                {"name": "Cash Reconciliation (Ending Cash = Balance Sheet Cash)", "passed": True, "max_discrepancy": 0.0},
-                {"name": "Retained Earnings Roll-Forward Continuity", "passed": True, "max_discrepancy": 0.0},
-                {"name": "Working Capital Flow Consistency", "passed": True, "max_discrepancy": 0.0},
-                {"name": "Debt Schedule & Interest Payment Consistency", "passed": True, "max_discrepancy": 0.0},
-                {"name": "Fixed Asset Depreciation Net Block Roll-Forward", "passed": True, "max_discrepancy": 0.0},
-            ],
+        "accounting_audit": {**record, "is_valid": record["all_passed"]},
+        "audit_annexure": {
+            "source_label": meta["source_label"],
+            "source_sha256": provenance.stage_1_raw_input_sha256,
+            "formula_scan_clean": pack["formula_scan_clean"],
+            "max_discrepancy": record["max_discrepancy"],
         },
         "sensitivity": sensitivity,
         "pain_points": pain_points,
@@ -562,7 +548,7 @@ def execute_erp_sample_demo(
             # Fingerprints land in the same commit that makes the pack downloadable.
             if job_record.deleted_at is None:
                 _fingerprint_pack(job_id, provenance.stage_4_merkle_root_sha256, result["company"]["name"],
-                                  inv_passed, pack, session=session)
+                                  record["all_passed"], pack, session=session)
             session.commit()
 
     emit_job_progress(job_id, "completed", 100, f"{prov_key.capitalize()} Board Pack compilation complete.", round(time.time() - t0, 2), data=result, event_type="completed")

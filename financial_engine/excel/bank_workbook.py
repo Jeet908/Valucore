@@ -175,8 +175,8 @@ def _cross_check(ws: Worksheet, row: Mapping[str, int]) -> Dict[str, int]:
     top, ke, g = row["share"] + 2, "Inputs!$B$7", "Inputs!$B$8"
     first, last = col(FIRST), col(LAST)
     _put(ws, f"A{top}", "Profit above the cost of equity")
-    _put(ws, f"A{top + 1}", "Assets net of deposits and other liabilities")
-    _put(ws, f"A{top + 2}", "Balance check: net assets less equity")
+    _put(ws, f"A{top + 1}", "Opening equity plus profit kept")
+    _put(ws, f"A{top + 2}", "Equity check: difference from closing equity")
     for i in range(FORECAST_YEARS):
         c = col(FIRST + i)
         _put(ws, f"{c}{top}", f"={c}{row['profit']}-{ke}*{c}{row['opening']}", AMOUNT)
@@ -188,7 +188,7 @@ def _cross_check(ws: Worksheet, row: Mapping[str, int]) -> Dict[str, int]:
          f"+{last}{row['closing']}*({last}{row['roe']}-{ke})/({ke}-{g})*{last}{row['factor']}", AMOUNT)
     _put(ws, f"A{top + 5}", "Difference between the two methods")
     _put(ws, f"B{top + 5}", f"=ROUND(B{top + 4}-B{row['equity']},6)", AMOUNT)
-    return {"balance": top + 2, "difference": top + 5}
+    return {"equity": top + 2, "difference": top + 5}
 
 
 def _sensitivity_sheet(book: Workbook, model: Any, row: Mapping[str, int]) -> None:
@@ -221,6 +221,7 @@ def _summary_sheet(ws: Worksheet, model: Any, base: Mapping[str, int], ends: Lis
     ws["A1"].value, ws["A1"].font = f"{meta.name} ({meta.ticker})", Font(bold=True, size=14)
     share, both = f"Valuation!B{base['share']}", ",".join(f"Range!B{end['share']}" for end in ends)
     first, last = col(FIRST), col(LAST)
+    gaps = f"Valuation!{first}{checks['equity']}:{last}{checks['equity']}"
     _header(ws, 3, ["Measure", "Result"])
     rows = (
         (f"Value per share ({meta.currency.value})", f"={share}", PER_SHARE),
@@ -232,7 +233,7 @@ def _summary_sheet(ws: Worksheet, model: Any, base: Mapping[str, int], ends: Lis
         ("Price to book at this value", f"=B9/Valuation!{first}{base['opening']}", MULTIPLE),
         ("Cost of equity", "=Inputs!B7", PERCENT),
         ("Average return on equity", "=Accounts!B14", PERCENT),
-        ("Balance check, all forecast years", f"=SUM(Valuation!{first}{checks['balance']}:{last}{checks['balance']})", AMOUNT),
+        ("Equity check, largest difference in any year", f"=MAX(MAX({gaps}),-MIN({gaps}))", AMOUNT),
         ("Difference between the two methods", f"=Valuation!B{checks['difference']}", AMOUNT),
     )
     for r, (label, formula, fmt) in enumerate(rows, start=4):
@@ -240,7 +241,7 @@ def _summary_sheet(ws: Worksheet, model: Any, base: Mapping[str, int], ends: Lis
         _put(ws, f"B{r}", formula, fmt, bold=r == 4)
     notes = [meta.description, METHOD, FADE, *LIMITS, "Blue figures are inputs. Everything else is a formula."]
     if certificate_id:
-        notes.append(f"Audit certificate ID: {certificate_id}")
+        notes.append(f"Certificate ID: {certificate_id}")
     for r, note in enumerate(notes, start=17):
         ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=6)
         ws.cell(row=r, column=1, value=note).alignment = Alignment(wrap_text=True, vertical="top")

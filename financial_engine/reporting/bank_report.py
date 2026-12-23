@@ -11,6 +11,7 @@ import html as html_lib
 from dataclasses import dataclass
 from typing import Any, Dict, List, Sequence
 
+from financial_engine.core.accounting import difference_text
 from financial_engine.reporting.quant_agents import QuantAnomaly, QuantReviewReport
 from financial_engine.valuation.bank_model import (
     FORECAST_YEARS,
@@ -274,8 +275,16 @@ def render_bank_memo(model: Any) -> str:
 
 ## Model checks
 
-Accounting checks: {model.audit_certificate.overall_status}. This is a working aid, not investment advice.
+{_checks_text(model)}
 """
+
+
+def _checks_text(model: Any) -> str:
+    """What the software checked on this bank, and how it came out."""
+    check, = model.audit_certificate.checks
+    return (f"{check.name}: {'passed' if check.passed else 'failed'} (largest difference {difference_text(check.max_discrepancy)}). "
+            "This is an automatic check by the software, not an audit, and it does not cover the bank's own balance sheet. "
+            "This is a working aid, not investment advice.")
 
 
 _CSS = """
@@ -315,8 +324,7 @@ def render_bank_html(model: Any) -> str:
         ("Simulation", _html_table(["Measure", "Result"], r.simulation)),
         ("Points to weigh", f"<ul>{points}</ul>"),
         ("Limits of this valuation", "<ul>" + "".join(f"<li>{esc(x)}</li>" for x in LIMITS) + "</ul>"),
-        ("Model checks", f"<p>Accounting checks: {esc(model.audit_certificate.overall_status)}. "
-                         "This is a working aid, not investment advice.</p>"),
+        ("Model checks", f"<p>{esc(_checks_text(model))}</p>"),
     )
     body = "".join(f"<section><h2>{esc(title)}</h2>{content}</section>" for title, content in sections)
     return f"""<!DOCTYPE html>

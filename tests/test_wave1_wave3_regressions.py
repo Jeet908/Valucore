@@ -134,10 +134,10 @@ def test_wave2_formula_injection_formula_checker_and_audit_authenticity(tmp_path
         normalized_financials=normalized,
         metadata={"name": "AT&T & Co.", "provenance_ledger": prov, "audit_passed": False, "max_discrepancy": 12.5},
     )
-    ws_audit = wb["09_Audit_&_Lineage_Ledger"]
+    ws_audit = wb["09_Audit_Trail"]
     assert merkle_ret == prov.stage_4_merkle_root_sha256
     assert ws_audit["B5"].value == prov.stage_4_merkle_root_sha256
-    assert "DISCREPANCY_DETECTED" in str(ws_audit["B9"].value)
+    assert ws_audit["B9"].value == "Failed (largest difference 12.50)"
 
     xlsx_path = tmp_path / "audit_check.xlsx"
     wb.save(xlsx_path)

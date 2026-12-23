@@ -13,6 +13,7 @@ from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Space
 
 from financial_engine.reporting.bank_report import FADE, LIMITS, METHOD, RATES_TITLE, BankReport, Row
 from src.exporters.audit_annexure import verify_address
+from src.exporters.model_checks import checks_line
 
 PAGE_WIDTH = 540
 TABLE_TEXT = Pt(12)
@@ -57,8 +58,6 @@ def _points(report: BankReport) -> List[str]:
 def build_bank_pdf(compiler: Any, path: str, report: BankReport, meta: dict, audit_passed: bool) -> None:
     certificate = str(meta.get("merkle_root_sha256") or "")
     certificate_label = f"{certificate[:24]}..." if certificate else "not issued"
-    checks = (f"Balance check {float(meta.get('max_discrepancy') or 0.0):.2f}. "
-              f"{'All model checks passed.' if audit_passed else 'Model checks need review.'}")
     bullets = [Paragraph(f"&bull; {escape(text)}", BODY) for text in _points(report)]
     limits = [Paragraph(f"&bull; {escape(text)}", BODY) for text in LIMITS]
     rates = [Paragraph(f"&bull; {escape(text)}", BODY) for text in report.rate_notes]
@@ -68,7 +67,7 @@ def build_bank_pdf(compiler: Any, path: str, report: BankReport, meta: dict, aud
         Paragraph(escape(f"Bank valuation, {meta['valuation_date']}. {meta['display_standard']}. "
                          f"Amounts in {report.unit}."), NOTE),
         Paragraph(escape(f"Source: {source}"), NOTE),
-        Paragraph(escape(checks), NOTE),
+        Paragraph(escape(checks_line(meta, audit_passed)), NOTE),
         Spacer(1, 10),
         _section("Result", _table(["Measure", "Result"], report.headline, 300)),
         _section("Range of value", _table(["Case", "Per share"], report.range_rows, 380), Spacer(1, 3),
@@ -89,7 +88,7 @@ def build_bank_pdf(compiler: Any, path: str, report: BankReport, meta: dict, aud
         canvas.saveState()
         canvas.setFont("Helvetica", 6.5)
         canvas.setFillColor(_MUTED)
-        canvas.drawString(36, 14, f"Audit certificate ID: {certificate_label} | Verify a copy: {verify_address()}")
+        canvas.drawString(36, 14, f"Certificate ID: {certificate_label} | Verify a copy: {verify_address()}")
         canvas.drawRightString(letter[0] - 36, 14, f"Page {doc.page}")
         canvas.restoreState()
 

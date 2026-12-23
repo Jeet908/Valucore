@@ -119,7 +119,7 @@ def run_discovery_pipeline(
         raise ValueError(f"Accounting verification failed for {ticker}!")
 
     if job_id:
-        emit_job_progress(job_id, "invariants", 88, "Verifying 6 structural accounting invariant gates (0.000000e+00 error)...", round(time.time() - t0, 2))
+        emit_job_progress(job_id, "invariants", 88, "Running the accounting checks...", round(time.time() - t0, 2))
 
     if not quiet:
         max_error = max((check.max_discrepancy for check in cert.checks), default=0.0)
@@ -264,7 +264,7 @@ def run_discovery_pipeline(
             "config_json": str(json_config_path),
             "dashboard_html": str(artifacts_dir / f"{ticker_slug}_dashboard.html"),
             "memo_md": str(artifacts_dir / f"{ticker_slug}_investment_memo.md"),
-            "audit_cert_json": str(artifacts_dir / f"{ticker_slug}_audit_certificate.json"),
+            "audit_cert_json": str(artifacts_dir / f"{ticker_slug}_model_checks.json"),
             "engine_a_xlsx": str(artifacts_dir / f"{ticker_slug}_financial_model.xlsx"),
             "pack_xlsx": pack_res.get("xlsx_path"),
             "pack_pdf": pack_res.get("pdf_path"),

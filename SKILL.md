@@ -88,7 +88,7 @@ Compiled via `WorkbookCompiler` using openpyxl with zero hardcoded values in pro
 ### Deliverable 2: 2-Page Executive Valuation Tear-Sheet (`.pdf`)
 Rendered via ReportLab in high-resolution corporate vector format:
 * **Page 1**: Executive summary, transaction overview, key valuation metrics, and valuation football field visual comparison across scenarios.
-* **Page 2**: Comprehensive 5-year 3-statement forecast snapshot, WACC vs TGR sensitivity table, liquidity analysis, and mathematical balance audit verification certificate.
+* **Page 2**: Comprehensive 5-year 3-statement forecast snapshot, WACC vs TGR sensitivity table, liquidity analysis, and the results of the model checks.
 
 ### Deliverable 3: 8-Slide Investor & Board Pitchbook (`.pptx`)
 Built via `python-pptx` with a custom institutional Navy/Slate executive theme:

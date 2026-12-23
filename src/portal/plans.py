@@ -127,7 +127,7 @@ def plan_catalog() -> dict[str, dict[str, object]]:
                 "DCF, comparable companies, LBO and scenario analysis",
                 "Sensitivity table and 10,000-run Monte Carlo range",
                 "Full report pack as one download (.zip)",
-                "Audit certificate tracing every number to its source",
+                "Authenticity certificate in every report, verifiable by anyone",
             ],
         },
         "business": {

@@ -42,6 +42,7 @@ from financial_engine.statements.balance_sheet import (
     build_balance_sheet,
 )
 from financial_engine.valuation.dcf import DCFResult, run_dcf_valuation
+from financial_engine.valuation.bank_model import is_bank_model
 from financial_engine.valuation.terminal import YearAfterForecast
 from financial_engine.valuation.wacc import calculate_wacc, WACCResult
 from financial_engine.benchmarks import region_for_currency
@@ -313,7 +314,7 @@ class FinancialEngine:
             "delta_nwc": working_cap.change_in_nwc,
         }
         verifier = AccountingVerifier()
-        audit_cert = verifier.verify_all(audit_data)
+        audit_cert = verifier.verify_bank(audit_data) if is_bank_model(cfg) else verifier.verify_all(audit_data)
 
         # 11. Run DCF Valuation
         marginal_tax = assump.tax_rate[-1]

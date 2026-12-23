@@ -11,8 +11,8 @@ const RESULT_TEXT = {
     },
 };
 const NOTE_TEXT = {
-    file: "This confirms what went into the model and that the file is unchanged. It does not certify the conclusion of value, which is the valuer’s own.",
-    certificate: "This confirms the certificate exists, not that any particular copy is unchanged. It does not certify the conclusion of value, which is the valuer’s own.",
+    file: "This confirms what went into the model and that the file is unchanged. It is not an audit, and it does not certify the conclusion of value, which is the valuer’s own.",
+    certificate: "This confirms the certificate exists, not that any particular copy is unchanged. It is not an audit, and it does not certify the conclusion of value, which is the valuer’s own.",
 };
 let currentCheck = 0; // only the latest check may change the page
 
@@ -74,7 +74,7 @@ function render(data, checked, fileName) {
         if (data.file_kind) row(rows, "File", data.file_kind);
         row(rows, "Issued on", formatDate(data.issued_at));
         row(rows, "Accounting checks", data.checks_passed ? "Passed" : "Did not all pass");
-        row(rows, "Audit certificate ID", data.certificate_id, true);
+        row(rows, "Certificate ID", data.certificate_id, true);
     } else {
         document.getElementById("result-title").textContent = "No match";
         document.getElementById("result-sub").textContent = fileName

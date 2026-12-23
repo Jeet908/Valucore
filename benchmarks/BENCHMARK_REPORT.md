@@ -1,22 +1,20 @@
-# Open-Source 6-Gate Accounting Invariant Benchmark Report
+# Accounting Checks Benchmark Report
 
-> **Evaluation Timestamp**: `2026-12-07T15:06:10.883111+00:00`  
+> **Evaluation Timestamp**: `2026-12-23T13:09:13.850292+00:00`  
 > **Benchmark Version**: `v2.0.0`  
-> **Sovereign Engine Status**: **100% INVARIANTS PASSED (`0.000000e+00` Balance Sheet Plug)**  
+> **Result**: 18 of 18 accounting checks passed. These are automatic checks by the software, not an audit.  
 
 ---
 
-## 1. Executive Summary & Audit Scorecard
+## 1. Summary
 
-This benchmark compares the **Deterministic ValuCore Quantitative Engine** against an unverified / generic Large Language Model (LLM) financial modeling baseline across **India Ind AS / Schedule III**, **US GAAP**, and **UK / EU IFRS** corporate filings.
+The benchmark builds a model for one sample company under each of **India Ind AS / Schedule III**, **US GAAP** and **UK / EU IFRS**, and runs the six accounting checks on it. The LLM column holds example figures typed into the script: no LLM was run.
 
-| Metric / Audit Check | ValuCore Engine (Deterministic) | Generic LLM Baseline (Unverified) | Advantage |
-| :--- | :---: | :---: | :---: |
-| **Balance Sheet Max Discrepancy** | **`0.000000e+00`** | `~0.185` | **Exact Zero Drift ($Assets \equiv L+E$)** |
-| **6/6 Accounting Invariant Pass Rate** | **`100.0%` (18/18)** | `27.8%` (5/18) | **+66.7% Integrity Guard** |
-| **Excel Formula Errors (`#REF!`/`#DIV/0!`)** | **`0`** | `42` | **Zero Broken References** |
-| **SHA-256 Lineage Cryptographic Coverage** | **`100.0%`** | `0.0%` | **Full Big-4 Provenance Chain** |
-| **Average End-to-End Solve Latency** | **`3.1 ms`** | `2916.67 ms` | **~150x Faster Execution** |
+| Measure | ValuCore Engine | Generic LLM (example figures, not measured) |
+| :--- | :---: | :---: |
+| **Balance Sheet Max Discrepancy** | `0.000000e+00` | `~0.185` |
+| **Accounting checks passed** | 18 of 18 | 5 of 18 |
+| **Average Solve Latency** | `2.59 ms` | `2916.67 ms` |
 
 ---
 
@@ -24,57 +22,57 @@ This benchmark compares the **Deterministic ValuCore Quantitative Engine** again
 
 ### India Ind AS / Schedule III (Ind AS (Schedule III Division II))
 - **Sector / Test Bed**: Indian FMCG & Agribusiness (INR Crores)
-- **Currency & Denomination**: INR Crores (0 forecast periods)
-- **DCF Fair Value**: INR 251.64 (WACC: 11.59%, Enterprise Value: INR 2486.94 Crores)
+- **Currency & Denomination**: INR Crores (8 years checked)
+- **DCF Fair Value**: INR 266.57 (WACC: 11.59%, Enterprise Value: INR 2636.17 Crores)
 
-| Invariant Gate | Check Name | Discrepancy | Result |
-| :---: | :--- | :---: | :---: |
-| Gate | Balance Sheet Balance Identity | `0.000000e+00` | ✅ PASS |
-| Gate | Cash Flow Roll-Forward Identity | `0.000000e+00` | ✅ PASS |
-| Gate | Retained Earnings Roll-Forward | `0.000000e+00` | ✅ PASS |
-| Gate | Fixed Assets Net Block Roll-Forward | `0.000000e+00` | ✅ PASS |
-| Gate | Debt Amortization Roll-Forward | `0.000000e+00` | ✅ PASS |
-| Gate | Working Capital Change Reconciliation | `0.000000e+00` | ✅ PASS |
+| Check | Discrepancy | Result |
+| :--- | :---: | :---: |
+| Balance Sheet Balance Identity | `0.000000e+00` | ✅ PASS |
+| Cash Flow Roll-Forward Identity | `0.000000e+00` | ✅ PASS |
+| Retained Earnings Roll-Forward | `0.000000e+00` | ✅ PASS |
+| Fixed Assets Net Block Roll-Forward | `0.000000e+00` | ✅ PASS |
+| Debt Amortization Roll-Forward | `0.000000e+00` | ✅ PASS |
+| Working Capital Change Reconciliation | `0.000000e+00` | ✅ PASS |
 
-**Regime Comparison**: ValuCore solved with **`0.000000e+00`** error in **`2.29 ms`** vs. LLM drift of **`0.1420`** in **`2740.0 ms`**.
+Solved in `3.94 ms`.
 
 ### US GAAP (US GAAP (FASB ASC 606))
 - **Sector / Test Bed**: Enterprise Cloud & SaaS (USD Millions)
-- **Currency & Denomination**: USD Millions (0 forecast periods)
-- **DCF Fair Value**: USD 131.44 (WACC: 10.78%, Enterprise Value: USD 3135.98 Millions)
+- **Currency & Denomination**: USD Millions (8 years checked)
+- **DCF Fair Value**: USD 137.25 (WACC: 10.78%, Enterprise Value: USD 3281.16 Millions)
 
-| Invariant Gate | Check Name | Discrepancy | Result |
-| :---: | :--- | :---: | :---: |
-| Gate | Balance Sheet Balance Identity | `0.000000e+00` | ✅ PASS |
-| Gate | Cash Flow Roll-Forward Identity | `0.000000e+00` | ✅ PASS |
-| Gate | Retained Earnings Roll-Forward | `0.000000e+00` | ✅ PASS |
-| Gate | Fixed Assets Net Block Roll-Forward | `0.000000e+00` | ✅ PASS |
-| Gate | Debt Amortization Roll-Forward | `0.000000e+00` | ✅ PASS |
-| Gate | Working Capital Change Reconciliation | `0.000000e+00` | ✅ PASS |
+| Check | Discrepancy | Result |
+| :--- | :---: | :---: |
+| Balance Sheet Balance Identity | `0.000000e+00` | ✅ PASS |
+| Cash Flow Roll-Forward Identity | `0.000000e+00` | ✅ PASS |
+| Retained Earnings Roll-Forward | `0.000000e+00` | ✅ PASS |
+| Fixed Assets Net Block Roll-Forward | `0.000000e+00` | ✅ PASS |
+| Debt Amortization Roll-Forward | `0.000000e+00` | ✅ PASS |
+| Working Capital Change Reconciliation | `0.000000e+00` | ✅ PASS |
 
-**Regime Comparison**: ValuCore solved with **`0.000000e+00`** error in **`1.99 ms`** vs. LLM drift of **`0.0980`** in **`3120.0 ms`**.
+Solved in `1.68 ms`.
 
 ### UK / EU IFRS (IFRS (IAS 1 / IAS 7 / IFRS 15))
 - **Sector / Test Bed**: Heavy Industrial & Aerospace (GBP/EUR Millions)
-- **Currency & Denomination**: GBP Millions (0 forecast periods)
-- **DCF Fair Value**: GBP 11.06 (WACC: 9.07%, Enterprise Value: GBP 315.89 Millions)
+- **Currency & Denomination**: GBP Millions (8 years checked)
+- **DCF Fair Value**: GBP 20.11 (WACC: 9.07%, Enterprise Value: GBP 451.59 Millions)
 
-| Invariant Gate | Check Name | Discrepancy | Result |
-| :---: | :--- | :---: | :---: |
-| Gate | Balance Sheet Balance Identity | `0.000000e+00` | ✅ PASS |
-| Gate | Cash Flow Roll-Forward Identity | `0.000000e+00` | ✅ PASS |
-| Gate | Retained Earnings Roll-Forward | `0.000000e+00` | ✅ PASS |
-| Gate | Fixed Assets Net Block Roll-Forward | `0.000000e+00` | ✅ PASS |
-| Gate | Debt Amortization Roll-Forward | `0.000000e+00` | ✅ PASS |
-| Gate | Working Capital Change Reconciliation | `0.000000e+00` | ✅ PASS |
+| Check | Discrepancy | Result |
+| :--- | :---: | :---: |
+| Balance Sheet Balance Identity | `0.000000e+00` | ✅ PASS |
+| Cash Flow Roll-Forward Identity | `0.000000e+00` | ✅ PASS |
+| Retained Earnings Roll-Forward | `0.000000e+00` | ✅ PASS |
+| Fixed Assets Net Block Roll-Forward | `0.000000e+00` | ✅ PASS |
+| Debt Amortization Roll-Forward | `0.000000e+00` | ✅ PASS |
+| Working Capital Change Reconciliation | `0.000000e+00` | ✅ PASS |
 
-**Regime Comparison**: ValuCore solved with **`0.000000e+00`** error in **`5.02 ms`** vs. LLM drift of **`0.1850`** in **`2890.0 ms`**.
+Solved in `2.16 ms`.
 
 ---
 
-## 3. The 6 Accounting Invariant Gates Explained
+## 3. The Six Accounting Checks
 
-1. **Balance Sheet Identity**: Total Assets $\equiv$ Total Liabilities + Total Shareholders' Equity ($A - (L+E) = 0.00$). Zero plug figures allowed.
+1. **Balance Sheet Identity**: Total Assets $\equiv$ Total Liabilities + Total Shareholders' Equity in every year.
 2. **Cash Flow Roll-Forward**: Ending Cash $\equiv$ Opening Cash + Net Cash Flow from Operating, Investing, and Financing activities.
 3. **Retained Earnings Roll-Forward**: Ending Retained Earnings $\equiv$ Opening Retained Earnings + Profit After Tax (PAT) - Dividends Paid.
 4. **Fixed Assets Net Block Roll-Forward**: Ending PP&E $\equiv$ Opening PP&E + Capex - Depreciation.

@@ -938,9 +938,9 @@ def create_enterprise_quote(
         "payment_terms": "Net-30 Corporate Invoicing (NEFT / RTGS / SWIFT)",
         "features": [
             f"{payload.seats} Enterprise Team Member Seats with SAML SSO",
-            "Unlimited Institutional Valuations & DCF Models (0.00 Plug Error)",
+            "Unlimited Institutional Valuations & DCF Models",
             f"Valuations from accounts exported from {payload.erp_system}",
-            "Cryptographic SHA-256 Merkle Provenance Ledger with Big-4 Audit Attestation",
+            "Authenticity certificate in every report, verifiable by anyone",
             "24/7 Dedicated Forward Deployed Financial Architect SLA (99.9% Uptime)",
             "Custom Branded Board Pack Templates (.xlsx, .pdf, .pptx)",
         ],

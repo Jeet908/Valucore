@@ -6,6 +6,7 @@ Renders interactive financial statements, waterfall charts, 2D sensitivity heatm
 import html as html_lib
 import json
 from typing import Any, Dict, Optional
+from financial_engine.core.accounting import difference_text
 from financial_engine.engine import FinancialModel
 
 
@@ -29,6 +30,10 @@ class HTMLDashboardGenerator:
         dcf = m.dcf_result
         mc = m.monte_carlo
         audit = m.audit_certificate
+        checks_text = "Accounting checks passed" if audit.is_valid else "Accounting checks need review"
+        checks_colour = "var(--accent-green)" if audit.is_valid else "var(--accent-red)"
+        balance_difference = max((abs(assets - claims) for assets, claims in zip(
+            m.balance_sheet.total_assets, m.balance_sheet.total_liabilities_and_equity)), default=0.0)
         sens = m.sensitivity
         scenarios = m.scenarios
         comps = m.comps_result
@@ -151,7 +156,7 @@ body {{ background-color: var(--bg-primary); color: var(--text-main); line-heigh
 .header {{ display: flex; justify-content: space-between; align-items: center; padding-bottom: 20px; border-bottom: 1px solid var(--border); margin-bottom: 24px; }}
 .header h1 {{ font-size: 26px; font-weight: 700; color: #fff; }}
 .header .badge {{ display: inline-block; padding: 4px 12px; border-radius: 9999px; font-size: 12px; font-weight: 600; text-transform: uppercase; }}
-.badge-pass {{ background: rgba(52, 211, 153, 0.2); color: #34d399; border: 1px solid #34d399; }}
+.badge-checks {{ color: {checks_colour}; border: 1px solid {checks_colour}; }}
 
 /* KPI Cards */
 .kpi-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 28px; }}
@@ -199,7 +204,8 @@ tr.highlight-row td {{ background: rgba(56, 189, 248, 0.08); font-weight: 600; }
 .audit-list {{ list-style: none; }}
 .audit-item {{ display: flex; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 13px; }}
 .audit-item:last-child {{ border-bottom: none; }}
-.pass-tag {{ color: var(--accent-green); font-weight: 700; }}
+.pass-tag, .fail-tag {{ color: var(--accent-green); font-weight: 700; }}
+.fail-tag {{ color: var(--accent-red); }}
 
 /* Footer */
 .footer {{ text-align: center; margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-muted); }}
@@ -215,7 +221,7 @@ tr.highlight-row td {{ background: rgba(56, 189, 248, 0.08); font-weight: 600; }
       <p style="color: var(--text-muted); font-size: 13px;">{meta.industry} &bull; Currency: {meta.currency_unit}</p>
     </div>
     <div>
-      <span class="badge badge-pass">✓ 100% Zero-Touch Solved & Balanced</span>
+      <span class="badge badge-checks">{checks_text}</span>
     </div>
   </div>
 
@@ -247,9 +253,9 @@ tr.highlight-row td {{ background: rgba(56, 189, 248, 0.08); font-weight: 600; }
       <div class="kpi-sub" style="color: var(--text-muted);">Perpetuity Growth: {dcf.terminal_growth_rate*100:.1f}%</div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-label">Balance Sheet Plug</div>
-      <div class="kpi-value" style="color: var(--accent-green);">0.00</div>
-      <div class="kpi-sub" style="color: var(--accent-green);">Perfect Identity Balance</div>
+      <div class="kpi-label">Largest balance difference</div>
+      <div class="kpi-value" style="color: {checks_colour};">{difference_text(balance_difference)}</div>
+      <div class="kpi-sub" style="color: var(--text-muted);">Assets less liabilities and equity, any year</div>
     </div>
   </div>
 
@@ -285,7 +291,7 @@ tr.highlight-row td {{ background: rgba(56, 189, 248, 0.08); font-weight: 600; }
     <button class="tab-btn" onclick="switchTab('tab-schedules')">Schedules</button>
     <button class="tab-btn" onclick="switchTab('tab-dcf')">DCF & Valuation</button>
     <button class="tab-btn" onclick="switchTab('tab-sim')">Sensitivity & Monte Carlo</button>
-    <button class="tab-btn" onclick="switchTab('tab-audit')">Accounting Audit</button>
+    <button class="tab-btn" onclick="switchTab('tab-audit')">Accounting Checks</button>
   </div>
 
   <!-- TAB 1: Income Statement -->
@@ -640,19 +646,19 @@ tr.highlight-row td {{ background: rgba(56, 189, 248, 0.08); font-weight: 600; }
     </div>
   </div>
 
-  <!-- TAB 7: Accounting Audit -->
+  <!-- TAB 7: Accounting Checks -->
   <div id="tab-audit" class="tab-content">
     <div class="table-wrapper">
-      <h3 style="margin-bottom: 12px; font-size: 15px;">Accounting Identity Verification & Integrity Audit</h3>
+      <h3 style="margin-bottom: 12px; font-size: 15px;">Automatic checks run by the software. This is not an audit.</h3>
       <ul class="audit-list">
-        {''.join(f'<li class="audit-item"><div><strong>{chk.name}</strong><br><span style="font-size:11px; color:var(--text-muted);">{chk.details}</span></div><div><span class="pass-tag">{"✓ PASSED" if chk.passed else "✗ FAILED"}</span> (Max Err: {chk.max_discrepancy:.2e})</div></li>' for chk in audit.checks)}
+        {''.join(f'<li class="audit-item"><div><strong>{chk.name}</strong><br><span style="font-size:11px; color:var(--text-muted);">{chk.details}</span></div><div>{'<span class="pass-tag">✓ PASSED' if chk.passed else '<span class="fail-tag">✗ FAILED'}</span> (Max Err: {chk.max_discrepancy:.2e})</div></li>' for chk in audit.checks)}
       </ul>
     </div>
   </div>
 
   <!-- Footer -->
   <div class="footer">
-    <p>Automated Financial Modeling & Valuation Engine &bull; Production Release 1.0.0 &bull; 100% Autonomous Quantitative Architecture</p>
+    <p>Automated Financial Modeling & Valuation Engine &bull; Production Release 1.0.0</p>
   </div>
 </div>
 

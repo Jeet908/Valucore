@@ -112,8 +112,8 @@ def test_unified_kernel_parity_nvda():
                     )
 
         # Inspect Audit Ledger sheet
-        assert "09_Audit_&_Lineage_Ledger" in wb.sheetnames
-        ws_audit = wb["09_Audit_&_Lineage_Ledger"]
+        assert "09_Audit_Trail" in wb.sheetnames
+        ws_audit = wb["09_Audit_Trail"]
         # Fair value per share in lineage table must match model
         val_found = False
         for r in range(14, 25):

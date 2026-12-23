@@ -16,7 +16,9 @@ from docx.shared import Pt, RGBColor
 
 from financial_engine.reporting.bank_report import FADE as BANK_FADE, METHOD as BANK_METHOD
 from .report_purposes import GENERAL, ReportPurpose
+from financial_engine.core.accounting import difference_text
 from src.exporters.audit_annexure import SCOPE_NOTE as ANNEXURE_SCOPE_NOTE, TITLE as ANNEXURE_TITLE, annexure_rows
+from src.exporters.model_checks import NOT_AN_AUDIT
 
 BRAND_GREEN = RGBColor(0x05, 0x96, 0x69)
 MUTED = RGBColor(0x46, 0x57, 0x4F)
@@ -24,7 +26,7 @@ FILL_IN = RGBColor(0xB4, 0x53, 0x09)
 DOCX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 LIMITING_CONDITIONS = (
-    "Financial information was taken from the uploaded books or public filings named in the audit "
+    "Financial information was taken from the uploaded books or public filings named in the authenticity "
     "certificate and was not audited by the preparer of this report.",
     "Projections are estimates of future performance; actual results will differ and the differences may be material.",
     "The value is stated as at the valuation date and for the stated purpose only, and should not be used for any other purpose.",
@@ -230,7 +232,7 @@ def _valuer_judgements(doc: Document, log: list[Mapping[str, Any]] | None) -> No
     _heading(doc, "Valuer's judgements")
     doc.add_paragraph(
         "The following assumptions were changed from the values calibrated from the company's own history. "
-        "Each change and its reason is recorded in the audit certificate."
+        "The certificate ID covers each change and its reason, so altering one would change the ID."
     )
     table = doc.add_table(rows=1, cols=4)
     table.style = "Light Grid Accent 1"
@@ -270,26 +272,30 @@ def _range(doc: Document, monte_carlo: Mapping[str, Any] | None, currency: str) 
 
 
 def _checks(doc: Document, audit: Mapping[str, Any] | None, merkle_root: str | None) -> None:
-    _heading(doc, "Model integrity and sources")
+    _heading(doc, "Model checks and sources")
+    doc.add_paragraph(NOT_AN_AUDIT)
     audit = audit or {}
-    status = "Passed" if audit.get("is_valid") else str(audit.get("overall_status") or "Not available")
-    rows = [("Accounting checks", status), ("Largest balance difference", f"{_num(audit.get('max_discrepancy')) or 0.0:.2f}")]
+    status = "Passed" if audit.get("is_valid") else "Need review" if audit else "Not available"
+    largest = _num(audit.get("max_discrepancy"))
+    rows = [("Accounting checks", status), ("Largest difference", "Not checked" if largest is None else difference_text(largest))]
     for check in audit.get("checks") or []:
-        rows.append((str(check.get("name", "Check")), "Passed" if check.get("passed") else "Failed"))
+        result = {True: "Passed", False: "Failed"}.get(check.get("passed"), "Not run")
+        rows.append((str(check.get("name", "Check")), result))
     _table(doc, rows, header=("Check", "Result"))
     if merkle_root:
         doc.add_paragraph(
-            "Every figure in the accompanying Excel model is traced to its source. "
-            "The audit certificate is attached as the last annexure to this report."
+            "The accompanying Excel model keeps the source figures and the formulas behind the results. "
+            "The authenticity certificate is attached as the last annexure to this report."
         )
 
 
 def _annexure(doc: Document, result: Mapping[str, Any], generated: str) -> None:
-    """Last page: the audit certificate, built from what the job recorded."""
+    """Last page: the authenticity certificate, built from what the job recorded."""
     meta = {
         **(result.get("audit_annexure") or {}),
         "name": (result.get("company") or {}).get("name"),
         "merkle_root_sha256": result.get("merkle_root_sha256"),
+        "is_bank": bool(result.get("bank_valuation")),
         # Word reports are only built by the hosted service, which records them on download.
         "registered_online": True,
     }

@@ -3,6 +3,7 @@ Investment Committee Executive Memorandum Generator in Markdown.
 Synthesizes DCF, Comps, LBO, Sensitivity, and Monte Carlo findings into an institutional briefing.
 """
 
+from financial_engine.core.accounting import difference_text
 from financial_engine.engine import FinancialModel
 from financial_engine.reporting.quant_agents import review_quant_anomalies
 
@@ -75,14 +76,11 @@ class ExecutiveMemoGenerator:
         )
         qr_status = str(quant_review.get("status", "clean")).upper()
         qr_anomalies = quant_review.get("anomalies", [])
-        qr_lines = (
-            "\n".join(
-                f"* **[{a['severity']}] {a['title']} ({a['metric']}):** {a['recommendation']}"
-                for a in qr_anomalies
-            )
-            if qr_anomalies
-            else "* **CLEAN:** All quantitative diagnostics (WACC, Terminal Value share, Perpetuity spread, and Working Capital) are within institutional guardrails."
+        qr_lines = "\n".join(
+            f"* **[{a['severity']}] {a['title']} ({a['metric']}):** {a['recommendation']}" for a in qr_anomalies
         )
+        checks_passed = sum(check.passed for check in audit.checks)
+        largest_difference = max((check.max_discrepancy for check in audit.checks), default=0.0)
 
         rate_sources = "".join(f"\n* {note}" for note in meta.notes)
         rate_sources = f"\n**Where the rates come from:**\n{rate_sources}\n" if rate_sources else ""
@@ -90,22 +88,22 @@ class ExecutiveMemoGenerator:
         md = f"""# INVESTMENT COMMITTEE MEMORANDUM
 
 **TO:** Investment Committee & Senior Leadership  
-**FROM:** Lead Principal Financial Architect & Quantitative Engineer  
+**FROM:** ValuCore automated valuation software  
 **DATE:** Automated Valuation Engine Run  
-**SUBJECT:** Comprehensive Valuation & 3-Statement Model Audit: **{meta.name} ({meta.ticker})**  
+**SUBJECT:** Valuation & 3-Statement Model: **{meta.name} ({meta.ticker})**  
 
 ---
 
 ## 1. Executive Summary & Recommendation
 
-The Automated Financial Modeling & Valuation Engine has completed a 100% zero-touch, rigorous valuation and 3-statement reconciliation of **{meta.name}**. 
+This valuation of **{meta.name}** was prepared by software from the figures named under Source. No auditor has examined them.
 
 * **Implied Fair Value per Share:** **{meta.currency.value} {dcf.value_per_share:.0f}**
 * **Current Market Price:** {meta.currency.value} {curr_p:.0f}
 * **Projected Upside / (Downside):** **{"+" if upside >= 0 else ""}{upside:.1f}%**
 * **Implied Enterprise Value:** {meta.currency.value} {dcf.enterprise_value:,.1f} {meta.currency_unit.split()[-1]}
 * **Implied Equity Value:** {meta.currency.value} {dcf.equity_value:,.1f} {meta.currency_unit.split()[-1]}
-* **Accounting Model Integrity:** **100% VERIFIED** (Assets == Liabilities + Equity with 0.00 discrepancy across all historical and 5 forecast years).
+* **Accounting checks:** {checks_passed} of {len(audit.checks)} passed (largest difference {difference_text(largest_difference)}). See section 6.
 * **Source / Mapping:** {meta.description}
 
 | Metric | Base DCF | {comps_label} | Sponsor LBO (5-Yr) | Monte Carlo Median | Prob-Weighted Scenario |
@@ -185,7 +183,7 @@ A 10,000-run Monte Carlo simulation incorporating normal volatility on WACC (sig
 
 ---
 
-## 6. Accounting Audit & Zero-Plug Invariant Attestation
+## 6. Accounting checks
 
 ```
 {audit.summary()}
@@ -193,12 +191,12 @@ A 10,000-run Monte Carlo simulation incorporating normal volatility on WACC (sig
 
 ---
 
-## 7. Quant Reviewer Agent & IC Guardrails ({qr_status})
+## 7. Automatic review ({qr_status})
 
 {quant_review.get("summary", "")}
 
 {qr_lines}
 
-**Conclusion:** The financial model is completely self-balancing, robust against stochastic stress testing, and verified ready for institutional deployment.
+**Before you rely on this:** sections 6 and 7 are automatic checks run by the software, not an audit. Review the inputs and assumptions yourself.
 """
         return md

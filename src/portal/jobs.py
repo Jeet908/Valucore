@@ -818,15 +818,15 @@ def verify_audit_ledger_by_job(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """
-    Public Big-4 verifiability endpoint.
-    Returns the deterministic SHA-256 Merkle Provenance Tree and 6-gate invariant status.
+    Public look-up of the record kept for a job.
+    Returns its SHA-256 fingerprints and how its accounting checks came out.
     Accepts browser session or scoped API key (audit:read).
     """
     entry = get_audit_ledger_entry(db, job_id=job_id)
     if entry is None:
         raise HTTPException(
             status_code=404,
-            detail=f"Cryptographic audit record not found for job {job_id}.",
+            detail=f"No record was found for job {job_id}.",
         )
 
     if audit_auth:
@@ -862,9 +862,9 @@ def verify_audit_ledger_by_job(
         "lineage_nodes_count": len(manifest.get("lineage_nodes", [])),
         "created_at": entry.created_at.isoformat() if entry.created_at else None,
         "attestation": (
-            "Cryptographically verified against tamper-evident SHA-256 Merkle ledger"
+            "This certificate ID was recorded when the report was made, and its checks passed. This is not an audit."
             if is_verified
-            else "Audit record found but invariant attestation failed or is incomplete"
+            else "A record exists, but its checks did not all pass or were not recorded."
         ),
     }
 
@@ -875,7 +875,7 @@ def verify_audit_ledger_by_hash(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """
-    Validates any hash (Merkle root or raw input SHA-256) against the immutable audit ledger.
+    Looks up any hash (Merkle root or raw input SHA-256) among the recorded ones.
     """
     target_hash = (payload.merkle_root_sha256 or payload.hash or "").strip().lower()
     if not target_hash:
@@ -886,7 +886,7 @@ def verify_audit_ledger_by_hash(
         return {
             "verified": False,
             "query_hash": target_hash,
-            "message": "Hash not found in immutable audit ledger. The artifact may have been modified or originates from an unverified source.",
+            "message": "No record has this fingerprint. The file may have been changed, or it was not made by ValuCore.",
         }
 
     manifest = json.loads(entry.lineage_manifest_json or "{}")

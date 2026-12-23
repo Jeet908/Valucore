@@ -21,7 +21,8 @@ from financial_engine.engine import FinancialEngine
 from financial_engine.benchmarks import region_for_currency
 from financial_engine.reporting.pain_points import diagnose_pain_points
 from financial_engine.valuation.bank_model import is_bank_model
-from src.engine.upload_whatif import BALANCE_TOLERANCE, diagnose_upload, load_upload_model, solve_base, solve_what_if
+from src.engine.balance_check import BALANCE_TOLERANCE
+from src.engine.upload_whatif import diagnose_upload, load_upload_model, solve_base, solve_what_if
 from src.mesh.regulatory_mesh import get_live_benchmark_multiples
 
 from .database import (

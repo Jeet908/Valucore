@@ -1,6 +1,6 @@
 """
 Automated Financial Modeling & Valuation Engine.
-A production-ready, 100% zero-touch quantitative financial modeling framework.
+A quantitative financial modeling framework.
 """
 
 from financial_engine.core.types import (

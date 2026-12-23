@@ -49,13 +49,12 @@ def _review_lines(preview: Mapping[str, Any]) -> list[str]:
     review = preview.get("quant_review") or {}
     anomalies = review.get("anomalies") or []
     lines = ["## Checks", ""]
-    lines.append(f"- Model audit (balance sheet balances in every year, Excel has no formula errors): {'passed' if preview.get('audit_passed') else 'FAILED'}")
+    lines.append(f"- Model checks (balance sheet balances in every year, Excel has no formula errors): {'passed' if preview.get('audit_passed') else 'FAILED'}")
     if not anomalies:
-        lines.append("- Quantitative review: nothing flagged")
+        lines.append("- Automatic review of the results: nothing flagged")
     for item in anomalies:
         lines.append(f"- {item.get('severity', 'NOTE')}: {item.get('title', '')} ({item.get('metric', '')}). {item.get('recommendation', '')}")
-    lines.append("")
-    return lines
+    return [*lines, "", "These are automatic checks run by the software, not an audit.", ""]
 
 
 def build_upload_memo(name: str, currency: str, preview: Mapping[str, Any], unit: str = "",
@@ -85,7 +84,7 @@ def build_upload_memo(name: str, currency: str, preview: Mapping[str, Any], unit
         *(["## Worked out or assumed", "", *(f"- {note}" for note in notes), ""] if notes else []),
         *_review_lines(preview),
         "Method: five-year DCF of free cash flow to the firm, CAPM cost of equity, Gordon terminal value. "
-        "See the Excel model for every assumption and the audit certificate for the data fingerprint.",
+        "See the Excel model for every assumption and the authenticity certificate for the data fingerprint.",
         "",
     ]
     return "\n".join(lines)

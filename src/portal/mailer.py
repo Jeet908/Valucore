@@ -94,8 +94,9 @@ def send_monthly_board_pack_email(
     company_name: str,
     pain_points: list[dict[str, Any]] | None,
     download_links: dict[str, str],
+    checks: str,
 ) -> bool:
-    """Sends automated monthly Board Pack email alert with top 3 C-Suite pain points."""
+    """Emails the monthly Board Pack with up to three points to look at and what the software's checks found."""
     if not email_delivery_configured():
         logger.info("[MOCK EMAIL] Monthly Board Pack generated for %s (recipient %s).", company_name, recipient)
         return True
@@ -108,28 +109,29 @@ def send_monthly_board_pack_email(
             remedy = p.get("growth_prescription", "Review capital allocation")
             pain_lines.append(f"{idx}. [{category}] {summary}\n   Action: {remedy}")
     else:
-        pain_lines.append("No critical operational anomalies detected. Financial equilibrium verified.")
+        pain_lines.append("No points were flagged.")
 
     pains_formatted = "\n".join(pain_lines)
     links_formatted = "\n".join(f"- {k}: {v}" for k, v in download_links.items())
 
-    subject = f"Executive Board Pack & Valuation Attestation — {company_name}"
+    subject = f"Board Pack and valuation: {company_name}"
     body = f"""Dear Executive Leadership,
 
-Your zero-touch monthly Board Pack and institutional valuation report for {company_name} has been synchronized from your connected ERP and verified under GAAP / Ind AS standards.
+Your monthly Board Pack and valuation report for {company_name} is ready. It was built from the accounts in your connected accounting system.
 
-TOP 3 C-SUITE PAIN POINTS & DIAGNOSTIC PRESCRIPTIONS:
+POINTS TO LOOK AT:
 ------------------------------------------------------
 {pains_formatted}
 
-DOWNLOAD INSTITUTIONAL ARTIFACTS:
+DOWNLOADS:
 ------------------------------------------------------
 {links_formatted}
 
-All calculations have passed 6/6 structural accounting invariant gates with Max Discrepancy: 0.000000e+00.
+{checks}.
+These are automatic checks run by the software, not an audit of the accounts.
 
 Sincerely,
-ValuCore Autonomous Financial Intelligence
+ValuCore
 """
     try:
         send_email(recipient, subject, body)

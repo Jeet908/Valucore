@@ -23,7 +23,7 @@ def test_gtm_4_agent_pipeline_dry_run_and_idempotent_dispatch(tmp_path: Path, mo
 
     messages = OutreachComposerAgent().compose(firms, proof, "https://valucore.onrender.com")
     assert len(messages) == 5
-    assert "0.000000e+00" in messages[0]["subject"]
+    assert "largest difference 0.00" in messages[0]["body"]
 
     # Test with explicit contact_email + mocked SMTP send_email
     targets_file = tmp_path / "targets.json"

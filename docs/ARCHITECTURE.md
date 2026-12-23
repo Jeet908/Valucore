@@ -30,10 +30,10 @@ The **Automated Financial Modeling & Valuation Engine** is an institutional-grad
 |  +---------------------------+                            |                       |
 |                                                           v                       |
 |                                      +-----------------------------------------+  |
-|                                      |      ACCOUNTING INTEGRITY AUDITOR       |  |
+|                                      |           ACCOUNTING CHECKS             |  |
 |                                      | - Total Assets == Total Liab + Equity   |  |
-|                                      | - Cash Roll-Forward Verification        |  |
-|                                      | - 0.00 Discrepancy Tolerance Enforcement|  |
+|                                      | - Cash Roll-Forward                     |  |
+|                                      | - Largest difference allowed: 0.0001    |  |
 |                                      +-----------------------------------------+  |
 |                                                           |                       |
 |                                                           v                       |
@@ -60,7 +60,7 @@ The **Automated Financial Modeling & Valuation Engine** is an institutional-grad
 |  - Live-Formula Excel Workbook (.xlsx) with Conditional Formatting Heatmaps       |
 |  - Standalone Responsive Interactive HTML5/CSS3 Dashboard (dashboard.html)        |
 |  - Investment Committee Executive Memorandum (investment_memo.md)                 |
-|  - Accounting Audit Certificate (audit_certificate.json & report.md)               |
+|  - Results of the Accounting Checks (model_checks.json)                           |
 |  - Structured Quantitative Valuation Payload (valuation_output.json)              |
 +-----------------------------------------------------------------------------------+
 ```
@@ -73,7 +73,7 @@ The codebase is organized into clean, single-responsibility modules:
 
 ### `financial_engine.core`
 * `types.py`: Immutable dataclasses and enums (`CompanyMetadata`, `HistoricalFinancials`, `ProjectionAssumptions`, `ValuationInputs`).
-* `accounting.py`: Verifies six structural accounting identities with machine-precision tolerance (`1e-4`).
+* `accounting.py`: Checks six accounting identities, or one for a bank, to within `1e-4`.
 * `config.py`: High-level configuration serializer and deserializer.
 * `exceptions.py`: Custom domain exceptions (`AccountingIdentityViolation`, `ValuationDivergenceError`).
 
@@ -107,4 +107,4 @@ The codebase is organized into clean, single-responsibility modules:
 ### `financial_engine.reporting`
 * `html_dashboard.py`: Single-file responsive dashboard with statement viewer, valuation bridge, and interactive charts.
 * `executive_memo.py`: Investment committee markdown memorandum.
-* `audit_report.py`: Invariant validation attestation.
+* `audit_report.py`: Results of the six accounting checks.

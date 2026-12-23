@@ -11,10 +11,10 @@ from typing import Any
 
 from discover_and_run import run_discovery_pipeline
 from financial_engine.audit.provenance import LineageNode, SourceFact, build_provenance_ledger
-from financial_engine.reporting.bank_report import review_bank
 from financial_engine.reporting.quant_agents import review_quant_anomalies
 from financial_engine.valuation.bank_model import BankValueUndefined, bank_summary, is_bank_model
 from src.cli import process_file
+from src.engine.balance_check import check_record
 from src.engine.history import AccountsIncomplete
 from src.engine.upload_sensitivity import page_figures
 from src.engine.upload_whatif import save_upload_model
@@ -148,6 +148,7 @@ def live_scrape_task(
             registered_online=True,
         )
         model = pipeline["engine_a_model"]
+        pack = pipeline.get("engine_b_pack") or {}
         listed = pipeline["company"]
         if listed.get("model_archetype", "corporate") != "advisory_partnership" and float(model.value_per_share) <= 0:
             raise NoPositiveValue(f"The valuation gives {listed.get('ticker')} no positive value per share.")
@@ -164,13 +165,13 @@ def live_scrape_task(
             "pptx_pitchbook": paths["pack_pptx"],
         }
 
-        # Strict 6-gate invariant verification
+        # The largest difference any of the engine's accounting checks found
         max_disc = max(
             (check.max_discrepancy for check in model.audit_certificate.checks),
             default=0.0,
         )
         if not model.audit_certificate.is_valid:
-            logger.warning("Audit certificate invalid for job %s: max disc = %e", job_id, max_disc)
+            logger.warning("Accounting checks did not all pass for job %s: max disc = %e", job_id, max_disc)
 
         s3_keys: dict[str, str] = {}
         download_links: dict[str, str] = {}
@@ -319,7 +320,7 @@ def live_scrape_task(
             "audit_annexure": {
                 "source_label": source_label_for(company),
                 "source_sha256": provenance.stage_1_raw_input_sha256,
-                "formula_scan_clean": (pipeline.get("engine_b_pack") or {}).get("formula_scan_clean"),
+                "formula_scan_clean": pack.get("formula_scan_clean"),
                 "max_discrepancy": max_disc,
             },
             "bank_valuation": bank_valuation_summary,
@@ -355,21 +356,8 @@ def live_scrape_task(
             },
             # Working-capital advice and DuPont leverage do not describe a bank.
             "pain_points": None if bank else getattr(model, "pain_points", None),
-            "quant_review": review_bank(model) if bank else review_quant_anomalies(
-                {
-                    "Base": {
-                        "wacc": float(model.wacc),
-                        "dcf": {
-                            "enterprise_value": float(model.enterprise_value),
-                            "pv_tv": float(getattr(model.dcf_result, "pv_terminal_value", getattr(model.dcf_result, "pv_tv", 0.0))),
-                            "terminal_growth_rate": float(getattr(model.dcf_result, "terminal_growth_rate", 0.025)),
-                            "beta": float(getattr(model, "beta", 1.0)),
-                        },
-                    }
-                },
-                meta={"data_tier": company.get("data_tier", "")},
-                pain_points=getattr(model, "pain_points", None),
-            ),
+            # The review printed in the report, so the page cannot say otherwise.
+            "quant_review": (pack.get("preview") or {}).get("quant_review"),
             "sensitivity": sensitivity_out,
             "monte_carlo": monte_carlo_out,
             "dupont_roe": None if bank else getattr(model, "dupont_roe", None),
@@ -460,9 +448,9 @@ def generate_pack_task(
         )
         emit_job_progress(job_id, "wacc_dcf", 50, "Running Hamada relevering & WACC cost of capital...", 1.4)
         emit_job_progress(job_id, "monte_carlo", 70, "Simulating 10,000 Monte Carlo stochastic scenarios...", 2.1)
-        emit_job_progress(job_id, "invariants", 88, "Verifying 6 structural accounting invariant gates (0.000000e+00 error)...", 2.8)
+        emit_job_progress(job_id, "invariants", 88, "Checking that the balance sheet balances...", 2.8)
         emit_job_progress(job_id, "compilation", 96, "Compiling synchronized .xlsx, .pdf, .pptx deliverables...", 3.2)
-        # Persist the model's own inputs + parity artifacts (audit_certificate.json, investment_memo.md, valuation_output.json)
+        # Persist the model's own inputs + parity artifacts (model_checks.json, investment_memo.md, valuation_output.json)
         norm_obj = pack.get("normalized")
         meta = pack.get("metadata") or {}
         eng_out = pack.get("engine_output") or {}
@@ -478,7 +466,7 @@ def generate_pack_task(
 
         # Write parity JSON & Markdown deliverables into client_outbox
         output_dir.mkdir(parents=True, exist_ok=True)
-        audit_json_path = output_dir / "audit_certificate.json"
+        audit_json_path = output_dir / "model_checks.json"
         memo_md_path = output_dir / "investment_memo.md"
         val_json_path = output_dir / "valuation_output.json"
         try:
@@ -549,46 +537,17 @@ def generate_pack_task(
         base_eng = eng_out.get("Base") or eng_out.get("base") or {}
         mo = base_eng.get("model_output")
 
-        # 6-Gate Structural Invariant Verification Audit against actual model output
-        pack_cert = pack.get("audit_certificate")
-        if pack_cert is not None and hasattr(pack_cert, "checks"):
-            bs_checks = [
-                {"name": c.name, "passed": bool(c.passed), "max_discrepancy": round(float(c.max_discrepancy), 6)}
-                for c in pack_cert.checks
-            ]
-            max_disc = max((float(c.max_discrepancy) for c in pack_cert.checks), default=0.0)
-            all_passed = bool(pack_cert.is_valid)
-        else:
-            bs_checks = []
-            max_disc = 0.0
-            all_passed = True
-            if mo and hasattr(mo, "bs_total_assets") and hasattr(mo, "bs_total_liab_equity") and mo.bs_total_assets:
-                for ta, tle in zip(mo.bs_total_assets, mo.bs_total_liab_equity):
-                    diff = abs(float(ta) - float(tle))
-                    if diff > max_disc:
-                        max_disc = diff
-                bs_passed = max_disc < 1e-4
-                if not bs_passed:
-                    all_passed = False
-                bs_checks.append({"name": "Balance Sheet Identity (Assets = Liabilities + Equity)", "passed": bs_passed, "max_discrepancy": round(max_disc, 6)})
-            else:
-                all_passed = False
-                bs_checks.append({"name": "Balance Sheet Identity (Assets = Liabilities + Equity)", "passed": False, "max_discrepancy": None})
-
-        accounting_audit = {
-            "overall_status": "PASSED" if all_passed else "DISCREPANCY_DETECTED",
-            "is_valid": all_passed,
-            "max_discrepancy": max_disc,
-            "checks": bs_checks,
-        }
+        # The balance sheet check, as the pack recorded it.
+        record = pack.get("balance_record") or check_record(None)
+        accounting_audit = {**record, "is_valid": record["all_passed"]}
         try:
             audit_json_path.write_text(
                 json.dumps(
                     {
                         "status": accounting_audit["overall_status"],
-                        "is_valid": all_passed,
-                        "max_discrepancy": max_disc,
-                        "checks": bs_checks,
+                        "is_valid": record["all_passed"],
+                        "max_discrepancy": record["max_discrepancy"],
+                        "checks": record["checks"],
                         "job_id": job_id,
                         "company": meta.get("name"),
                     },
@@ -597,7 +556,7 @@ def generate_pack_task(
                 encoding="utf-8",
             )
         except Exception as exc:
-            logger.warning("Non-fatal: could not write audit_certificate.json for %s: %s", job_id, exc)
+            logger.warning("Non-fatal: could not write model_checks.json for %s: %s", job_id, exc)
 
         # Build 4-Stage Cryptographic SHA-256 Provenance Ledger using real audit state
         raw_bytes = b""
@@ -609,12 +568,6 @@ def generate_pack_task(
         coa_map = pack.get("coa_mapping_report") or {
             "format": Path(input_path).suffix,
             "standard": "GL_CHART_OF_ACCOUNTS",
-        }
-        inv_dict = {
-            "all_passed": all_passed,
-            "overall_status": accounting_audit["overall_status"],
-            "max_discrepancy": max_disc,
-            "checks": bs_checks,
         }
         provenance = pack.get("provenance_ledger")
         if provenance is None:
@@ -631,7 +584,7 @@ def generate_pack_task(
                     "equity_value": float(preview.get("equity_base", 0.0)),
                     "value_per_share": float(preview.get("price_per_share", 0.0)),
                 },
-                invariant_status=inv_dict,
+                invariant_status=record,
             )
         with database.SessionLocal() as db:
             existing_entry = db.query(AuditLedgerEntry).filter(AuditLedgerEntry.job_id == job_id).first()
@@ -716,7 +669,7 @@ def generate_pack_task(
                 "source_sha256": provenance.stage_1_raw_input_sha256,
                 "source_hash_unavailable": bool((pack.get("metadata") or {}).get("source_hash_unavailable")),
                 "formula_scan_clean": pack.get("formula_scan_clean"),
-                "max_discrepancy": max_disc,
+                "max_discrepancy": record["max_discrepancy"],
             },
             "company": {
                 "name": company_name,
