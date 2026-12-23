@@ -9,7 +9,7 @@ from src.exporters.tabs.tab_04_balance_sheet import add_zero_check
 from src.exporters.workbook_spec import BALANCE, CASH, FIRST_COLUMN, INCOME, SCHEDULES, WorkbookSpec
 
 LABELS = {
-    5: "OPERATING ACTIVITIES", 6: "Net Income", 7: "Add: D&A", 8: "Change in Working Capital", 9: "CFO",
+    5: "OPERATING ACTIVITIES", 6: "Net Income", 7: "Add: D&A", 8: "Change in Working Capital & Other Liabilities", 9: "CFO",
     11: "INVESTING ACTIVITIES", 12: "CapEx", 13: "CFI", 15: "FINANCING ACTIVITIES", 16: "Debt Repayment",
     17: "Dividends Paid", 18: "CFF", 20: "Net Change in Cash", 21: "Opening Cash", 22: "Ending Cash",
     24: "CASH BRIDGE CHECK",
@@ -29,7 +29,7 @@ def build_cash_flow(wb, engine_output: dict, spec: WorkbookSpec):
     for c in range(spec.first_projected, spec.last_column + 1):
         x, before = col(c), col(c - 1)
         formulas = {
-            6: f"='{INCOME}'!{x}18", 7: f"='{INCOME}'!{x}13", 8: f"=-'{SCHEDULES}'!{x}10", 9: f"=SUM({x}6:{x}8)",
+            6: f"='{INCOME}'!{x}18", 7: f"='{INCOME}'!{x}13", 8: f"='{SCHEDULES}'!{x}11-'{SCHEDULES}'!{x}10", 9: f"=SUM({x}6:{x}8)",
             12: f"=-'{SCHEDULES}'!{x}14", 13: f"={x}12",
             16: f"=-'{SCHEDULES}'!{x}20", 17: f"=-'{INCOME}'!{x}18*{yearly('payout', x)}", 18: f"={x}16+{x}17",
             20: f"={x}9+{x}13+{x}18", 21: f"={before}22", 22: f"={x}21+{x}20",

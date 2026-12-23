@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.ingestion.live_web_scraper import DOMAIN_CATALOG, LiveDataUnavailable, LiveWebScraper
+from src.ingestion.live_web_scraper import DOMAIN_CATALOG, LiveDataUnavailable, LiveWebScraper, split_payables
 from src.portal import database
 from src.portal.database import APIUsageEvent, Job, init_database, record_api_usage
 from src.portal.plans import monthly_usage
@@ -59,7 +59,7 @@ def test_offline_reuses_real_cached_filings_and_dates_them(offline, tmp_path):
     for kwargs in ({"ticker": "MCD"}, {"domain": "All Global Sectors (Active Universe)"}):
         company, _, _ = scraper.discover_and_extract(**kwargs)
         assert company["ticker"] == "MCD"
-        assert company["historicals"] == real["historicals"]
+        assert company["historicals"] == split_payables(real["historicals"])
         assert company["data_source"].startswith("Yahoo Finance annual statements and quote, fetched 20")
 
 
@@ -227,7 +227,7 @@ def test_data_lake_lookup_uses_the_jobs_own_cache(offline, tmp_path):
     scraper._save_cached_company(entity["ticker"], {**_real(), "ticker": entity["ticker"]})
     company, _, _ = scraper.discover_and_extract(entity_id=entity["entity_id"])
     assert company["ticker"] == entity["ticker"]
-    assert company["historicals"] == _real()["historicals"]
+    assert company["historicals"] == split_payables(_real()["historicals"])
 
 
 def test_hydrate_endpoint_reports_unavailable_data(offline):

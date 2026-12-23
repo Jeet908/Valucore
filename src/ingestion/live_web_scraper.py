@@ -250,6 +250,22 @@ def latest_days(balances: List[float], flows: List[float]) -> float:
     return round(min(MAX_WORKING_CAPITAL_DAYS, days), 1)
 
 
+def split_payables(histories: Dict[str, List[float]]) -> Dict[str, List[float]]:
+    """Keep supplier bills as payables and move everything else owed, except debt, to other liabilities.
+
+    Filings arrive, and older cache files are saved, with every non-debt liability under payables.
+    Forecast as days of cost, amounts such as deferred revenue or tax due then look like supplier
+    bills being paid off or run up. With no cost of sales there are no days to forecast from, so the
+    bills are kept with the rest.
+    """
+    if "other_liabilities" in histories or "reported_accounts_payable" not in histories:
+        return histories
+    owed = histories["payables"]
+    has_costs = histories["cogs"][-1] > 0
+    bills = [min(bill, total) if has_costs else 0.0 for bill, total in zip(histories["reported_accounts_payable"], owed)]
+    return {**histories, "payables": bills, "other_liabilities": [round(t - b, 6) for t, b in zip(owed, bills)]}
+
+
 class LiveWebScraper:
     """
     Autonomous multi-source financial scraper and dual-format output generator.
@@ -280,6 +296,7 @@ class LiveWebScraper:
             if max_age_hours > 0 and cached_ts > 0 and (time.time() - cached_ts) > max_age_hours * 3600.0:
                 return None
             data = {k: payload[k] for k in FILING_KEYS if k in payload}
+            data["historicals"] = split_payables(data["historicals"])
             if not payload.get("_beta_reported") and data.get("beta") in ASSUMED_BETAS:
                 del data["beta"]
             if "beta" in data and not data.get("beta_source"):  # saved before betas were measured
@@ -718,6 +735,7 @@ class LiveWebScraper:
             "inventory": inv,
             "net_fixed_assets": nfa,
             "payables": pay,
+            "other_liabilities": [0.0] * n_years,
             "debt": debt,
             "share_capital": sc,
             "retained_earnings": re_reconciled,
@@ -978,7 +996,7 @@ class LiveWebScraper:
             "beta_source": beta.source,
             "beta_is_assumed": found_beta is None,
             "years": years,
-            "historicals": histories,
+            "historicals": split_payables(histories),
             "data_source": "Yahoo Finance annual statements and current quote",
         })
         return company
@@ -1014,12 +1032,15 @@ class LiveWebScraper:
         avg_emp = sum(hist["employee_costs"]) / sum(revs)
         avg_oth = sum(hist["other_expenses"]) / sum(revs)
 
-        # Days metrics anchored on the latest actual year. The balances carried here
-        # aggregate other current items, so a generic cap (e.g. 120 days) forces an
-        # artificial one-year swing in working capital and distorts year-1 free cash flow.
+        # Days metrics anchored on the latest actual year: a generic cap (e.g. 120 days) would force
+        # an artificial one-year swing in working capital and distort year-1 free cash flow.
         avg_ar_days = latest_days(hist["receivables"], revs)
         avg_inv_days = latest_days(hist["inventory"], hist["cogs"])
         avg_ap_days = latest_days(hist["payables"], hist["cogs"])
+
+        # Prepayments, accruals and tax due rise with sales. An insurer's are reserves held against
+        # claims, not cash its owners can take out, so those stay at their latest balance.
+        owed_follows_sales = "insurance" not in str(c["industry"]).lower()
 
         # Capex & depr %
         capex_pct = sum(hist["capex"]) / max(1.0, sum(revs))
@@ -1054,7 +1075,8 @@ class LiveWebScraper:
                 "description": (
                     f"{c.get('data_source') or 'Financial statements and quote'} for {c['name']} ({c['exchange']})"
                     + (f" [{c['data_tier']}]" if c.get("data_tier") else "")
-                    + "; other assets and liabilities are aggregated to fit the engine's simplified schema."
+                    + "; other assets are carried with net fixed assets, and amounts owed other than supplier bills"
+                      " and debt " + ("grow with revenue." if owed_follows_sales else "are held at their latest balance.")
                 )
             },
             "historicals": hist,
@@ -1066,6 +1088,7 @@ class LiveWebScraper:
                 "receivable_days": [round(avg_ar_days, 1)] * 5,
                 "inventory_days": [round(avg_inv_days, 1)] * 5,
                 "payable_days": [round(avg_ap_days, 1)] * 5,
+                "other_liabilities_follow_revenue": owed_follows_sales,
                 "capex_pct_revenue": [round(capex_pct, 4)] * 5,
                 "depreciation_pct_opening_nb": [round(depr_pct, 4)] * 5,
                 "interest_rate": [round(interest_rate, 4)] * 5,
@@ -1106,6 +1129,11 @@ class LiveWebScraper:
 
         hist = c["historicals"]
         years = c["years"]
+        owed_and_equity = [
+            sum(line) for line in zip(*(hist[k] for k in (
+                "payables", "other_liabilities", "debt", "share_capital", "retained_earnings"
+            )))
+        ]
 
         # Sheet 1: Income Statement
         ws_is = wb.create_sheet(title="Income Statement")
@@ -1148,15 +1176,12 @@ class LiveWebScraper:
             ("Net PPE (reported)", *hist["reported_net_ppe"]),
             ("Other Assets & Net PP&E (engine aggregation)", *hist["net_fixed_assets"]),
             ("Total Assets", *hist["total_assets"]),
-            ("Accounts Payable (reported)", *hist["reported_accounts_payable"]),
-            ("Other Liabilities & Accounts Payable (engine aggregation)", *hist["payables"]),
+            ("Accounts Payable", *hist["payables"]),
+            ("Other Liabilities (excluding debt)", *hist["other_liabilities"]),
             ("Total Debt", *hist["debt"]),
             ("Share Capital", *hist["share_capital"]),
             ("Other Equity incl. Retained Earnings (engine aggregation)", *hist["retained_earnings"]),
-            ("TOTAL LIABILITIES & EQUITY", *[
-                hist["payables"][i] + hist["debt"][i] + hist["share_capital"][i] + hist["retained_earnings"][i]
-                for i in range(len(years))
-            ]),
+            ("TOTAL LIABILITIES & EQUITY", *owed_and_equity),
             ("Reported Liabilities", *hist["total_liabilities"]),
             ("Reported Total Equity", *hist["total_equity"]),
             ("CASH FLOW STATEMENT", *[""] * len(years)),
@@ -1182,19 +1207,16 @@ class LiveWebScraper:
             ("Net PP&E (reported)", *hist["reported_net_ppe"]),
             ("Other Assets & Net PP&E (engine aggregation)", *hist["net_fixed_assets"]),
             ("TOTAL ASSETS", *[hist["cash"][i] + hist["receivables"][i] + hist["inventory"][i] + hist["net_fixed_assets"][i] for i in range(len(years))]),
-            ("Accounts Payable (reported)", *hist["reported_accounts_payable"]),
-            ("Liabilities incl. AP, excluding debt (engine aggregation)", *hist["payables"]),
+            ("Accounts Payable", *hist["payables"]),
+            ("Other Liabilities (excluding debt)", *hist["other_liabilities"]),
             ("Total Borrowings & Debt", *hist["debt"]),
             ("Share Capital", *hist["share_capital"]),
             ("Other Equity incl. Retained Earnings (engine aggregation)", *hist["retained_earnings"]),
             ("Reported Total Liabilities", *hist["total_liabilities"]),
             ("Reported Total Equity", *hist["total_equity"]),
-            ("TOTAL LIABILITIES & EQUITY", *[hist["payables"][i] + hist["debt"][i] + hist["share_capital"][i] + hist["retained_earnings"][i] for i in range(len(years))]),
+            ("TOTAL LIABILITIES & EQUITY", *owed_and_equity),
             ("Balance Verification Check (Assets - L&E)", *[
-                hist["total_assets"][i] - (
-                    hist["payables"][i] + hist["debt"][i] + hist["share_capital"][i] + hist["retained_earnings"][i]
-                )
-                for i in range(len(years))
+                round(assets - total, 6) for assets, total in zip(hist["total_assets"], owed_and_equity)
             ]),
         ]
         self._populate_sheet(

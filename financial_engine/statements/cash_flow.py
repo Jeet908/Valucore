@@ -12,7 +12,7 @@ class CashFlowStatement:
     # Operating Activities
     net_profit: List[float] = field(default_factory=list)
     depreciation_addback: List[float] = field(default_factory=list)
-    change_in_nwc: List[float] = field(default_factory=list)  # As negative / deduction
+    change_in_nwc: List[float] = field(default_factory=list)  # As negative / deduction, net of growth in other liabilities
     cash_from_operations: List[float] = field(default_factory=list)
 
     # Investing Activities

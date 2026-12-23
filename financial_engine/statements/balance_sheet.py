@@ -19,6 +19,7 @@ class BalanceSheet:
 
     # Liabilities & Equity
     payables: List[float] = field(default_factory=list)
+    other_liabilities: List[float] = field(default_factory=list)
     debt: List[float] = field(default_factory=list)
     share_capital: List[float] = field(default_factory=list)
     retained_earnings: List[float] = field(default_factory=list)
@@ -48,6 +49,7 @@ def build_balance_sheet(
     proj_inventory: List[float],
     proj_net_fixed_assets: List[float],
     proj_payables: List[float],
+    proj_other_liabilities: List[float],
     proj_debt: List[float],
     proj_share_capital: List[float],
     proj_retained_earnings: List[float],
@@ -61,11 +63,12 @@ def build_balance_sheet(
     all_assets = [all_cash[i] + all_ar[i] + all_inv[i] + all_nfa[i] for i in range(len(all_cash))]
 
     all_ap = list(historicals.payables) + list(proj_payables)
+    all_other = list(historicals.other_liabilities) + list(proj_other_liabilities)
     all_debt = list(historicals.debt) + list(proj_debt)
     all_sc = list(historicals.share_capital) + list(proj_share_capital)
     all_re = list(historicals.retained_earnings) + list(proj_retained_earnings)
 
-    all_le = [all_ap[i] + all_debt[i] + all_sc[i] + all_re[i] for i in range(len(all_ap))]
+    all_le = [all_ap[i] + all_other[i] + all_debt[i] + all_sc[i] + all_re[i] for i in range(len(all_ap))]
 
     checks = [all_assets[i] - all_le[i] for i in range(len(all_assets))]
 
@@ -76,6 +79,7 @@ def build_balance_sheet(
         net_fixed_assets=all_nfa,
         total_assets=all_assets,
         payables=all_ap,
+        other_liabilities=all_other,
         debt=all_debt,
         share_capital=all_sc,
         retained_earnings=all_re,

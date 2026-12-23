@@ -79,6 +79,7 @@ def financial_model_to_engine_output(
         "net_fixed_assets": _map_series(bs_stmt.net_fixed_assets),
         "total_assets": _map_series(bs_stmt.total_assets),
         "payables": _map_series(bs_stmt.payables),
+        "other_liabilities": _map_series(bs_stmt.other_liabilities),
         "debt": _map_series(debt_series),
         "share_capital": _map_series(bs_stmt.share_capital),
         "retained_earnings": _map_series(bs_stmt.retained_earnings),

@@ -63,6 +63,7 @@ class ModelConfiguration:
             debt=hist_dict.get("debt", [300.0, 270.0, 240.0]),
             share_capital=hist_dict.get("share_capital", [50.0, 50.0, 50.0]),
             retained_earnings=hist_dict.get("retained_earnings", [380.0, 470.1, 578.2]),
+            other_liabilities=hist_dict.get("other_liabilities", []),
         )
 
         assump_dict = data.get("assumptions", {})
@@ -74,6 +75,7 @@ class ModelConfiguration:
             receivable_days=assump_dict.get("receivable_days", [45.0] * 5),
             inventory_days=assump_dict.get("inventory_days", [50.0] * 5),
             payable_days=assump_dict.get("payable_days", [60.0] * 5),
+            other_liabilities_follow_revenue=bool(assump_dict.get("other_liabilities_follow_revenue", False)),
             capex_pct_revenue=assump_dict.get("capex_pct_revenue", [0.05] * 5),
             depreciation_pct_opening_nb=assump_dict.get("depreciation_pct_opening_nb", [0.10] * 5),
             interest_rate=assump_dict.get("interest_rate", [0.09] * 5),
@@ -139,6 +141,7 @@ class ModelConfiguration:
                 "debt": self.historicals.debt,
                 "share_capital": self.historicals.share_capital,
                 "retained_earnings": self.historicals.retained_earnings,
+                "other_liabilities": self.historicals.other_liabilities,
             },
             "assumptions": {
                 "revenue_growth": self.assumptions.revenue_growth,
@@ -148,6 +151,7 @@ class ModelConfiguration:
                 "receivable_days": self.assumptions.receivable_days,
                 "inventory_days": self.assumptions.inventory_days,
                 "payable_days": self.assumptions.payable_days,
+                "other_liabilities_follow_revenue": self.assumptions.other_liabilities_follow_revenue,
                 "capex_pct_revenue": self.assumptions.capex_pct_revenue,
                 "depreciation_pct_opening_nb": self.assumptions.depreciation_pct_opening_nb,
                 "interest_rate": self.assumptions.interest_rate,

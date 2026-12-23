@@ -44,6 +44,7 @@ SINGLE: Dict[str, Tuple[int, str, bool]] = {
     "exit_multiple": (27, "Exit Multiple (EV/EBITDA)", False),
     "shares": (28, "Shares Outstanding", False),
     "set_rate": (29, "Discount Rate Set by Valuer (0 = use WACC)", True),
+    "other_follow": (30, "Other Liabilities Grow With Revenue (1/0)", False),
 }
 SCENARIO_TOP, SCENARIO_HEIGHT = 32, len(YEARLY) + 2
 
@@ -112,6 +113,7 @@ def _from_model(model: Any) -> Tuple[ScenarioInputs, ...]:
             "beta": v.beta, "cost_of_debt": v.pretax_cost_of_debt, "debt_weight": v.debt_weight,
             "terminal_growth": v.terminal_growth_rate, "exit_multiple": v.exit_multiple_ev_ebitda,
             "shares": v.shares_outstanding, "set_rate": 0.0,
+            "other_follow": float(a.other_liabilities_follow_revenue),
         }))
     return tuple(result)
 
@@ -135,7 +137,7 @@ def _from_drivers(engine_output: Mapping[str, Any], n_years: int) -> Tuple[Scena
             "risk_free": v["risk_free_rate"], "erp": v["equity_risk_premium"], "beta": v["beta"],
             "cost_of_debt": v["pretax_cost_of_debt"], "debt_weight": v["debt_weight"],
             "terminal_growth": v["terminal_growth_rate"], "exit_multiple": v["exit_multiple_ev_ebitda"],
-            "shares": v["shares_outstanding"], "set_rate": v["discount_rate_set"],
+            "shares": v["shares_outstanding"], "set_rate": v["discount_rate_set"], "other_follow": 0.0,
         }))
     return tuple(result)
 

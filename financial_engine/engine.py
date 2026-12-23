@@ -15,6 +15,7 @@ from financial_engine.core.accounting import AccountingVerifier, AuditCertificat
 from financial_engine.schedules.working_capital import (
     WorkingCapitalSchedule,
     build_working_capital_schedule,
+    project_other_liabilities,
 )
 from financial_engine.schedules.fixed_assets import (
     FixedAssetsSchedule,
@@ -224,8 +225,16 @@ class FinancialEngine:
             proj_dpo=assump.payable_days,
         )
 
-        # Extract projected ΔNWC (the last n_proj elements of change_in_nwc)
-        proj_delta_nwc = working_cap.change_in_nwc[-n_proj:]
+        proj_other = project_other_liabilities(
+            hist.other_liabilities[-1], hist.revenue[-1], proj_rev, assump.other_liabilities_follow_revenue
+        )
+        # Cash tied up each year: projected ΔNWC (the last n_proj elements) less growth in other liabilities
+        proj_delta_nwc = [
+            change - (closing - opening)
+            for change, opening, closing in zip(
+                working_cap.change_in_nwc[-n_proj:], [hist.other_liabilities[-1], *proj_other], proj_other
+            )
+        ]
 
         # 6. Build Income Statement
         income_stmt = build_income_statement(
@@ -275,6 +284,7 @@ class FinancialEngine:
             proj_inventory=proj_inv,
             proj_net_fixed_assets=proj_nb,
             proj_payables=proj_ap,
+            proj_other_liabilities=proj_other,
             proj_debt=proj_debt,
             proj_share_capital=equity_sched.share_capital,
             proj_retained_earnings=equity_sched.closing_retained_earnings,

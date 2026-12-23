@@ -31,6 +31,8 @@ The engine solves the three primary financial statements in an exact, non-circul
 * **Payable Days (DPO):** $\text{DPO} = \frac{\text{Accounts Payable}}{\text{COGS}} \times 365$
 * **Forecast Balances:**
   $$\text{AR}_t = \frac{\text{DSO}_t}{365} \times \text{Revenue}_t, \quad \text{Inv}_t = \frac{\text{DIO}_t}{365} \times \text{COGS}_t, \quad \text{AP}_t = \frac{\text{DPO}_t}{365} \times \text{COGS}_t$$
+* **What counts as payables:** supplier bills only, as reported. Everything else a listed company owes apart from debt (deferred revenue, tax due, accruals and so on) is a separate Other Liabilities line. It grows with revenue, because that is what reported accounts show: over the reported years of 30 large companies checked in December 2026, these amounts grew by a median of 32% while revenue grew by 34%. For insurers it stays at its latest balance, because it is mostly reserves held against claims. For uploaded accounts it also stays at its latest balance.
+* **Effect on cash flow:** growth in Other Liabilities is cash the business keeps, so it is added to CFO and FCFF alongside $\Delta\text{NWC}$.
 * **Net Working Capital (NWC):**  
   $$\text{NWC}_t = \text{AR}_t + \text{Inv}_t - \text{AP}_t$$
 * **Change in NWC ($\Delta\text{NWC}$):**  
@@ -49,7 +51,7 @@ $$\text{Average Debt}_t = \frac{\text{Opening Debt}_t + \text{Closing Debt}_t}{2
 $$\text{Interest Expense}_t = \text{Average Debt}_t \times \text{Interest Rate}_t$$
 
 ### D. Cash Flow Reconciliation & Balance Sheet Closure
-* **Cash Flow from Operations (CFO):** $\text{CFO}_t = \text{PAT}_t + \text{Depreciation}_t - \Delta\text{NWC}_t$
+* **Cash Flow from Operations (CFO):** $\text{CFO}_t = \text{PAT}_t + \text{Depreciation}_t - \Delta\text{NWC}_t + \Delta\text{Other Liabilities}_t$
 * **Cash Flow from Investing (CFI):** $\text{CFI}_t = -\text{Capex}_t$
 * **Cash Flow from Financing (CFF):** $\text{CFF}_t = -\text{Debt Repayment}_t - \text{Dividends}_t$
 * **Net Cash Change:** $\Delta\text{Cash}_t = \text{CFO}_t + \text{CFI}_t + \text{CFF}_t$
