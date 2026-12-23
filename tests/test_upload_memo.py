@@ -31,14 +31,7 @@ def test_memo_states_the_reporting_unit_and_only_the_checks_that_ran():
     assert "*Amounts in INR, except per-share values.*" in build_upload_memo("X", "INR", PREVIEW)
 
 
-def test_preview_latest_year_uses_last_actual_input():
-    from src.exporters.executive_pack import _latest_actuals
-
-    hist = {"revenue": [1200.0, 1380.0, 1560.0], "ebitda": [240.0, 295.0, 355.0], "pat": [128.0, 167.0, None]}
-    assert _latest_actuals(hist) == {"revenue": 1560.0, "ebitda": 355.0}
-    assert _latest_actuals(None) == {}
-
-
-def test_memo_tolerates_missing_and_bad_values():
-    memo = build_upload_memo("X", "INR", {"revenue": "n/a"})
-    assert "Revenue: INR 0.00" in memo
+def test_memo_says_which_figure_of_the_latest_year_is_missing():
+    memo = build_upload_memo("X", "INR", {"revenue": "n/a", "ebitda": 0.0, "pat": None})
+    assert "- Revenue: not given\n" in memo and "- Profit after tax: not given\n" in memo
+    assert "- EBITDA: INR 0.00\n" in memo, "a nil that the file states is a figure"

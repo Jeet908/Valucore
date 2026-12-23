@@ -44,6 +44,7 @@ class ModelOutput:
 
     # Cash Flow Statement
     cf_cfo: List[float] = field(default_factory=list)
+    cf_capex: List[float] = field(default_factory=list)
     cf_cfi: List[float] = field(default_factory=list)
     cf_cff: List[float] = field(default_factory=list)
     cf_net_change: List[float] = field(default_factory=list)
@@ -221,6 +222,7 @@ class ThreeStatementModel:
             out.bs_total_liab_equity.append(total_liab_equity)
 
             out.cf_cfo.append(cfo)
+            out.cf_capex.append(capex)
             out.cf_cfi.append(cfi)
             out.cf_cff.append(cff)
             out.cf_net_change.append(net_change)

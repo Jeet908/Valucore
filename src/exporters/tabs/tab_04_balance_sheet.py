@@ -2,13 +2,12 @@
 tab_04_balance_sheet.py
 Balance sheet with a balance check for every year.
 """
-from openpyxl.comments import Comment
 from openpyxl.formatting.rule import CellIsRule
 from openpyxl.styles import PatternFill
 from openpyxl.utils import get_column_letter as col
 
 from src.exporters.styles import ExcelStyles as S
-from src.exporters.tabs.cells import put, single, statement_sheet, yearly
+from src.exporters.tabs.cells import put, put_reported, single, statement_sheet, yearly
 from src.exporters.workbook_spec import BALANCE, CASH, FIRST_COLUMN, INCOME, SCHEDULES, WorkbookSpec
 
 LABELS = {
@@ -21,8 +20,8 @@ _REPORTED = {6: "cash", 7: "receivables", 8: "inventory", 9: "net_fixed_assets",
 
 
 def add_zero_check(ws, row: int, last_column: int) -> None:
-    """Green when the check is zero, red when it is not."""
-    cells = f"{col(FIRST_COLUMN)}{row}:{col(last_column)}{row}"
+    """Green when the check is zero, red when it is not. A year without figures has no check, and Excel reads blank as zero."""
+    cells = " ".join(f"{col(c)}{row}" for c in range(FIRST_COLUMN, last_column + 1) if ws.cell(row, c).value is not None)
     for operator, colour in (("equal", S.GREEN_FILL), ("notEqual", S.RED_FILL)):
         fill = PatternFill(fill_type="solid", fgColor=colour, bgColor=colour)
         ws.conditional_formatting.add(cells, CellIsRule(operator=operator, formula=["0"], fill=fill))
@@ -36,12 +35,7 @@ def build_balance_sheet(wb, engine_output: dict, spec: WorkbookSpec):
     for i, period in enumerate(spec.historical):
         c = FIRST_COLUMN + i
         for row, key in _REPORTED.items():
-            value = float(balance.get(key, {}).get(period) or 0.0)
-            if c == latest and value != spec.opening[key]:
-                value = spec.opening[key]
-                ws.cell(row, c).comment = Comment("Not reported for this year. The last reported figure is used, "
-                                                  "as in the valuation.", "ValuCore")
-            put(ws, row, c, value)
+            put_reported(ws, row, c, balance.get(key, {}).get(period), start=spec.opening[key] if c == latest else None)
 
     for c in range(spec.first_projected, spec.last_column + 1):
         x, before = col(c), col(c - 1)
@@ -56,6 +50,8 @@ def build_balance_sheet(wb, engine_output: dict, spec: WorkbookSpec):
             put(ws, row, c, formula)
 
     for c in range(FIRST_COLUMN, spec.last_column + 1):
+        if all(ws.cell(row, c).value is None for row in _REPORTED):
+            continue  # a year for which the accounts give no balance sheet
         x = col(c)
         put(ws, 11, c, f"=SUM({x}6:{x}10)", bold=True)
         put(ws, 19, c, f"=SUM({x}17:{x}18)", bold=True)

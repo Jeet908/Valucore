@@ -4,7 +4,7 @@ Cash flow statement; closing cash feeds the balance sheet.
 """
 from openpyxl.utils import get_column_letter as col
 
-from src.exporters.tabs.cells import put, statement_sheet, yearly
+from src.exporters.tabs.cells import given, put, put_reported, statement_sheet, yearly
 from src.exporters.tabs.tab_04_balance_sheet import add_zero_check
 from src.exporters.workbook_spec import BALANCE, CASH, FIRST_COLUMN, INCOME, SCHEDULES, WorkbookSpec
 
@@ -22,9 +22,11 @@ def build_cash_flow(wb, engine_output: dict, spec: WorkbookSpec):
 
     for i, period in enumerate(spec.historical):
         c = FIRST_COLUMN + i
-        for row, key in ((9, "cfo"), (13, "cfi"), (18, "cff")):
-            put(ws, row, c, float(cash_flow.get(key, {}).get(period) or 0.0))
-        put(ws, 22, c, f"='{BALANCE}'!{col(c)}6", bold=True)
+        for row, key, sign in ((9, "cfo", 1), (12, "capex", -1), (13, "cfi", 1), (18, "cff", 1)):
+            reported = cash_flow[key].get(period)
+            put_reported(ws, row, c, None if reported is None else sign * reported)
+        if given(wb[BALANCE], c, 6):
+            put(ws, 22, c, f"='{BALANCE}'!{col(c)}6", bold=True)
 
     for c in range(spec.first_projected, spec.last_column + 1):
         x, before = col(c), col(c - 1)
@@ -38,6 +40,7 @@ def build_cash_flow(wb, engine_output: dict, spec: WorkbookSpec):
             put(ws, row, c, formula, bold=row in (9, 13, 18, 20, 22))
 
     for c in range(FIRST_COLUMN, spec.last_column + 1):
-        put(ws, 24, c, f"=ROUND({col(c)}22-'{BALANCE}'!{col(c)}6,4)", bold=True)
+        if given(ws, c, 22):
+            put(ws, 24, c, f"=ROUND({col(c)}22-'{BALANCE}'!{col(c)}6,4)", bold=True)
     add_zero_check(ws, 24, spec.last_column)
     return ws

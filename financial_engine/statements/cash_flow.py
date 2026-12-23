@@ -115,6 +115,7 @@ def build_cash_flow_statement(
         cash_from_investing=cfi_list,
         debt_repayment=cf_repayment,
         dividends_paid=cf_dividends,
+        cash_from_financing=cff_list,
         net_change_in_cash=net_change_list,
         opening_cash=opening_cash_list,
         closing_cash=closing_cash_list,

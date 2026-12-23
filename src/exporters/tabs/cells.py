@@ -1,8 +1,9 @@
 """Small helpers shared by the workbook sheets."""
 from __future__ import annotations
 
-from typing import Any, Mapping, Sequence
+from typing import Any, Mapping, Optional, Sequence
 
+from openpyxl.comments import Comment
 from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter as col
 from openpyxl.worksheet.worksheet import Worksheet
@@ -23,6 +24,29 @@ def put(ws: Worksheet, row: int, column: int, value: Any, fmt: str = S.currency_
     colour = S.BLUE if not formula else (S.GREEN if "!" in value else S.BLACK)
     cell = ws.cell(row, column, value)
     cell.font, cell.number_format = Font(color=colour, bold=bold), fmt
+
+
+def put_reported(ws: Worksheet, row: int, column: int, value: Optional[float], start: Optional[float] = None) -> None:
+    """Write a reported figure, or leave the cell blank where the accounts do not give it.
+
+    `start` is what the forecast starts from: the latest year shows it even if only an earlier year reported it."""
+    if start is not None and value != start:
+        value = start
+        ws.cell(row, column).comment = Comment("Not reported for this year. As in the valuation, the last reported "
+                                               "figure is used, or nil if there is none.", "ValuCore")
+    if value is not None:
+        put(ws, row, column, float(value))
+
+
+def given(ws: Worksheet, column: int, *rows: int) -> bool:
+    """Whether all these figures are there for a year, so that a formula can use them."""
+    return all(ws.cell(row, column).value is not None for row in rows)
+
+
+def amounts_in(metadata: Mapping[str, Any]) -> str:
+    """Currency and unit of the amounts, such as "INR Crores". Some units already name their currency."""
+    currency, unit = str(metadata.get("currency") or ""), str(metadata.get("unit") or "")
+    return unit if currency and currency in unit else f"{currency} {unit}".strip()
 
 
 def yearly(name: str, column: str) -> str:

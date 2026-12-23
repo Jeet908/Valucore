@@ -7,7 +7,7 @@ from openpyxl.utils import get_column_letter as col
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from src.exporters.styles import ExcelStyles as S
-from src.exporters.tabs.cells import put, safe_text
+from src.exporters.tabs.cells import amounts_in, put, safe_text
 from src.exporters.tabs.tab_07_dcf import PRICE_CELL
 from src.exporters.workbook_spec import DCF, INCOME, WorkbookSpec
 
@@ -31,7 +31,7 @@ def build_exec_summary(wb, engine_output: dict, metadata: dict, spec: WorkbookSp
                           errorTitle="Invalid", error=f"Enter a whole number from 1 to {len(names)}")
     rule.add("B2")
     ws.add_data_validation(rule)
-    ws["A3"].value = safe_text(f"Amounts in {metadata.get('currency', '')} {metadata.get('unit', '')}".strip())
+    ws["A3"].value = safe_text(f"Amounts in {amounts_in(metadata)}".strip())
 
     income = engine_output["Base"]["income_statement"]
     revenue, ebitda, profit = (list(income[k].values()) for k in ("revenue", "ebitda", "pat"))
@@ -40,7 +40,7 @@ def build_exec_summary(wb, engine_output: dict, metadata: dict, spec: WorkbookSp
     for c, text in enumerate(("Metric", "Base case, as issued", "Live model, chosen scenario"), start=1):
         ws.cell(5, c, text).font = Font(bold=True)
     kpis = (
-        ("Revenue (Last Historical)", float(revenue[len(spec.historical) - 1] or 0.0), f"{latest}5", S.currency_format),
+        ("Revenue (Last Historical)", spec.opening["revenue"], f"{latest}5", S.currency_format),
         ("Revenue (Terminal Year)", revenue[-1], f"{final}5", S.currency_format),
         ("EBITDA Margin (Terminal Year)", ebitda[-1] / revenue[-1] if revenue[-1] else 0.0, f"{final}12", S.pct_format),
         ("Net Margin (Terminal Year)", profit[-1] / revenue[-1] if revenue[-1] else 0.0, f"{final}19", S.pct_format),

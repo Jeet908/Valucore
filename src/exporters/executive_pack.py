@@ -13,7 +13,7 @@ import os
 import tempfile
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import matplotlib
 matplotlib.use("Agg")
@@ -37,13 +37,16 @@ from reportlab.platypus import (
 
 # python-pptx imports for Deliverable 3 (Pitchbook)
 from pptx import Presentation
+from pptx.slide import Slide
 from pptx.util import Inches, Pt
 from pptx.enum.text import PP_ALIGN
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
 
 # Existing financial engine components
-from src.exporters.workbook_compiler import WorkbookCompiler, _prepare_output
+from src.exporters.past_results import MODELLED_PAST, cash_text, margin_text
+from src.exporters.tabs.cells import amounts_in
+from src.exporters.workbook_compiler import WorkbookCompiler, _prepare_output, completed_accounts
 from src.exporters.audit_annexure import SCOPE_NOTE as ANNEXURE_SCOPE_NOTE
 from src.exporters.audit_annexure import TITLE as ANNEXURE_TITLE
 from src.exporters.audit_annexure import annexure_rows, verify_address
@@ -82,24 +85,6 @@ SHARE_UNIT_LABELS = (("billion", "B"), ("crore", "Cr"), ("lakh", "Lakh"), ("thou
 
 # ── Formatting Helpers ───────────────────────────────────────────────────────
 
-def _latest_actuals(normalized_financials: Any) -> dict:
-    """Last actual revenue, EBITDA and PAT from the input; a key is left out when its value is missing."""
-    if normalized_financials is None:
-        return {}
-    from src.engine.orchestrator import _to_hist_dict
-
-    try:
-        hist = _to_hist_dict(normalized_financials)
-    except Exception:  # unknown input shape: fall back to the period heuristic
-        return {}
-    out = {}
-    for key in ("revenue", "ebitda", "pat"):
-        series = hist.get(key) or []
-        if series and series[-1] is not None:
-            out[key] = float(series[-1])
-    return out
-
-
 def _fmt_currency(val: Any, decimals: int = 1, prefix: str = "") -> str:
     """Format a currency / numeric value cleanly."""
     if val is None or val == "" or (isinstance(val, float) and (math.isnan(val) or math.isinf(val))):
@@ -115,15 +100,81 @@ def _fmt_currency(val: Any, decimals: int = 1, prefix: str = "") -> str:
         return str(val)
 
 
+def _total(*parts: Optional[float]) -> Optional[float]:
+    """The sum, or None when a part is not known."""
+    return None if any(part is None for part in parts) else sum(parts)
+
+
+def _less(amount: Optional[float], deducted: Optional[float]) -> Optional[float]:
+    return None if amount is None or deducted is None else amount - deducted
+
+
+def _ratio(part: Optional[float], whole: Optional[float]) -> Optional[float]:
+    return None if part is None or not whole else part / whole
+
+
+def _days(balance: Optional[float], yearly_amount: Optional[float]) -> Optional[float]:
+    ratio = _ratio(balance, yearly_amount)
+    return None if ratio is None else ratio * 365.0
+
+
+def _figures(by_year: Any) -> dict:
+    """Figures by year. One the accounts do not give stays None, so that it is never shown as zero."""
+    if not isinstance(by_year, dict):
+        return {}
+    return {year: None if figure is None else float(figure) for year, figure in by_year.items()}
+
+
+ASSET_LINES = ("cash", "receivables", "inventory", "net_fixed_assets", "other_assets")
+# Slide tables: the line as printed, and its key in the figures by year
+RESULT_LINES = (
+    ("Revenue", "revenue"), ("Gross Profit", "gross_profit"), ("EBITDA", "ebitda"), ("EBIT", "ebit"),
+    ("Net Income (PAT)", "pat"), ("Cash Flow from Ops", "cfo"), ("Capital Expenditures", "capex"),
+)
+STATEMENT_LINES = (
+    *RESULT_LINES[:5], ("Operating Cash Flow", "cfo"), ("CapEx", "capex"), ("Free Cash Flow", "free_cash_flow"),
+    ("Total Assets", "total_assets"), ("Total Debt", "debt"), ("Cash & Equivalents", "cash"),
+)
+
+
+def _figure_rows(fin: dict, lines: Sequence[Tuple[str, str]], years: Sequence[str]) -> List[List[str]]:
+    """Table rows of figures by year. One the accounts do not give shows a dash."""
+    return [[label, *(_fmt_currency(fin[key].get(year), 1) for year in years)] for label, key in lines]
+
+
+def _return_on_equity(fin: dict, year: str, tax_rate: float) -> Optional[float]:
+    """Profit after tax on equity; without positive equity, profit from operations after tax on the capital employed."""
+    equity = fin["total_equity"].get(year)
+    if equity is None or equity > 0:
+        return _ratio(fin["pat"].get(year), equity)
+    invested = _less(_total(equity, fin["debt"].get(year)), fin["cash"].get(year))
+    operating_profit = fin["ebit"].get(year)
+    if invested is None or invested <= 0 or operating_profit is None:
+        return None
+    return operating_profit * (1.0 - tax_rate) / invested
+
+
+def _kpi_rows(fin: dict, years: Sequence[str], tax_rate: float) -> List[List[str]]:
+    """Rows of the PDF's table of yearly ratios. A ratio whose figures are not known shows a dash."""
+    sales = [fin["revenue"].get(year) for year in years]
+    grown = [_ratio(now, before) for before, now in zip([None, *sales], sales)]
+    margins = {name: [_ratio(fin[line].get(year), amount) for year, amount in zip(years, sales)]
+               for name, line in (("Gross Margin %", "gross_profit"), ("EBITDA Margin %", "ebitda"), ("Net Margin %", "pat"))}
+    ratios = {
+        "YoY Growth %": [None if ratio is None else ratio - 1.0 for ratio in grown],
+        **margins,
+        "ROE / ROCE %": [_return_on_equity(fin, year, tax_rate) for year in years],
+    }
+    return [["Revenue", *(_fmt_currency(amount, 1) for amount in sales)],
+            *([name, *map(_fmt_pct, row)] for name, row in ratios.items())]
+
+
 def _fmt_pct(val: Any, decimals: int = 1) -> str:
-    """Format percentage value cleanly."""
+    """A ratio as a percentage: 0.125 is 12.5%, and 2.5 is 250.0%."""
     if val is None or val == "" or (isinstance(val, float) and (math.isnan(val) or math.isinf(val))):
         return "—"
     try:
-        f = float(val)
-        if abs(f) > 2.0:  # already in percentage form
-            return f"{f:.{decimals}f}%"
-        return f"{f * 100:.{decimals}f}%"
+        return f"{float(val) * 100:.{decimals}f}%"
     except (ValueError, TypeError):
         return str(val)
 
@@ -230,9 +281,7 @@ class ExecutivePackCompiler:
         if pp_data is None and normalized_financials is not None:
             try:
                 from financial_engine.reporting.pain_points import diagnose
-                nf_dict = normalized_financials.model_dump() if hasattr(normalized_financials, "model_dump") else (
-                    normalized_financials if isinstance(normalized_financials, dict) else {}
-                )
+                nf_dict = completed_accounts(normalized_financials)
                 if nf_dict.get("revenue") and nf_dict.get("cogs"):
                     wacc_val = base_scenario.get("wacc")  # None leaves WACC-based figures out
                     pp_data = diagnose(nf_dict, wacc=float(wacc_val) if wacc_val else None).to_dict()
@@ -283,27 +332,10 @@ class ExecutivePackCompiler:
         if not cagr and mo and hasattr(mo, "is_revenue") and len(mo.is_revenue) > 1 and mo.is_revenue[0] > 0:
             cagr = (mo.is_revenue[-1] / mo.is_revenue[0]) ** (1.0 / (len(mo.is_revenue) - 1)) - 1.0
 
-        # Retrieve last historical metrics for parity checking
-        inc_base = base_scenario.get("income_statement", {})
-        rev_dict = inc_base.get("revenue", {})
-        ebitda_dict = inc_base.get("ebitda", {})
-        pat_dict = inc_base.get("pat", inc_base.get("net_income", {}))
-
-        # Separate historical vs projected periods
-        all_periods = list(rev_dict.keys()) if isinstance(rev_dict, dict) else []
-        hist_candidates = [p for p in all_periods if str(p).endswith(('A', 'a', 'H', 'h')) or 'actual' in str(p).lower()]
-        n_hist = len(hist_candidates) if hist_candidates and len(hist_candidates) < len(all_periods) else max(1, len(all_periods) // 2)
-        hist_periods = all_periods[:n_hist] if all_periods else []
-        last_hist_p = hist_periods[-1] if hist_periods else (all_periods[0] if all_periods else None)
-
-        last_rev = (rev_dict.get(last_hist_p, 0.0) if last_hist_p else 0.0) or 0.0
-        last_ebitda = (ebitda_dict.get(last_hist_p, 0.0) if last_hist_p else 0.0) or 0.0
-        last_net_income = (pat_dict.get(last_hist_p, 0.0) if last_hist_p else 0.0) or 0.0
-        # Prefer the actual input over guessing which output periods are historical.
-        actuals = _latest_actuals(normalized_financials)
-        last_rev = actuals.get("revenue", last_rev)
-        last_ebitda = actuals.get("ebitda", last_ebitda)
-        last_net_income = actuals.get("pat", last_net_income)
+        # The latest reported year, as on the slides; a figure the accounts do not give stays None.
+        fin = self._extract_timeline_and_financials(prepared_output, normalized_financials)
+        latest_year = fin["hist_periods"][-1] if fin["hist_periods"] else None
+        revenue, ebitda, net_income = (fin[line].get(latest_year) for line in ("revenue", "ebitda", "pat"))
 
         preview = {
             "ev_base": float(dcf_base.get("enterprise_value", 0.0)),
@@ -313,11 +345,11 @@ class ExecutivePackCompiler:
             "price_per_share": float(dcf_base.get("price_per_share", 0.0)),
             "cagr": float(cagr),
             "audit_passed": bool(audit_passed),
-            "total_revenue": float(last_rev),
-            "revenue": float(last_rev),
-            "ebitda": float(last_ebitda),
-            "net_income": float(last_net_income),
-            "pat": float(last_net_income),
+            "total_revenue": revenue,
+            "revenue": revenue,
+            "ebitda": ebitda,
+            "net_income": net_income,
+            "pat": net_income,
             "quant_review": quant_review,
         }
 
@@ -414,85 +446,39 @@ class ExecutivePackCompiler:
         return meta
 
     def _extract_timeline_and_financials(self, engine_output: dict, normalized_financials) -> dict:
+        """The years, and every line the slides and the PDF print as {line: {year: figure}}."""
         base = engine_output.get("Base", engine_output.get("base", {}))
-        inc = base.get("income_statement", {})
-        bs = base.get("balance_sheet", {})
-        cf = base.get("cash_flow", {})
+        inc, bs, cf = (base.get(statement, {}) for statement in ("income_statement", "balance_sheet", "cash_flow"))
         mo = base.get("model_output")
 
-        # Periods
         if hasattr(normalized_financials, "periods"):
             hist_periods = list(normalized_financials.periods)
         elif isinstance(normalized_financials, dict) and "periods" in normalized_financials:
             hist_periods = list(normalized_financials["periods"])
         else:
-            all_p = list(inc.get("revenue", {}).keys())
-            hist_periods = [p for p in all_p if str(p).endswith(('A', 'a', 'H', 'h'))]
-
-        proj_periods = list(mo.periods) if mo and hasattr(mo, "periods") else []
+            hist_periods = [p for p in inc.get("revenue", {}) if str(p).endswith(('A', 'a', 'H', 'h'))]
+        proj_periods = list(getattr(mo, "periods", []))
         all_periods = hist_periods + proj_periods
 
-        # Revenue & Margins
-        rev = inc.get("revenue", {})
-        cogs = inc.get("cogs", {})
-        gp = inc.get("gross_profit", {})
-        ebitda = inc.get("ebitda", {})
-        ebit = inc.get("ebit", {})
-        pat = inc.get("pat", {})
+        lines = {
+            **{line: _figures(inc.get(line)) for line in ("revenue", "cogs", "gross_profit", "ebitda", "ebit", "pat")},
+            **{line: _figures(bs.get(line)) for line in (
+                *ASSET_LINES, "payables", "debt", "share_capital", "retained_earnings", "total_equity", "total_assets")},
+            **{line: _figures(cf.get(line)) for line in ("cfo", "capex")},
+        }
 
-        # Working Capital & Balance Sheet items
-        rec = bs.get("receivables", {})
-        inv = bs.get("inventory", {})
-        pay = bs.get("payables", {})
-        cash = bs.get("cash", {})
-        debt = bs.get("debt", {})
-        sc = bs.get("share_capital", {})
-        re = bs.get("retained_earnings", {})
-        tot_eq = bs.get("total_equity", {})
-        tot_assets = bs.get("total_assets", {})
-        nfa = bs.get("net_fixed_assets", {})
-        other_ast = bs.get("other_assets", {})
+        def added_up(*names: str) -> dict:
+            return {p: _total(*(lines[name].get(p, 0.0) for name in names)) for p in all_periods}
 
-        # CFO / Capex
-        cfo = cf.get("cfo", {})
-        capex = bs.get("capex", {})
-
-        def _clean_map(d: Any) -> dict:
-            if not isinstance(d, dict):
-                return {}
-            return {k: (float(v) if v is not None else 0.0) for k, v in d.items()}
-
-        sc_map = _clean_map(sc)
-        re_map = _clean_map(re)
-        tot_eq_map = _clean_map(tot_eq)
-        if not tot_eq_map and (sc_map or re_map):
-            for p in set(sc_map.keys()) | set(re_map.keys()):
-                tot_eq_map[p] = sc_map.get(p, 0.0) + re_map.get(p, 0.0)
-
+        assets = lines["total_assets"] or added_up(*ASSET_LINES)
         return {
+            **lines,
             "hist_periods": hist_periods,
             "proj_periods": proj_periods,
             "all_periods": all_periods,
-            "revenue": _clean_map(rev),
-            "cogs": _clean_map(cogs),
-            "gross_profit": _clean_map(gp),
-            "ebitda": _clean_map(ebitda),
-            "ebit": _clean_map(ebit),
-            "pat": _clean_map(pat),
-            "receivables": _clean_map(rec),
-            "inventory": _clean_map(inv),
-            "payables": _clean_map(pay),
-            "cash": _clean_map(cash),
-            "debt": _clean_map(debt),
-            "share_capital": sc_map,
-            "retained_earnings": re_map,
-            "total_equity": tot_eq_map,
-            "equity": tot_eq_map if tot_eq_map else re_map,
-            "total_assets": _clean_map(tot_assets),
-            "net_fixed_assets": _clean_map(nfa),
-            "other_assets": _clean_map(other_ast),
-            "cfo": _clean_map(cfo),
-            "capex": _clean_map(capex),
+            "total_equity": lines["total_equity"] or added_up("share_capital", "retained_earnings"),
+            "total_assets": {**assets, **dict(zip(proj_periods, getattr(mo, "bs_total_assets", [])))},
+            "free_cash_flow": {p: _less(lines["cfo"].get(p), lines["capex"].get(p)) for p in all_periods},
             "model_output": mo,
         }
 
@@ -714,65 +700,8 @@ class ExecutivePackCompiler:
         periods = fin["all_periods"]
         kpi_header = ["Metric"] + [str(p) for p in periods]
 
-        # Calculate rows
-        row_rev = ["Revenue"]
-        row_growth = ["YoY Growth %"]
-        row_gm = ["Gross Margin %"]
-        row_ebitda_m = ["EBITDA Margin %"]
-        row_net_m = ["Net Margin %"]
-        row_roe = ["ROE / ROCE %"]
-
-        for i, p in enumerate(periods):
-            r = float(fin["revenue"].get(p, 0.0) or 0.0)
-            c = float(fin["cogs"].get(p, 0.0) or 0.0)
-            gp_raw = fin["gross_profit"].get(p)
-            gp_val = float(gp_raw) if gp_raw is not None else (r - c)
-            eb_val = float(fin["ebitda"].get(p, 0.0) or 0.0)
-            ni_val = float(fin["pat"].get(p, 0.0) or 0.0)
-
-            # Revenue
-            row_rev.append(_fmt_currency(r, 1))
-
-            # Growth
-            if i > 0:
-                prev_r = float(fin["revenue"].get(periods[i - 1], 0.0) or 0.0)
-                g = (r - prev_r) / prev_r if prev_r else 0.0
-                row_growth.append(_fmt_pct(g, 1))
-            else:
-                row_growth.append("—")
-
-            # Gross margin
-            gm = gp_val / r if r else 0.0
-            row_gm.append(_fmt_pct(gm, 1))
-
-            # EBITDA margin
-            em = eb_val / r if r else 0.0
-            row_ebitda_m.append(_fmt_pct(em, 1))
-
-            # Net margin
-            nm = ni_val / r if r else 0.0
-            row_net_m.append(_fmt_pct(nm, 1))
-
-            # ROE = Net Income / Equity, with ROCE = EBIT * (1 - t) / Invested Capital fallback
-            eq_val = float(fin["total_equity"].get(p, 0.0) or 0.0)
-            if not eq_val:
-                eq_val = float(fin["share_capital"].get(p, 0.0) or 0.0) + float(fin["retained_earnings"].get(p, 0.0) or 0.0)
-            if eq_val > 0:
-                row_roe.append(_fmt_pct(ni_val / eq_val, 1))
-            else:
-                ebit_val = float(fin["ebit"].get(p, 0.0) or 0.0)
-                drivers = base.get("drivers")
-                tax_rate = float(getattr(drivers, "effective_tax_rate", 0.25) if drivers else 0.25)
-                debt_val = float(fin["debt"].get(p, 0.0) or 0.0)
-                cash_val = float(fin["cash"].get(p, 0.0) or 0.0)
-                invested_cap = eq_val + debt_val - cash_val
-                if invested_cap > 0:
-                    roce = (ebit_val * (1.0 - tax_rate)) / invested_cap
-                    row_roe.append(_fmt_pct(roce, 1))
-                else:
-                    row_roe.append("—")
-
-        kpi_data = [kpi_header, row_rev, row_growth, row_gm, row_ebitda_m, row_net_m, row_roe]
+        tax_rate = float(getattr(base.get("drivers"), "effective_tax_rate", 0.25))
+        kpi_data = [kpi_header, *_kpi_rows(fin, periods, tax_rate)]
 
         # Convert to Paragraphs
         kpi_table_content = []
@@ -967,7 +896,7 @@ class ExecutivePackCompiler:
             if is_startup:
                 story.append(Paragraph("<b>SAAS UNIT ECONOMICS & RUNWAY HORIZON</b>", section_style))
                 story.append(Spacer(1, 3))
-                saas_tbl = self._build_saas_pdf_table(base, normalized_financials, cell_bold, cell_right, cell_style)
+                saas_tbl = self._build_saas_pdf_table(base, cell_bold, cell_right, cell_style)
                 story.append(saas_tbl)
             else:
                 story.append(Paragraph("<b>WORKING CAPITAL EFFICIENCY & CASH CONVERSION CYCLE</b>", section_style))
@@ -1087,8 +1016,8 @@ class ExecutivePackCompiler:
         fig, ax1 = plt.subplots(figsize=(7.2, 2.2), facecolor="white")
         x = np.arange(len(periods))
 
-        rev_vals = [float(fin["revenue"].get(p, 0.0) or 0.0) for p in periods]
-        ebitda_vals = [float(fin["ebitda"].get(p, 0.0) or 0.0) for p in periods]
+        # A figure that is not known leaves a gap.
+        rev_vals, ebitda_vals = (np.array([fin[line].get(p) for p in periods], dtype=float) for line in ("revenue", "ebitda"))
 
         bar_colors = ["#2563EB" if p in fin["hist_periods"] else "#60A5FA" for p in periods]
 
@@ -1130,16 +1059,10 @@ class ExecutivePackCompiler:
         row_ccc = ["Cash Conversion Cycle (CCC)"]
 
         for p in periods:
-            r = float(fin["revenue"].get(p, 0.0) or 0.0)
-            c = float(fin["cogs"].get(p, 0.0) or 0.0)
-            rec = float(fin["receivables"].get(p, 0.0) or 0.0)
-            inv = float(fin["inventory"].get(p, 0.0) or 0.0)
-            pay = float(fin["payables"].get(p, 0.0) or 0.0)
-
-            dso = (rec / r * 365.0) if r else 45.0
-            dio = (inv / c * 365.0) if c else 30.0
-            dpo = (pay / c * 365.0) if c else 35.0
-            ccc = dso + dio - dpo
+            sales, cost_of_sales = fin["revenue"].get(p), fin["cogs"].get(p)
+            dso, dio, dpo = (_days(fin["receivables"].get(p), sales), _days(fin["inventory"].get(p), cost_of_sales),
+                             _days(fin["payables"].get(p), cost_of_sales))
+            ccc = None if None in (dso, dio, dpo) else dso + dio - dpo
 
             row_dso.append(_fmt_int(dso))
             row_dio.append(_fmt_int(dio))
@@ -1180,22 +1103,12 @@ class ExecutivePackCompiler:
         wc_tbl.setStyle(TableStyle(wc_style))
         return wc_tbl
 
-    def _build_saas_pdf_table(self, base: dict, norm_data, cell_bold, cell_right, cell_style) -> Table:
-        sm = base.get("startup_metrics")
-        if not sm and hasattr(norm_data, "model_dump"):
-            norm_dict = norm_data.model_dump()
-        elif isinstance(norm_data, dict):
-            norm_dict = norm_data
-        else:
-            norm_dict = {}
-
-        arr = getattr(sm, "arr", norm_dict.get("arr", [12.0])[-1] if isinstance(norm_dict.get("arr"), list) else 12.0)
-        mrr = getattr(sm, "mrr", arr / 12.0)
-        ndr = getattr(sm, "net_dollar_retention", norm_dict.get("ndr", [115.0])[-1] if isinstance(norm_dict.get("ndr"), list) else 115.0)
-        cac = getattr(sm, "cac", 0.05)
-        ltv = getattr(sm, "ltv", 0.60)
-        burn_m = getattr(sm, "burn_multiple", 1.2)
-        runway = getattr(sm, "runway_months", 24.0)
+    def _build_saas_pdf_table(self, base: dict, cell_bold, cell_right, cell_style) -> Table:
+        # A metric the model lacks, or that has no limit, shows as "—"; never a stand-in figure.
+        measured = {name: getattr(base.get("startup_metrics"), name, None) for name in (
+            "arr", "mrr", "net_dollar_retention", "cac", "ltv", "burn_multiple", "runway_months")}
+        arr, mrr, ndr, cac, ltv, burn_m, runway = (
+            value if value is not None and math.isfinite(value) else None for value in measured.values())
 
         rows = [
             ["SaaS Operating Metric", "Value", "Benchmark & Health Analysis"],
@@ -1204,9 +1117,9 @@ class ExecutivePackCompiler:
             ["Net Dollar Retention (NDR %)", _fmt_pct(ndr, 1), "Expansion > Churn (>110% top quartile)"],
             ["Customer Acquisition Cost (CAC)", _fmt_currency(cac, 2), "Blended S&M spend per net new logo"],
             ["Customer Lifetime Value (LTV)", _fmt_currency(ltv, 2), "Gross profit contribution per customer"],
-            ["LTV / CAC Ratio", f"{ltv/cac:.1f}x" if cac else "—", "Capital efficiency benchmark (>3.0x healthy)"],
-            ["Burn Multiple", f"{burn_m:.2f}x", "Net Burn / Net New ARR (<1.5x efficient)"],
-            ["Cash Runway", f"{runway:.0f} Months", "Capital buffer at current monthly burn rate"],
+            ["LTV / CAC Ratio", f"{ltv/cac:.1f}x" if (ltv is not None and cac) else "—", "Capital efficiency benchmark (>3.0x healthy)"],
+            ["Burn Multiple", "—" if burn_m is None else f"{burn_m:.2f}x", "Net Burn / Net New ARR (<1.5x efficient)"],
+            ["Cash Runway", "—" if runway is None else f"{runway:.0f} Months", "Capital buffer at current monthly burn rate"],
         ]
 
         content = []
@@ -1589,104 +1502,43 @@ class ExecutivePackCompiler:
             for b_i, bullet in enumerate(bullets):
                 p_b = btf.paragraphs[0] if b_i == 0 else btf.add_paragraph()
                 p_b.text = f"• {bullet}"
-                p_b.font.size = Pt(8.5)
+                p_b.font.size = Pt(10)
                 p_b.font.color.rgb = PPTX_TEXT_MUTED
                 p_b.space_after = Pt(6)
 
     def _slide_3_historical(self, prs, meta: dict, fin: dict):
         slide = self._add_slide(prs)
+        years = fin["hist_periods"]
         self._add_slide_header(
             slide,
             "Historical Financial Performance & Margin Evolution",
-            subtitle="Multi-Year Audited Baseline & Margin Expansion Trajectory",
+            subtitle=f"{' to '.join(dict.fromkeys((years[0], years[-1]))) if years else 'No past years'}, amounts in {amounts_in(meta)}",
         )
 
-        h_periods = fin["hist_periods"]
-        headers = ["Financial Metric"] + [str(p) for p in h_periods]
+        first_column = 2.4
+        widths = [first_column] + [(7.8 - first_column) / max(1, len(years))] * len(years)
+        self._add_pptx_table(slide, 0.8, 1.8, 7.8, 4.8, ["Financial Metric", *map(str, years)], _figure_rows(fin, RESULT_LINES, years), widths)
 
-        rev_row = ["Revenue"]
-        gp_row = ["Gross Profit"]
-        ebitda_row = ["EBITDA"]
-        ebit_row = ["EBIT"]
-        pat_row = ["Net Income (PAT)"]
-        cfo_row = ["Cash Flow from Ops"]
-        capex_row = ["Capital Expenditures"]
+        # Without cost of sales there is no gross margin to speak of.
+        with_cost_of_sales = {year: profit for year, profit in fin["gross_profit"].items() if fin["cogs"].get(year)}
+        published = meta.get("model_archetype") != "advisory_partnership"
+        margins = margin_text(years, fin["revenue"], with_cost_of_sales, fin["ebitda"]) if published else MODELLED_PAST
+        cash = cash_text(years, fin["cfo"], fin["pat"], fin["capex"], fin["revenue"], meta.get("currency", "INR"))
+        self._add_text_card(slide, 1.8, "MARGINS", "Gross and EBITDA margins", margins, PPTX_BLUE)
+        self._add_text_card(slide, 4.3, "CASH AND SPENDING", "Cash from operations and capital spending", cash, PPTX_EMERALD)
 
-        for p in h_periods:
-            r = fin["revenue"].get(p, 0.0)
-            c = fin["cogs"].get(p, 0.0)
-            gp = fin["gross_profit"].get(p, r - c)
-            eb = fin["ebitda"].get(p, 0.0)
-            ebt = fin["ebit"].get(p, 0.0)
-            ni = fin["pat"].get(p, 0.0)
-            cf_val = fin["cfo"].get(p, 0.0)
-            cx = fin["capex"].get(p, 0.0)
-
-            rev_row.append(_fmt_currency(r, 1))
-            gp_row.append(_fmt_currency(gp, 1))
-            ebitda_row.append(_fmt_currency(eb, 1))
-            ebit_row.append(_fmt_currency(ebt, 1))
-            pat_row.append(_fmt_currency(ni, 1))
-            cfo_row.append(_fmt_currency(cf_val, 1))
-            capex_row.append(_fmt_currency(cx, 1))
-
-        rows = [rev_row, gp_row, ebitda_row, ebit_row, pat_row, cfo_row, capex_row]
-        col_w0 = 2.4
-        col_wn = (7.8 - col_w0) / max(1, len(h_periods))
-        widths = [col_w0] + [col_wn] * len(h_periods)
-
-        self._add_pptx_table(slide, 0.8, 1.8, 7.8, 4.8, headers, rows, widths)
-
-        # Right-side Highlights Cards
-        self._add_card(slide, 8.9, 1.8, 3.6, 2.3)
-        h1 = slide.shapes.add_textbox(Inches(9.1), Inches(1.95), Inches(3.2), Inches(2.0))
-        tf1 = h1.text_frame
-        tf1.word_wrap = True
-        p1 = tf1.paragraphs[0]
-        p1.text = "MARGIN TRAJECTORY"
-        p1.font.size = Pt(9)
-        p1.font.bold = True
-        p1.font.color.rgb = PPTX_BLUE
-
-        p1_sub = tf1.add_paragraph()
-        p1_sub.text = "Gross & EBITDA Margin Expansion"
-        p1_sub.font.size = Pt(12)
-        p1_sub.font.bold = True
-        p1_sub.font.color.rgb = PPTX_TEXT_LIGHT
-
-        p1_body = tf1.add_paragraph()
-        p1_body.text = (
-            "Historical gross margin stability provides a robust baseline for forecast periods. "
-            "Operating cost discipline has enabled EBITDA margin conversion across multi-year cycles."
-        )
-        p1_body.font.size = Pt(8.5)
-        p1_body.font.color.rgb = PPTX_TEXT_MUTED
-        p1_body.space_before = Pt(6)
-
-        self._add_card(slide, 8.9, 4.3, 3.6, 2.3)
-        h2 = slide.shapes.add_textbox(Inches(9.1), Inches(4.45), Inches(3.2), Inches(2.0))
-        tf2 = h2.text_frame
-        tf2.word_wrap = True
-        p2 = tf2.paragraphs[0]
-        p2.text = "CAPITAL EFFICIENCY"
-        p2.font.size = Pt(9)
-        p2.font.bold = True
-        p2.font.color.rgb = PPTX_EMERALD
-
-        p2_sub = tf2.add_paragraph()
-        p2_sub.text = "Operating Cash Conversion"
-        p2_sub.font.size = Pt(12)
-        p2_sub.font.bold = True
-        p2_sub.font.color.rgb = PPTX_TEXT_LIGHT
-
-        p2_body = tf2.add_paragraph()
-        p2_body.text = (
-            "Cash flow from operations reflects high quality of earnings with zero customer default drag. "
-            "Capital expenditures remain highly targeted, generating superior incremental return on invested capital."
-        )
-        p2_body.font.size = Pt(8.5)
-        p2_body.font.color.rgb = PPTX_TEXT_MUTED
-        p2_body.space_before = Pt(6)
+    def _add_text_card(self, slide: Slide, top: float, label: str, title: str, body: str, colour: RGBColor) -> None:
+        """A card to the right of a table: a small label, a title and a few sentences."""
+        self._add_card(slide, 8.9, top, 3.6, 2.3)
+        box = slide.shapes.add_textbox(Inches(9.1), Inches(top + 0.15), Inches(3.2), Inches(2.0))
+        frame = box.text_frame
+        frame.word_wrap = True
+        styles = ((label, 9, True, colour), (title, 12, True, PPTX_TEXT_LIGHT), (body, 11, False, PPTX_TEXT_MUTED))
+        for i, (text, size, bold, text_colour) in enumerate(styles):
+            paragraph = frame.add_paragraph() if i else frame.paragraphs[0]
+            paragraph.text = text
+            paragraph.font.size, paragraph.font.bold, paragraph.font.color.rgb = Pt(size), bold, text_colour
+        frame.paragraphs[-1].space_before = Pt(6)
 
     def _slide_4_forecast_assumptions(self, prs, meta: dict, base: dict, bull: dict, bear: dict):
         slide = self._add_slide(prs)
@@ -1799,68 +1651,7 @@ class ExecutivePackCompiler:
 
         all_p = fin["all_periods"]
         headers = ["Line Item"] + [str(p) for p in all_p]
-
-        mo = fin["model_output"]
-        n_hist = len(fin["hist_periods"])
-
-        # Rows
-        r_rev = ["Revenue"]
-        r_gp = ["Gross Profit"]
-        r_ebitda = ["EBITDA"]
-        r_ebit = ["EBIT"]
-        r_ni = ["Net Income (PAT)"]
-        r_cfo = ["Operating Cash Flow"]
-        r_capex = ["CapEx"]
-        r_fcf = ["Free Cash Flow"]
-        r_assets = ["Total Assets"]
-        r_debt = ["Total Debt"]
-        r_cash = ["Cash & Equivalents"]
-
-        for i, p in enumerate(all_p):
-            r = float(fin["revenue"].get(p, 0.0) or 0.0)
-            c = float(fin["cogs"].get(p, 0.0) or 0.0)
-            gp_raw = fin["gross_profit"].get(p)
-            gp = float(gp_raw) if gp_raw is not None else (r - c)
-            eb = float(fin["ebitda"].get(p, 0.0) or 0.0)
-            ebt = float(fin["ebit"].get(p, 0.0) or 0.0)
-            ni = float(fin["pat"].get(p, 0.0) or 0.0)
-            cf_val = float(fin["cfo"].get(p, 0.0) or 0.0)
-            cx = float(fin["capex"].get(p, 0.0) or 0.0)
-            fcf = cf_val - cx
-
-            r_rev.append(_fmt_currency(r, 1))
-            r_gp.append(_fmt_currency(gp, 1))
-            r_ebitda.append(_fmt_currency(eb, 1))
-            r_ebit.append(_fmt_currency(ebt, 1))
-            r_ni.append(_fmt_currency(ni, 1))
-            r_cfo.append(_fmt_currency(cf_val, 1))
-            r_capex.append(_fmt_currency(cx, 1))
-            r_fcf.append(_fmt_currency(fcf, 1))
-
-            if mo and i >= n_hist:
-                proj_i = i - n_hist
-                ast = float(mo.bs_total_assets[proj_i] or 0.0) if proj_i < len(mo.bs_total_assets) else 0.0
-                dbt = float(mo.bs_debt[proj_i] or 0.0) if proj_i < len(mo.bs_debt) else 0.0
-                csh = float(mo.bs_cash[proj_i] or 0.0) if proj_i < len(mo.bs_cash) else 0.0
-            else:
-                if p in fin["total_assets"] and fin["total_assets"][p] is not None:
-                    ast = float(fin["total_assets"][p])
-                else:
-                    ast = (
-                        float(fin["cash"].get(p, 0.0) or 0.0)
-                        + float(fin["receivables"].get(p, 0.0) or 0.0)
-                        + float(fin["inventory"].get(p, 0.0) or 0.0)
-                        + float(fin["net_fixed_assets"].get(p, 0.0) or 0.0)
-                        + float(fin["other_assets"].get(p, 0.0) or 0.0)
-                    )
-                dbt = float(fin["debt"].get(p, 0.0) or 0.0)
-                csh = float(fin["cash"].get(p, 0.0) or 0.0)
-
-            r_assets.append(_fmt_currency(ast, 1))
-            r_debt.append(_fmt_currency(dbt, 1))
-            r_cash.append(_fmt_currency(csh, 1))
-
-        rows = [r_rev, r_gp, r_ebitda, r_ebit, r_ni, r_cfo, r_capex, r_fcf, r_assets, r_debt, r_cash]
+        rows = _figure_rows(fin, STATEMENT_LINES, all_p)
 
         col_w0 = 2.3
         col_wn = (11.7 - col_w0) / max(1, len(all_p))

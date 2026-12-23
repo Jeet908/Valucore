@@ -5,7 +5,7 @@ Income statement: reported years as given, forecast years as formulas.
 from openpyxl.utils import get_column_letter as col
 
 from src.exporters.styles import ExcelStyles as S
-from src.exporters.tabs.cells import put, statement_sheet, yearly
+from src.exporters.tabs.cells import given, put, put_reported, statement_sheet, yearly
 from src.exporters.workbook_spec import FIRST_COLUMN, INCOME, SCHEDULES, WorkbookSpec
 
 LABELS = {
@@ -22,12 +22,15 @@ def build_income_statement(wb, engine_output: dict, spec: WorkbookSpec):
     income = engine_output["Base"]["income_statement"]
     ws = statement_sheet(wb, INCOME, "INCOME STATEMENT", spec, LABELS, bold_rows=(5, 7, 11, 14, 18))
 
+    latest = spec.first_projected - 1
     for i, period in enumerate(spec.historical):
         c = FIRST_COLUMN + i
         for row, key in _REPORTED.items():
-            put(ws, row, c, float(income.get(key, {}).get(period) or 0.0))
-        # Everything between gross profit and EBITDA that is not shown as employee cost.
-        put(ws, 10, c, f"={col(c)}7-{col(c)}9-{col(c)}11")
+            put_reported(ws, row, c, income.get(key, {}).get(period),
+                         start=spec.opening["revenue"] if (c, key) == (latest, "revenue") else None)
+        if given(ws, c, 7, 11):
+            # Everything between gross profit and EBITDA that is not shown as employee cost.
+            put(ws, 10, c, f"={col(c)}7-{col(c)}9-{col(c)}11")
 
     tax_floor = "{0}" if spec.tax_can_be_negative else "MAX(0,{0})"
     for c in range(spec.first_projected, spec.last_column + 1):
@@ -51,5 +54,6 @@ def build_income_statement(wb, engine_output: dict, spec: WorkbookSpec):
 
     for c in range(FIRST_COLUMN, spec.last_column + 1):
         for row, source in _MARGINS.items():
-            put(ws, row, c, f"=IF({col(c)}5=0,0,{col(c)}{source}/{col(c)}5)", S.pct_format)
+            if given(ws, c, 5, source):
+                put(ws, row, c, f"=IF({col(c)}5=0,0,{col(c)}{source}/{col(c)}5)", S.pct_format)
     return ws

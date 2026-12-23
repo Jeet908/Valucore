@@ -222,12 +222,13 @@ def run_discovery_pipeline(
         "model_archetype": company_data.get("model_archetype", "corporate"),
     }
 
-    from src.exporters.adapter import financial_model_to_engine_output
+    from src.exporters.adapter import financial_model_to_engine_output, reported_accounts
     from src.exporters.executive_pack import ExecutivePackCompiler
 
+    accounts = reported_accounts(company_data)
     engine_output = financial_model_to_engine_output(
         model=model,
-        normalized_financials=company_data.get("historicals", {}),
+        normalized_financials=accounts,
         company_data=company_data,
     )
 
@@ -235,7 +236,7 @@ def run_discovery_pipeline(
     compiler = ExecutivePackCompiler()
     pack_res = compiler.compile_pack(
         engine_output=engine_output,
-        normalized_financials=company_data.get("historicals", {}),
+        normalized_financials={**accounts, **{key: comp_meta[key] for key in ("standard", "currency", "unit")}},
         metadata=comp_meta,
         output_dir=str(outbox_dir),
         clean_name=clean_name,

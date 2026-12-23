@@ -7,10 +7,16 @@ Comprehensive integration tests for Subagent B:
 - Verification of WordPress embed & Portal HTML
 """
 
+import json
 import os
 from pathlib import Path
+
+import pytest
 from fastapi.testclient import TestClient
+
+from src.ingestion import api
 from src.ingestion.api import app
+from tests.test_upload_results import _accounts
 
 client = TestClient(app)
 
@@ -34,6 +40,20 @@ def test_health():
     data = resp.json()
     assert data["status"] == "ok"
     assert data["service"] == "financial-modeling-engine"
+
+@pytest.mark.parametrize("route", ["generate-pack", "generate"])
+def test_a_json_file_is_read_in_time_order(route, monkeypatch, tmp_path):
+    """The forecast starts from the latest year, whichever year the file lists first."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(api, "OUTPUTS_DIR", tmp_path / "outputs")
+    (tmp_path / "outputs").mkdir()
+    oldest_first = {**_accounts(), "periods": ["FY23", "FY24", "FY25"]}
+    newest_first = {key: line[::-1] if isinstance(line, list) else line for key, line in oldest_first.items()}
+    answers = [client.post(f"/api/v1/model/{route}", files={"file": ("acme.json", json.dumps(accounts), "application/json")})
+               for accounts in (oldest_first, newest_first)]
+    assert [answer.status_code for answer in answers] == [200, 200], answers[0].text
+    assert answers[0].json() == answers[1].json()
+
 
 def test_generate_pack_endpoint():
     sample_file = Path("inputs/clean_infosys_ind_as.xlsx")

@@ -507,7 +507,7 @@ tr.highlight-row td {{ background: rgba(56, 189, 248, 0.08); font-weight: 600; }
           <tr class="highlight-row"><td>NOPAT</td>{''.join(f'<td>{v:,.1f}</td>' for v in dcf.nopat)}</tr>
           <tr><td>Add: Depreciation</td>{''.join(f'<td>+{v:,.1f}</td>' for v in dcf.depreciation_addback)}</tr>
           <tr><td>Less: Capex</td>{''.join(f'<td>-{v:,.1f}</td>' for v in dcf.capex_deduction)}</tr>
-          <tr><td>Less: Increase in NWC, net of Other Liabilities</td>{''.join(f'<td>-{v:,.1f}</td>' for v in dcf.delta_nwc_deduction)}</tr>
+          <tr><td>Less: Increase in NWC, net of Other Liabilities</td>{''.join(f'<td>{-v:+,.1f}</td>' for v in dcf.delta_nwc_deduction)}</tr>
           <tr class="total-row"><td>Free Cash Flow to Firm (FCFF)</td>{''.join(f'<td>{v:,.1f}</td>' for v in dcf.fcff)}</tr>
           <tr><td>Discount Factor (WACC = {dcf.wacc*100:.1f}%)</td>{''.join(f'<td>{v:.3f}</td>' for v in dcf.discount_factors)}</tr>
           <tr class="highlight-row"><td>Present Value of FCFF</td>{''.join(f'<td>{v:,.1f}</td>' for v in dcf.pv_fcff)}</tr>
