@@ -106,10 +106,6 @@ def test_extraction_uses_live_quote_and_common_annual_periods(monkeypatch):
         "ticker": "EXAMPLE",
         "name": "Example Corporation",
         "industry": "Technology",
-        "risk_free_rate": 0.04,
-        "equity_risk_premium": 0.05,
-        "terminal_growth_rate": 0.025,
-        "exit_multiple_ev_ebitda": 15.0,
         "beta": 1.0,
     }
 
