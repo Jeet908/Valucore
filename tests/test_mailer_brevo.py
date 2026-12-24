@@ -86,7 +86,9 @@ def test_bare_sender_address_and_smtp_from_fallback(monkeypatch):
     assert calls[0]["json"]["sender"] == {"email": "hello@example.com"}
 
 
-@pytest.mark.parametrize("hiccup", [BUSY, _Response(429), httpx.ConnectError("down")], ids=["busy", "too fast", "down"])
+@pytest.mark.parametrize("hiccup", [
+    BUSY, _Response(500), _Response(502), _Response(429), httpx.ConnectError("down"),
+], ids=["busy", "error inside Brevo", "bad gateway", "too fast", "down"])
 def test_an_email_is_tried_again_when_brevo_is_busy_or_out_of_reach(monkeypatch, pauses, hiccup):
     given = _brevo_answers(monkeypatch, hiccup, _Response(201))
     mailer.send_email("client@example.com", "s", "b")
@@ -102,8 +104,9 @@ def test_a_brevo_that_stays_busy_is_asked_three_times_in_a_few_seconds(monkeypat
     assert sum(pauses) <= 5  # someone signing up is waiting for the answer
 
 
-@pytest.mark.parametrize("answer", [_Response(400), _Response(401), httpx.ReadTimeout("slow")],
-                         ids=["bad message", "bad key", "no answer in time"])
+@pytest.mark.parametrize("answer", [
+    _Response(400), _Response(401), httpx.ReadTimeout("slow"), _Response(504), _Response(522),
+], ids=["bad message", "bad key", "no answer in time", "timed out inside Brevo", "timed out before Brevo"])
 def test_a_refused_email_or_a_long_wait_is_not_repeated(monkeypatch, pauses, answer):
     given = _brevo_answers(monkeypatch, answer, _Response(201))
     with pytest.raises(RuntimeError, match="delivery failed"):

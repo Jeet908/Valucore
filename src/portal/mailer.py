@@ -15,6 +15,8 @@ logger = logging.getLogger(__name__)
 
 BREVO_SEND_URL = "https://api.brevo.com/v3/smtp/email"
 BREVO_TIMEOUT_SECONDS = 20
+# Quick answers that mean "not now". Time-outs (504, 522) are left out: whoever is waiting has waited long enough.
+BREVO_BUSY = frozenset({429, 500, 502, 503})
 # The waits before the second and the third try. Short, because someone may be waiting for the answer.
 BREVO_PAUSES_SECONDS = (1, 3)
 
@@ -49,7 +51,7 @@ def _post_to_brevo(payload: dict[str, Any]) -> httpx.Response:
     for pause in BREVO_PAUSES_SECONDS:
         try:
             response = _ask_brevo(payload)
-            if response.status_code != 429 and response.status_code < 500:
+            if response.status_code not in BREVO_BUSY:
                 return response
             problem = f"HTTP {response.status_code}"
         except httpx.ConnectError as exc:
