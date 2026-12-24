@@ -151,6 +151,8 @@ main *, .modal-card *, .nav-drawer-content * { text-transform: none !important; 
 .unit-question input { margin: 0; accent-color: var(--vermilion-deep); }
 .unit-sales { color: var(--ink-soft); text-align: right; font-variant-numeric: tabular-nums; }
 .unit-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+/* The bar at the foot of a phone has a Run Valuation button of its own, for a listed company. */
+body:has(#unit-question:not([hidden])) #mobile-cta-bar { display: none !important; }
 
 /* ---------- App actions on tablets and phones: pairs, not a tall stack ---------- */
 @media (max-width: 860px) {
