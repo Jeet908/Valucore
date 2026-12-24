@@ -54,6 +54,8 @@ export function setFileLink(id, url) {
     if (!link) return;
     link.href = url || '#';
     link.hidden = !url;
+    const card = link.closest('.hub-card'); // offers this one file, so it goes when the link does
+    if (card) card.hidden = !url;
 }
 
 export function resetTelemetryFeed() {
@@ -1074,6 +1076,7 @@ export async function switchPreviewTab(tabKey) {
     const lastRes = appState.getState().lastValuationResult || window._lastValuationResult || {};
     const files = lastRes.files || {};
     const dlBtn = document.getElementById('preview-modal-download-btn');
+    if (dlBtn) dlBtn.hidden = tabKey === 'hub' && !files.zip_pack;
 
     if (tabKey === 'dashboard') {
         const iframe = document.getElementById('preview-dashboard-iframe');
