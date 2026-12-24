@@ -103,3 +103,9 @@ def test_the_form_is_labelled_and_starts_hidden():
     assert '<label for="unit-currency"' in form and "<legend" in form
     assert {"INR", "USD"} <= set(re.findall(r'<option value="([A-Z]{3})"', form)), "the two the site may assume"
     assert "style=" not in form
+
+
+def test_the_bar_of_a_phone_is_out_of_the_way_while_the_question_is_open():
+    """Its Run Valuation button values a listed company, not the file, and would stand just below the choices."""
+    css = (PORTAL / "static" / "ledger-app.css").read_text(encoding="utf-8")
+    assert "body:has(#unit-question:not([hidden])) #mobile-cta-bar { display: none !important; }" in css

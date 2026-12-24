@@ -132,8 +132,8 @@ def _score_keywords(text: str, keywords: set) -> int:
 
 
 def _mentions(text: str, keywords: set) -> bool:
-    """Whether any of these stands in the text as a word: "sec" is not in "secured loans"."""
-    return any(re.search(rf"(?<!\w){re.escape(kw)}(?!\w)", text) for kw in keywords)
+    """Whether any of these stands in the text as a word: "sec" is not in "secured loans", nor "arr" in "Harris"."""
+    return any(re.search(rf"(?<![a-z0-9]){re.escape(kw)}s?(?![a-z0-9])", text) for kw in keywords)
 
 
 def _likely_currency(text: str, unit: str | None) -> str:
@@ -187,17 +187,16 @@ class StandardDetector:
         """
         text = _flatten_text(df)
 
+        # Startup detection wins outright if any startup KPIs found
+        if _mentions(text, _STARTUP_KEYWORDS):
+            return "STARTUP_MIS"
+
         scores: Dict[str, int] = {
-            "STARTUP_MIS":  _score_keywords(text, _STARTUP_KEYWORDS),
             "IND_AS":       _score_keywords(text, _IND_AS_KEYWORDS),
             "INDIAN_GAAP":  _score_keywords(text, _INDIAN_GAAP_KEYWORDS),
             "IFRS":         _score_keywords(text, _IFRS_KEYWORDS),
             "US_GAAP":      _score_keywords(text, _US_GAAP_KEYWORDS),
         }
-
-        # Startup detection wins outright if any startup KPIs found
-        if scores["STARTUP_MIS"] >= 1:
-            return "STARTUP_MIS"
 
         # Explicit standard declaration override
         if "us_gaap" in text or "us gaap" in text or "sec edgar" in text:
@@ -305,9 +304,10 @@ class StandardDetector:
             r"(fy\s*\d{2,4}|20\d{2}|19\d{2}|q[1-4]|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[-/\s]?\d{2,4}|\d{1,2}[-/](mar|dec|jun|sep|\d{1,2})[-/]\d{2,4})",
             re.IGNORECASE
         )
-        period_cols = [c for c in columns if date_pattern.search(c) or year_end(c) is not None]
+        # The first column holds the labels, even when the title above them names a year.
+        period_cols = [c for c in columns[1:] if date_pattern.search(c) or year_end(c) is not None]
         if not period_cols:
-            # No heading names a year. The first column holds the labels, and note or serial numbers are not amounts.
+            # No heading names a year. Note or serial numbers are not amounts.
             figures = [c for c in columns[1:] if not _REFERENCE_COLUMN.search(c)]
             period_cols = [c for c in figures if names_this_or_last_year(c)] or figures
 

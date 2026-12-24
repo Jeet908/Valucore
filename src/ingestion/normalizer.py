@@ -199,6 +199,10 @@ _BALANCE_ROWS = [r"\baccount\b", r"\bloans?\b", r"equipment", r"furniture", r"fi
 _COST_WORDS = [r"expense", r"cost", r"\bhire", r"lease", r"rental", r"maintenance", r"\bfees?\b", r"charge", r"running", r"loss"]
 
 
+# What a cell holds where there is no amount.
+NO_AMOUNT = frozenset({"-", "--", "---", "\u2013", "\u2014", "nan", "none", "null", "nil", "n/a", "na"})
+
+
 def _match_row(label: str, patterns: List[str], field: str = "") -> bool:
     label_lower = label.lower().strip()
     exclusions = _ROW_EXCLUSIONS.get(field, [])
@@ -218,8 +222,7 @@ def _parse_financial_number(raw: Any) -> Optional[float]:
     s = str(raw).strip()
     if not s:
         return None
-    low = s.lower()
-    if low in {"-", "--", "---", "–", "—", "nan", "none", "null", "nil", "n/a", "na"}:
+    if s.lower() in NO_AMOUNT:
         return None
 
     neg = False
@@ -289,6 +292,11 @@ def _is_operating_cost(label: str) -> bool:
     return _any(_OPERATING_COST_PATTERNS, label) and not _any(_NOT_A_COST, label)
 
 
+def names_a_line(text: str) -> bool:
+    """Whether this is the name of a line of accounts, such as "Trade receivables" or "Salaries"."""
+    return _is_operating_cost(text.lower()) or any(_match_row(text, p, field=f) for f, p in _ROW_PATTERNS.items())
+
+
 def _add_rows(rows: List[List[Optional[float]]], width: int) -> List[Optional[float]]:
     """Year totals; a year none of the rows reports stays None."""
     return [sum(v for v in year if v is not None) if any(v is not None for v in year) else None
@@ -336,66 +344,7 @@ def _maybe_pivot_trial_balance(df: pd.DataFrame) -> pd.DataFrame:
             and "code" not in low
             and "type" not in low
         ),
-        df.columns[1] if len(df.columns) > 1 else df.columns[0],
-    )
-
-    rows = []
-    for _, row in df.iterrows():
-        label = str(row.get(name_col, "")).strip()
-        if not label or label.lower() in {"nan", "none"}:
-            continue
-        dr = _parse_financial_number(row.get(debit_col)) or 0.0
-        cr = _parse_financial_number(row.get(credit_col)) or 0.0
-        val = cr if abs(cr) > abs(dr) else dr
-        rows.append({"Particulars": label, "Current year": val})
-
-    if not rows:
-        return df
-    out = pd.DataFrame(rows)
-    out.attrs = dict(getattr(df, "attrs", {}))
-    out.attrs["_tb_pivoted"] = True
-    return out
-
-    label_col = df.columns[0]
-    for _, row in df.iterrows():
-        label = str(row.get(label_col, ""))
-        if _match_row(label, patterns, field=field):
-            vals: List[Optional[float]] = []
-            for col in period_cols:
-                raw = row.get(col)
-                if isinstance(raw, pd.Series):
-                    raw = raw.iloc[0]
-                vals.append(_parse_financial_number(raw))
-            if any(v is not None for v in vals):
-                return vals
-
-    return [None] * len(period_cols)
-
-
-def _maybe_pivot_trial_balance(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Detects Debit/Credit Trial Balance tables (e.g. Account Code, Account Name,
-    Account Type, Debit, Credit) and pivots them into a canonical
-    [Particulars, Current year] DataFrame compatible with _extract_series & CoAMappingAgent.
-    """
-    if df is None or df.empty or len(df.columns) < 3:
-        return df
-
-    cols_lower = {str(c).strip().lower(): c for c in df.columns}
-    debit_col = next((orig for low, orig in cols_lower.items() if "debit" in low or low == "dr"), None)
-    credit_col = next((orig for low, orig in cols_lower.items() if "credit" in low or low == "cr"), None)
-    if debit_col is None or credit_col is None:
-        return df
-
-    name_col = next(
-        (
-            orig
-            for low, orig in cols_lower.items()
-            if any(k in low for k in ("account name", "particular", "ledger", "description", "account"))
-            and "code" not in low
-            and "type" not in low
-        ),
-        df.columns[1] if len(df.columns) > 1 else df.columns[0],
+        next((c for c in df.columns[1::-1] if c not in (debit_col, credit_col)), df.columns[0]),
     )
 
     rows = []
@@ -498,10 +447,12 @@ class DataNormalizer:
             f for f, vals in raw_series.items() if any(v is not None for v in vals)
         }
         width = len(period_cols)
-        labels = raw_df[raw_df.columns[0]].astype(str) if len(raw_df.columns) else pd.Series(dtype=str)
-        rows = [(label.lower().strip(), values)
-                for label, values in zip(labels, (_row_values(row, period_cols) for _, row in raw_df.iterrows()))
-                if any(v is not None for v in values)]
+        labels = raw_df[raw_df.columns[0]].fillna("").astype(str) if len(raw_df.columns) else pd.Series(dtype=str)
+        # A row of amounts with no text at all is a subtotal of the rows above it.
+        has_text = raw_df.drop(columns=period_cols, errors="ignore").notna().any(axis=1)
+        amounts = [_row_values(row, period_cols) for _, row in raw_df.iterrows()]
+        rows = [(label.lower().strip(), values) for label, named, values in zip(labels, has_text, amounts)
+                if named and any(v is not None for v in values)]
         cost_rows = [] if tally_log else _operating_cost_rows(rows)
         if not tally_log:
             raw_series["cogs"] = _sum_of_parts(rows, _COGS_TOTAL, _COGS_PARTS, "cogs", width) or raw_series["cogs"]

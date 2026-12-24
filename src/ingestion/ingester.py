@@ -5,17 +5,67 @@ UniversalIngester: reads financial files in multiple formats (.xlsx, .xls,
 
 from __future__ import annotations
 
+import csv
+import io
 import json
-import os
-import tempfile
+from collections import Counter
+from contextlib import suppress
+from itertools import islice
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List, Sequence, Tuple
 
 import pandas as pd
 
 from src.ingestion.detector import StandardDetector
+from src.ingestion.headings import LINES_READ, heading_row
 from src.ingestion.normalizer import DataNormalizer, NormalizedFinancials
 from src.ingestion.units import naming_a_unit
+
+_SEPARATORS = ";\t|,"  # the comma last, as amounts and names may hold one too
+
+
+def _csv_rows(lines: Sequence[str], separator: str) -> List[Tuple[int, List[str]]]:
+    """The first rows of a CSV file and the line each starts on: a cell in quotation marks may run over several lines."""
+    rows: List[Tuple[int, List[str]]] = []
+    reader, start = csv.reader(lines, delimiter=separator), 0
+    with suppress(csv.Error):  # a cell too long for this module, though not for pandas
+        for cells in islice(reader, LINES_READ):
+            rows.append((start, cells))
+            start = reader.line_num
+    return rows
+
+
+def _separator(lines: Sequence[str]) -> str:
+    """The one that splits the most lines into the same number of cells, whatever stands above the table."""
+    def lines_split(separator: str) -> int:
+        widths = Counter(len(cells) for _, cells in _csv_rows(lines, separator) if len(cells) > 1)
+        return max(widths.values(), default=0)
+
+    counts = {separator: lines_split(separator) for separator in _SEPARATORS}
+    return max(_SEPARATORS, key=counts.__getitem__) if any(counts.values()) else ","
+
+
+def _csv_table(text: str) -> pd.DataFrame:
+    """The table in a CSV file from its headings on, with what stands above them as `banner_text`."""
+    lines = io.StringIO(text).readlines()
+    separator = _separator(lines)
+    rows = _csv_rows(lines, separator)
+    heading = heading_row([cells for _, cells in rows]) or 0
+    first_line = rows[heading][0] if heading else 0
+    df = pd.read_csv(io.StringIO("".join(lines[first_line:])), dtype=str, sep=separator, on_bad_lines="skip")
+    df.attrs["banner_text"] = [cell.strip() for _, cells in rows[:heading] for cell in cells if cell.strip()]
+    return df
+
+
+def _column_names(headings: Sequence[str]) -> List[str]:
+    """A name of its own for every column: of two with the same name, only the first would be read."""
+    seen: Counter[str] = Counter()
+    names = []
+    for place, heading in enumerate(headings):
+        name = heading or f"col_{place}"
+        seen[name] += 1
+        names.append(name if seen[name] == 1 else f"{name} ({seen[name]})")
+    return names
 
 
 class UniversalIngester:
@@ -116,14 +166,6 @@ class UniversalIngester:
             if not qualifying:
                 qualifying = [scored_sheets[0][1]]
 
-            date_col_pattern = re.compile(
-                r"(fy\s*\d{2,4}|20\d{2}|19\d{2}|q[1-4]|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[-/\s]?\d{2,4}|\d{1,2}[-/](mar|dec|jun|sep|\d{1,2})[-/]\d{2,4})",
-                re.IGNORECASE
-            )
-            label_pattern = re.compile(
-                r"(particular|line item|description|account|ledger|metric|statement|item|parameter)",
-                re.IGNORECASE
-            )
             footnote_pattern = re.compile(
                 r"^(\*|note\s*\d*|source|generated|confidential|---|prepared by|tallyprime|zoho books)",
                 re.IGNORECASE
@@ -134,45 +176,14 @@ class UniversalIngester:
                 if raw_s.empty:
                     return raw_s, []
 
-                header_row_idx = 0
-                best_score = -1
-                max_scan = min(25, len(raw_s))
-
-                for r_idx in range(max_scan):
-                    row_vals = [
-                        str(x).strip() for x in raw_s.iloc[r_idx]
-                        if pd.notna(x) and str(x).strip() not in ("", "nan", "None", "NaN")
-                    ]
-                    if len(row_vals) < 2:
-                        continue
-
-                    score = 0
-                    for val in row_vals:
-                        if date_col_pattern.search(val):
-                            score += 3
-                        if label_pattern.search(val):
-                            score += 4
-
-                    if score > best_score and score >= 3:
-                        best_score = score
-                        header_row_idx = r_idx
-
-                banners: list[str] = []
-                if best_score >= 3:
-                    for b_idx in range(header_row_idx):
-                        for cell in raw_s.iloc[b_idx]:
-                            if pd.notna(cell) and str(cell).strip() not in ("", "nan", "None", "NaN"):
-                                banners.append(str(cell).strip())
-
-                    headers = [
-                        str(h).strip() if pd.notna(h) and str(h).strip() not in ("", "nan", "None")
-                        else f"col_{i}"
-                        for i, h in enumerate(raw_s.iloc[header_row_idx])
-                    ]
-                    sdf = raw_s.iloc[header_row_idx + 1:].copy()
-                    sdf.columns = headers
+                rows = [[str(cell).strip() for cell in row] for row in raw_s.head(LINES_READ).fillna("").to_numpy()]
+                heading = heading_row(rows)
+                if heading is None:
+                    sdf, banners = pd.read_excel(xl, sheet_name=sname, header=0, dtype=str), []
                 else:
-                    sdf = pd.read_excel(xl, sheet_name=sname, header=0, dtype=str)
+                    sdf = raw_s.iloc[heading + 1:].copy()
+                    sdf.columns = _column_names(rows[heading])
+                    banners = [cell for row in rows[:heading] for cell in row if cell]
 
                 valid_indices = []
                 for idx, row in sdf.iterrows():
@@ -210,22 +221,14 @@ class UniversalIngester:
 
     @staticmethod
     def _read_csv(path: Path) -> pd.DataFrame:
-        import csv as _csv
-
         for enc in ("utf-8-sig", "utf-8", "cp1252", "latin-1", "utf-16"):
             try:
-                sample = path.read_text(encoding=enc, errors="strict")[:8192]
-                if not sample.strip():
-                    raise ValueError(f"CSV file is empty: {path.name}")
-                sep = ","
-                try:
-                    dialect = _csv.Sniffer().sniff(sample, delimiters=",;\t|")
-                    sep = dialect.delimiter
-                except Exception:
-                    pass
-                return pd.read_csv(path, dtype=str, encoding=enc, sep=sep, on_bad_lines="skip")
+                text = path.read_text(encoding=enc)
             except UnicodeDecodeError:
                 continue
+            if not text.strip():
+                raise ValueError(f"CSV file is empty: {path.name}")
+            return _csv_table(text)
         raise ValueError(f"Could not decode CSV file '{path.name}' with UTF-8, CP1252, Latin-1, or UTF-16.")
 
     @staticmethod
