@@ -19,6 +19,7 @@ from .report_purposes import GENERAL, ReportPurpose
 from financial_engine.core.accounting import difference_text
 from src.exporters.audit_annexure import SCOPE_NOTE as ANNEXURE_SCOPE_NOTE, TITLE as ANNEXURE_TITLE, annexure_rows
 from src.exporters.model_checks import NOT_AN_AUDIT
+from src.ingestion.units import unit_label
 
 BRAND_GREEN = RGBColor(0x05, 0x96, 0x69)
 MUTED = RGBColor(0x46, 0x57, 0x4F)
@@ -173,13 +174,13 @@ def aggregate_unit(company: Mapping[str, Any]) -> str:
     """Unit for enterprise and equity value, matching the app: crore for INR, billion otherwise."""
     explicit = company.get("unit")
     if explicit:
-        return str(explicit)
+        return unit_label(str(explicit))
     return "Cr" if str(company.get("currency") or "").upper() == "INR" else "B"
 
 
 def _conclusion(doc: Document, company: Mapping[str, Any], bank: Mapping[str, Any] | None = None) -> None:
     currency = str(company.get("currency") or "")
-    unit_suffix = f" {aggregate_unit(company)}"
+    unit_suffix = f" {aggregate_unit(company)}".rstrip()
     _heading(doc, "Summary of value")
     rows = [
         ("Enterprise value", _money(company.get("enterprise_value"), currency, unit_suffix)),

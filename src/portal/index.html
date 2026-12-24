@@ -3913,6 +3913,44 @@
                     <div id="dropzone-inline-error" role="alert" hidden style="margin-top:10px; padding:8px 12px; border-radius:8px; background:rgba(220,38,38,0.08); border:1px solid rgba(220,38,38,0.28); color:#991B1B; font-size:12px; font-weight:500; text-align:left;"></div>
                     <input type="file" id="file-input" style="display: none;" accept=".xlsx,.xls,.csv,.json,.pdf" aria-label="Select financial model file">
                 </div>
+                <form id="unit-question" class="unit-question" aria-labelledby="unit-question-title" hidden>
+                    <h3 id="unit-question-title" tabindex="-1">Which unit are the amounts in?</h3>
+                    <p id="unit-question-reason"></p>
+                    <p id="unit-currency-row">
+                        <label for="unit-currency">Currency (the file does not name one)</label>
+                        <select id="unit-currency">
+                            <option value="INR">Indian rupee (INR)</option>
+                            <option value="USD">US dollar (USD)</option>
+                            <option value="EUR">Euro (EUR)</option>
+                            <option value="GBP">Pound sterling (GBP)</option>
+                            <option value="AED">UAE dirham (AED)</option>
+                            <option value="AUD">Australian dollar (AUD)</option>
+                            <option value="BRL">Brazilian real (BRL)</option>
+                            <option value="CAD">Canadian dollar (CAD)</option>
+                            <option value="CHF">Swiss franc (CHF)</option>
+                            <option value="CNY">Chinese yuan (CNY)</option>
+                            <option value="DKK">Danish krone (DKK)</option>
+                            <option value="HKD">Hong Kong dollar (HKD)</option>
+                            <option value="JPY">Japanese yen (JPY)</option>
+                            <option value="KRW">South Korean won (KRW)</option>
+                            <option value="MXN">Mexican peso (MXN)</option>
+                            <option value="NOK">Norwegian krone (NOK)</option>
+                            <option value="SAR">Saudi riyal (SAR)</option>
+                            <option value="SEK">Swedish krona (SEK)</option>
+                            <option value="SGD">Singapore dollar (SGD)</option>
+                            <option value="TWD">New Taiwan dollar (TWD)</option>
+                            <option value="ZAR">South African rand (ZAR)</option>
+                        </select>
+                    </p>
+                    <fieldset>
+                        <legend>Pick the line that shows the company&rsquo;s real sales</legend>
+                        <div id="unit-options"></div>
+                    </fieldset>
+                    <div class="unit-actions">
+                        <button type="submit" class="primary-button">Run the valuation</button>
+                        <button type="button" class="secondary-button" id="btn-unit-cancel">Cancel</button>
+                    </div>
+                </form>
                 <label id="upload-folder-row" style="display:none; margin-top:12px; text-align:left;">File the result under
                     <select id="upload-folder" aria-label="Client folder for this upload"><option value="">No client folder</option></select>
                 </label>
@@ -4443,7 +4481,8 @@
                     <pre id="api-snippet-display" style="background:#09090b; border:1px solid rgba(255,255,255,0.06); padding:var(--space-3); border-radius:6px; font-family:var(--mono); font-size:var(--font-xs); color:#cbd5e1; overflow-x:auto; line-height:1.5;"># 1. Automated Valuation Pack Ingestion
 curl -X POST https://valucore.onrender.com/api/v1/model/generate-pack \
   -H "X-API-Key: ml_live_YOUR_SECRET_KEY" \
-  -F "file=@financials.xlsx"
+  -F "file=@financials.xlsx" \
+  -F "unit=lakhs" -F "currency=INR"  # only if the file does not say
 
 # 2. Query Machine-Readable Decision & Sensitivity Diagnostics
 curl -X GET https://valucore.onrender.com/api/v1/diagnostics/JOB_ID \

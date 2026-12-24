@@ -11,6 +11,7 @@ from typing import Any, Dict, List
 import pandas as pd
 
 from financial_engine.core.fiscal_years import names_this_or_last_year, time_order, year_end
+from src.ingestion.units import INDIAN_UNITS, MULTIPLIERS, stated_unit
 
 
 # ---------------------------------------------------------------------------
@@ -90,15 +91,6 @@ _INDIA_EXCLUSIVE_KEYWORDS = {
     "crore", "lakh", "indian gaap",
 }
 
-# Unit patterns → (unit name, multiplier vs base currency)
-_UNIT_PATTERNS = [
-    (r"\bcrore", "Crores", 1e7),
-    (r"\blakh",  "Lakhs",  1e5),
-    (r"\b(billions?|bn|bio)\b", "Billions", 1e9),
-    (r"\b(millions?|mn|mio)\b", "Millions", 1e6),
-    (r"\bthousand", "Thousands", 1e3),
-]
-
 # Month-name → month-number for fiscal year end detection
 _MONTH_MAP = {
     "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
@@ -109,8 +101,8 @@ _MONTH_MAP = {
 _REFERENCE_COLUMN = re.compile(r"^\W*(?:notes?|sch(?:edule)?|ref(?:erence)?|s(?:e?r|l)?\.?\s*no|serial|(?:\w+\s+)?code)\b", re.IGNORECASE)
 
 
-def _flatten_text(df: pd.DataFrame) -> str:
-    """Collapse all header and cell text to a single lower-case string."""
+def _texts(df: pd.DataFrame) -> List[str]:
+    """Every title, heading and text cell, one by one."""
     parts: List[str] = []
     # Include metadata attributes if present (e.g. banner / title text from ERP extracts)
     if hasattr(df, "attrs"):
@@ -127,11 +119,28 @@ def _flatten_text(df: pd.DataFrame) -> str:
         for val in df[col]:
             if isinstance(val, str):
                 parts.append(val)
-    return " ".join(parts).lower()
+    return parts
+
+
+def _flatten_text(df: pd.DataFrame) -> str:
+    """Collapse all header and cell text to a single lower-case string."""
+    return " ".join(_texts(df)).lower()
 
 
 def _score_keywords(text: str, keywords: set) -> int:
     return sum(1 for kw in keywords if kw in text)
+
+
+def _mentions(text: str, keywords: set) -> bool:
+    """Whether any of these stands in the text as a word: "sec" is not in "secured loans"."""
+    return any(re.search(rf"(?<!\w){re.escape(kw)}(?!\w)", text) for kw in keywords)
+
+
+def _likely_currency(text: str, unit: str | None) -> str:
+    """The best guess for accounts that name no currency: rupees, unless only American terms appear."""
+    if unit in INDIAN_UNITS or _mentions(text, _INDIA_EXCLUSIVE_KEYWORDS):
+        return "INR"
+    return "USD" if _mentions(text, _US_GAAP_KEYWORDS) else "INR"
 
 
 def _detect_currency_from_text(text: str) -> str | None:
@@ -221,43 +230,17 @@ class StandardDetector:
         """
         Returns:
             {
-                "currency":   str,    # e.g. "INR" | "USD" | "EUR" | "GBP" | "JPY" | "CHF" | "SGD" | "HKD" | "AUD" | "CAD"
-                "unit":       "Thousands" | "Lakhs" | "Crores" | "Millions" | "Billions",
-                "multiplier": float,  # number of base currency units per reported unit
-                "currency_named", "unit_named": bool  # False when the file does not say and it is assumed
+                "currency":       str,           # e.g. "INR" | "USD" | "EUR" | "GBP" | "JPY" | "CHF"
+                "currency_named": bool,          # False when the file does not say and it is a guess
+                "unit":           str | None,    # a unit of src.ingestion.units; None when the file does not say
+                "multiplier":     float | None,  # number of base currency units per reported unit
             }
         """
         text = _flatten_text(df)
-
-        # Detect currency
-        currency = _detect_currency_from_text(text)
-        currency_named = currency is not None
-        if currency is None:
-            if _score_keywords(text, _US_GAAP_KEYWORDS) >= 1:
-                currency = "USD"
-            else:
-                currency = "INR"  # default for Indian context
-
-        # Detect unit
-        unit = None
-        multiplier = None
-        for pattern, unit_name, mult in _UNIT_PATTERNS:
-            if re.search(pattern, text, re.IGNORECASE):
-                unit = unit_name
-                multiplier = mult
-                break
-
-        unit_named = unit is not None
-        if unit is None:
-            if currency != "INR" or _has_non_indian_fiscal_or_unit_hints(text):
-                unit = "Millions"
-                multiplier = 1e6
-            else:
-                unit = "Crores"
-                multiplier = 1e7
-
-        return {"currency": currency, "unit": unit, "multiplier": multiplier,
-                "currency_named": currency_named, "unit_named": unit_named}
+        unit = stated_unit(_texts(df))
+        named = _detect_currency_from_text(text)
+        return {"currency": named or _likely_currency(text, unit), "currency_named": named is not None,
+                "unit": unit, "multiplier": MULTIPLIERS[unit] if unit else None}
 
     def detect_fiscal_year(self, df: pd.DataFrame) -> Dict[str, Any]:
         """

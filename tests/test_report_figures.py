@@ -111,7 +111,7 @@ def test_an_upload_is_worth_the_same_whichever_year_comes_first(upload, tmp_path
 
 
 def test_an_upload_without_named_years_says_how_they_are_counted(tmp_path):
-    result = _upload_csv(tmp_path, "Particulars,Previous Year,Current Year")
+    result = _upload_csv(tmp_path, "Particulars (in crores),Previous Year,Current Year")
     assert any("does not name its years" in note for note in result["model_notes"])
     table = _table(result["_private_files"]["pptx_pitchbook"], "Line Item")
     assert table["Line Item"][:4] == ["Previous Year", "Current Year", "Year +1E", "Year +2E"]
@@ -138,6 +138,7 @@ def test_the_chart_leaves_a_gap_for_a_figure_that_is_not_given(monkeypatch):
 
 def test_the_currency_is_named_once(listed):
     assert amounts_in({"currency": "INR", "unit": "Crores"}) == "INR Crores"
+    assert amounts_in({"currency": "INR", "unit": "Full amounts"}) == "INR"
     assert openpyxl.load_workbook(listed["paths"]["pack_xlsx"]).worksheets[0]["A3"].value == "Amounts in USD billion"
     assert "FY23A to FY26A, amounts in USD billion" in _text(_slides(listed["paths"]["pack_pptx"])[2])
 

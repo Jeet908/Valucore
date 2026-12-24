@@ -7,7 +7,7 @@ lines are not enough, it stays missing and the caller decides.
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 Series = List[Optional[float]]
 
@@ -16,6 +16,7 @@ class AccountsIncomplete(ValueError):
     """The accounts lack something without which no value can be given."""
 
     code = "accounts_incomplete"
+    details: Mapping[str, Any] = {}  # what the page needs to ask for it, where it can
 
 
 class OperatingProfitNotFound(AccountsIncomplete):
@@ -24,11 +25,15 @@ class OperatingProfitNotFound(AccountsIncomplete):
     code = "no_operating_profit"
 
 
-def assumed_unit_notes(currency: str, unit: str, currency_named: bool, unit_named: bool) -> List[str]:
-    """What the file leaves unsaid about its amounts."""
-    notes = [] if currency_named else [f"The file does not name its currency: {currency} is assumed."]
-    return notes if unit_named else [
-        *notes, f"The file does not say what unit its amounts are in: {unit} is assumed."]
+class UnitNotStated(AccountsIncomplete):
+    """Neither the file nor the person running the model says what unit the amounts are in."""
+
+    code = "unit_not_stated"
+
+    def __init__(self, message: str, currency: str, currency_named: bool, latest_sales: float) -> None:
+        super().__init__(message)
+        self.details = {"unit_question": {"currency": currency, "currency_named": currency_named,
+                                          "latest_sales": latest_sales}}
 
 
 def numbers(values: Any, width: int) -> Series:

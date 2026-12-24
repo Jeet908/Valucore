@@ -149,7 +149,7 @@ class XeroAdapter(BaseERPAdapter):
                 "ticker": meta.get("ticker", "XERO-CLIENT"),
                 "standard": meta.get("standard", "IFRS"),
                 "currency": curr,
-                "unit": "USD Thousands",
+                "unit": "Thousands",
                 "fiscal_year_end_month": 12,
             },
             "historicals": sealed,

@@ -28,7 +28,7 @@ MISSING = "\u2014"
 def _run(folder, lines: dict) -> dict:
     path = folder / "accounts.csv"
     rows = [",".join([name, *("" if v is None else str(v) for v in values)]) for name, values in lines.items()]
-    path.write_text("\n".join([",".join(["Particulars", *YEARS]), *rows]) + "\n", encoding="utf-8")
+    path.write_text("\n".join([",".join(["Particulars (Rs in lakhs)", *YEARS]), *rows]) + "\n", encoding="utf-8")
     return run_upload(folder, path)[0]
 
 

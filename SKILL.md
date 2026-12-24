@@ -132,6 +132,9 @@ finmodel run --input inputs/clean_infosys_ind_as.xlsx --output client_outbox/
 # Batch process an entire directory (processes all .xlsx, .csv, .json, .pdf files)
 finmodel run --input client_inbox/ --output client_outbox/
 
+# State the unit of accounts that do not name it (full, thousands, lakhs, millions, crores or billions)
+finmodel run --input accounts.csv --unit lakhs --currency INR
+
 # Run using the Python module directly
 py -m src.cli run --input client_inbox/ --output client_outbox/
 

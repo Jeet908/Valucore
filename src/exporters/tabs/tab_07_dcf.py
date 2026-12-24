@@ -115,5 +115,5 @@ def build_dcf(wb, spec: WorkbookSpec):
     _sensitivity(ws, last, len(spec.projected))
     ws.column_dimensions["A"].width = 48
     for c in range(2, 12):
-        ws.column_dimensions[col(c)].width = 16
+        ws.column_dimensions[col(c)].width = max(16, spec.amount_width)
     return ws

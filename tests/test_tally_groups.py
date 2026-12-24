@@ -8,7 +8,7 @@ from src.ingestion.tally_groups import looks_like_tally, map_tally_groups
 
 TALLY_ROWS = [
     ("Sharma Precision Components Pvt Ltd", None, None),
-    ("Profit & Loss A/c", "FY2023-24", "FY2024-25"),
+    ("Profit & Loss A/c (Rs in lakhs)", "FY2023-24", "FY2024-25"),
     ("Sales Accounts", 1380, 1560),
     ("Purchase Accounts", 690, 770),
     ("Direct Expenses", 160, 175),

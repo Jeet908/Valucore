@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Sequence
 
+from src.ingestion.units import unit_label
+
 
 def _num(preview: Mapping[str, Any], key: str) -> float:
     try:
@@ -24,8 +26,7 @@ def _reported(currency: str, value: Any) -> str:
 
 
 def _unit_note(currency: str, unit: str) -> str:
-    scale = f"{currency} {unit}".strip() if unit.strip() else currency
-    return f"*Amounts in {scale}, except per-share values.*"
+    return f"*Amounts in {f'{currency} {unit_label(unit)}'.strip()}, except per-share values.*"
 
 
 def _bridge_lines(currency: str, ev: float, equity: float) -> list[str]:

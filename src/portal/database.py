@@ -511,8 +511,11 @@ def get_tenant_job(session, job_id: str, tenant_id: str) -> Job | None:
 
 
 def list_tenant_jobs(session, tenant_id: str, limit: int = 20, folder_id: str | None = None) -> list[Job]:
-    """List jobs strictly scoped to the requesting tenant, optionally one client folder."""
-    query = session.query(Job).filter(Job.tenant_id == tenant_id, Job.deleted_at.is_(None))
+    """List jobs strictly scoped to the requesting tenant, optionally one client folder.
+
+    A run that only stopped to ask for the file's unit is left out: the run with the answer is the valuation."""
+    query = session.query(Job).filter(Job.tenant_id == tenant_id, Job.deleted_at.is_(None),
+                                      Job.error_code.is_distinct_from("unit_not_stated"))
     if folder_id:
         query = query.filter(Job.client_folder_id == folder_id)
     return query.order_by(Job.created_at.desc()).limit(limit).all()

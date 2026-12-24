@@ -15,6 +15,7 @@ import pandas as pd
 
 from src.ingestion.detector import StandardDetector
 from src.ingestion.normalizer import DataNormalizer, NormalizedFinancials
+from src.ingestion.units import naming_a_unit
 
 
 class UniversalIngester:
@@ -177,6 +178,7 @@ class UniversalIngester:
                 for idx, row in sdf.iterrows():
                     first_val = str(row.iloc[0]).strip() if len(row) > 0 and pd.notna(row.iloc[0]) else ""
                     if footnote_pattern.search(first_val):
+                        banners.extend(naming_a_unit([first_val]))
                         continue
                     valid_indices.append(idx)
                 return sdf.loc[valid_indices].reset_index(drop=True), banners
@@ -203,7 +205,7 @@ class UniversalIngester:
 
             df = pd.concat(parsed_frames, ignore_index=True) if len(parsed_frames) > 1 else (parsed_frames[0] if parsed_frames else pd.DataFrame())
             if all_banners:
-                df.attrs["banner_text"] = " ".join(all_banners)
+                df.attrs["banner_text"] = all_banners
             return df
 
     @staticmethod
@@ -258,6 +260,7 @@ class UniversalIngester:
             ) from exc
 
         all_rows: list = []
+        beside_tables: list[str] = []
         raw_text_len = 0
         with fitz.open(str(path)) as doc:
             if getattr(doc, "is_encrypted", False):
@@ -274,6 +277,9 @@ class UniversalIngester:
 
                 if page_rows:
                     all_rows.extend(page_rows)
+                    # "(Rs in lakhs)" usually stands above the table, sometimes over two lines.
+                    blocks = [block[4] for block in page.get_text("blocks")]
+                    beside_tables.extend(naming_a_unit([*text.splitlines(), *blocks]))
                 else:
                     import re
                     for line in text.split("\n"):
@@ -301,7 +307,10 @@ class UniversalIngester:
         padded = [
             (row + [""] * n)[:n] for row in rows
         ]
-        return pd.DataFrame(padded, columns=headers)
+        df = pd.DataFrame(padded, columns=headers)
+        if beside_tables:
+            df.attrs["banner_text"] = beside_tables
+        return df
 
     # ------------------------------------------------------------------
     # Detection + normalization
@@ -318,7 +327,6 @@ class UniversalIngester:
             "unit":          currency_info["unit"],
             "multiplier":    currency_info["multiplier"],
             "currency_named": currency_info["currency_named"],
-            "unit_named":    currency_info["unit_named"],
             "fy_end_month":  fy_info["fy_end_month"],
             "periodicity":   fy_info["periodicity"],
             "columns":       fy_info["columns"],

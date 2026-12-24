@@ -357,7 +357,7 @@ async def generate_pack(file: UploadFile = File(...)) -> JSONResponse:
                 "name": Path(filename).stem,
                 "standard": norm_result.standard,
                 "currency": norm_result.currency,
-                "unit": norm_result.unit,
+                "unit": norm_result.unit or "unit not stated",
                 "fy_end_month": norm_result.fiscal_year_end,
             }
 
@@ -455,7 +455,7 @@ async def generate(file: UploadFile = File(...)) -> JSONResponse:
                 "name": Path(filename).stem,
                 "standard": norm_result.standard,
                 "currency": norm_result.currency,
-                "unit": norm_result.unit,
+                "unit": norm_result.unit or "unit not stated",
                 "fy_end_month": norm_result.fiscal_year_end,
             }
 

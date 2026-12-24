@@ -3,6 +3,8 @@
  * High-DPI Financial Visualizers & Bento Proximity Radial Glow.
  */
 
+import { amountText, priceText } from './figures.js';
+
 const CURR_SYMBOLS = {
     INR: '₹', USD: '$', EUR: '€', GBP: '£', JPY: '¥', CNY: 'CN¥',
     CHF: 'CHF ', HKD: 'HK$', SGD: 'S$', AUD: 'A$', CAD: 'C$',
@@ -10,16 +12,16 @@ const CURR_SYMBOLS = {
     SAR: 'SAR ', AED: 'AED ', BRL: 'R$', MXN: 'MX$', ZAR: 'R ',
 };
 
-function getCurrencySymbol(currencyCode) {
+export function getCurrencySymbol(currencyCode) {
     const code = String(currencyCode || 'USD').trim().toUpperCase();
     return CURR_SYMBOLS[code] || `${code} `;
 }
 
-const UNIT_LABELS = { thousands: 'K', lakhs: 'Lakh', crores: 'Cr', millions: 'M', billions: 'B' };
+const UNIT_LABELS = { 'full amounts': '', thousands: 'K', lakhs: 'Lakh', crores: 'Cr', millions: 'M', billions: 'B' };
 
 /** Short label for the unit an uploaded file names in full; listed companies already send a short one. */
 export function unitLabel(unit) {
-    return UNIT_LABELS[String(unit).trim().toLowerCase()] || unit;
+    return UNIT_LABELS[String(unit).trim().toLowerCase()] ?? unit;
 }
 
 function getCurrencyUnit(currencyCode, explicitUnit = null) {
@@ -238,7 +240,7 @@ export function renderSensitivityHeatmap() {
                 }
                 const upsideText = upsideLabel(cell.upside);
                 html += `<td class="${cellClass}" data-row="${i}" data-col="${j}" data-w="${(w*100).toFixed(2)}" data-g="${(g*100).toFixed(2)}" data-price="${cell.price.toFixed(2)}" data-ev="${Math.round(cell.ev)}" data-upside="${cell.upside.toFixed(1)}" data-center="${isCenter}">
-                    <span class="cell-price font-mono">${sensState.currencySymbol}${cell.price.toFixed(2)}</span>
+                    <span class="cell-price font-mono">${priceText(sensState.currencySymbol, cell.price)}</span>
                     <span class="cell-upside font-mono">${upsideText}</span>
                 </td>`;
             }
@@ -325,12 +327,12 @@ export function updateHeatmapPrecisionBar(w, g, price, ev, upside, isCenter) {
 
     coords.textContent = `${sensState.rateLabel}: ${(w*100).toFixed(2)}% · g: ${(g*100).toFixed(2)}% ${isCenter ? '(Center Scenario)' : ''}`;
     if (priceEl) {
-        priceEl.textContent = `${sensState.currencySymbol}${price.toFixed(2)}`;
+        priceEl.textContent = priceText(sensState.currencySymbol, price);
         priceEl.style.color = sensState.marketPrice <= 0 ? ''
             : (price >= sensState.marketPrice ? 'var(--status-pass)' : 'var(--accent-odd)');
     }
     if (evEl) {
-        evEl.textContent = `${sensState.currencySymbol}${Math.round(ev).toLocaleString()} ${sensState.currencyUnit}`;
+        evEl.textContent = amountText(sensState.currencySymbol, Math.round(ev), sensState.currencyUnit);
     }
     if (upsideEl) {
         if (sensState.marketPrice <= 0) {
@@ -432,7 +434,7 @@ export function initMonteCarloCanvas(data) {
         if (medEl) medEl.textContent = '--';
         if (p95El) p95El.textContent = '--';
         if (stdEl) stdEl.textContent = '--';
-        if (mktEl) mktEl.textContent = mcState.marketPrice > 0 ? `${mcState.currencySymbol}${mcState.marketPrice.toFixed(2)}` : '--';
+        if (mktEl) mktEl.textContent = mcState.marketPrice > 0 ? priceText(mcState.currencySymbol, mcState.marketPrice) : '--';
         if (varEl) varEl.textContent = '--';
         if (probEl) probEl.textContent = '--';
         renderMonteCarloCanvas();
@@ -453,12 +455,12 @@ export function initMonteCarloCanvas(data) {
     mcState.probUndervalued = mcState.marketPrice > 0 && mc.prob_undervalued != null ? Number(mc.prob_undervalued) : null;
 
     if (iterEl) iterEl.textContent = mcState.iterations.toLocaleString();
-    if (p5El) p5El.textContent = `${mcState.currencySymbol}${mcState.p5.toFixed(2)}`;
-    if (medEl) medEl.textContent = `${mcState.currencySymbol}${mcState.median.toFixed(2)}`;
-    if (p95El) p95El.textContent = `${mcState.currencySymbol}${mcState.p95.toFixed(2)}`;
-    if (stdEl) stdEl.textContent = `${mcState.currencySymbol}${mcState.stdDev.toFixed(2)}`;
-    if (mktEl) mktEl.textContent = mcState.marketPrice > 0 ? `${mcState.currencySymbol}${mcState.marketPrice.toFixed(2)}` : '--';
-    if (varEl) varEl.textContent = `${mcState.currencySymbol}${mcState.p5.toFixed(2)}`;
+    if (p5El) p5El.textContent = priceText(mcState.currencySymbol, mcState.p5);
+    if (medEl) medEl.textContent = priceText(mcState.currencySymbol, mcState.median);
+    if (p95El) p95El.textContent = priceText(mcState.currencySymbol, mcState.p95);
+    if (stdEl) stdEl.textContent = priceText(mcState.currencySymbol, mcState.stdDev);
+    if (mktEl) mktEl.textContent = mcState.marketPrice > 0 ? priceText(mcState.currencySymbol, mcState.marketPrice) : '--';
+    if (varEl) varEl.textContent = priceText(mcState.currencySymbol, mcState.p5);
     // Nothing can be undervalued without a market price to compare with.
     if (probEl) probEl.textContent = mcState.probUndervalued != null ? `${mcState.probUndervalued.toFixed(1)}%` : '--';
 
@@ -607,37 +609,28 @@ export function renderMonteCarloCanvas() {
     ctx.lineTo(p5Px, padT + plotH);
     ctx.stroke();
 
-    ctx.fillStyle = '#ff5a1f';
-    drawRoundedRect(ctx, p5Px - 45, padT - 22, 90, 18, 4);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
     ctx.font = '700 10px "JetBrains Mono", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(`VaR 95%: ${mcState.currencySymbol}${mcState.p5.toFixed(1)}`, p5Px, padT - 9);
+    drawBadge(ctx, `VaR 95%: ${priceText(mcState.currencySymbol, mcState.p5, 1)}`, p5Px, padT - 22, w, { fill: '#ff5a1f', ink: '#ffffff' });
     ctx.restore();
 
     // 6. Current Market Price Line & Badge (Dashed)
-    const mktPx = Math.min(padL + plotW, Math.max(padL, xToPx(mcState.marketPrice)));
-    ctx.save();
-    ctx.setLineDash([4, 4]);
-    ctx.strokeStyle = 'rgba(250, 250, 250, 0.85)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(mktPx, padT + 8);
-    ctx.lineTo(mktPx, padT + plotH);
-    ctx.stroke();
+    if (mcState.marketPrice > 0) {
+        const mktPx = Math.min(padL + plotW, Math.max(padL, xToPx(mcState.marketPrice)));
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = 'rgba(250, 250, 250, 0.85)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(mktPx, padT + 8);
+        ctx.lineTo(mktPx, padT + plotH);
+        ctx.stroke();
 
-    ctx.setLineDash([]);
-    ctx.fillStyle = 'rgba(30, 30, 35, 0.95)';
-    ctx.strokeStyle = 'rgba(250, 250, 250, 0.3)';
-    drawRoundedRect(ctx, mktPx - 42, padT - 22, 84, 18, 4);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#fafafa';
-    ctx.font = '600 10px "JetBrains Mono", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(`Market: ${mcState.currencySymbol}${mcState.marketPrice.toFixed(1)}`, mktPx, padT - 9);
-    ctx.restore();
+        ctx.setLineDash([]);
+        ctx.font = '600 10px "JetBrains Mono", monospace';
+        drawBadge(ctx, `Market: ${priceText(mcState.currencySymbol, mcState.marketPrice, 1)}`, mktPx, padT - 22, w,
+            { fill: 'rgba(30, 30, 35, 0.95)', ink: '#fafafa', edge: 'rgba(250, 250, 250, 0.3)' });
+        ctx.restore();
+    }
 
     // 7. 50th Percentile (Median Fair Value) Line & Badge
     const medPx = Math.min(padL + plotW, Math.max(padL, xToPx(mcState.median)));
@@ -649,25 +642,42 @@ export function renderMonteCarloCanvas() {
     ctx.lineTo(medPx, padT + plotH);
     ctx.stroke();
 
-    ctx.fillStyle = '#10b981';
-    drawRoundedRect(ctx, medPx - 46, padT + 4, 92, 18, 4);
-    ctx.fill();
-    ctx.fillStyle = '#09090b';
     ctx.font = '700 10px "JetBrains Mono", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(`Median: ${mcState.currencySymbol}${mcState.median.toFixed(1)}`, medPx, padT + 17);
+    drawBadge(ctx, `Median: ${priceText(mcState.currencySymbol, mcState.median, 1)}`, medPx, padT + 4, w, { fill: '#10b981', ink: '#09090b' });
     ctx.restore();
 
     // 8. X-Axis Price Labels
     ctx.fillStyle = '#a1a1aa';
     ctx.font = '500 10px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
-    const numTicks = 5;
+    const labelWidth = ctx.measureText(priceText(mcState.currencySymbol, xMax, 0)).width;
+    const numTicks = Math.max(2, Math.min(5, Math.floor(w / (labelWidth + 16))));
     for (let t = 0; t < numTicks; t++) {
         const pVal = xMin + (t / (numTicks - 1)) * (xMax - xMin);
-        const x = xToPx(pVal);
-        ctx.fillText(`${mcState.currencySymbol}${pVal.toFixed(0)}`, x, padT + plotH + 18);
+        ctx.fillText(priceText(mcState.currencySymbol, pVal, 0), keepInside(xToPx(pVal), labelWidth, w), padT + plotH + 18);
     }
+}
+
+/** The nearest place to x where something this wide, centred on it, is on the chart and clear of its edges. */
+function keepInside(x, width, chartWidth) {
+    const nearest = width / 2 + 4;
+    return Math.min(Math.max(x, nearest), chartWidth - nearest);
+}
+
+/** A small label over a line of the chart, as wide as its text in the canvas's font. */
+export function drawBadge(ctx, text, x, top, chartWidth, { fill, ink, edge = null }) {
+    const width = ctx.measureText(text).width + 12;
+    const centre = keepInside(x, width, chartWidth);
+    drawRoundedRect(ctx, centre - width / 2, top, width, 18, 4);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (edge) {
+        ctx.strokeStyle = edge;
+        ctx.stroke();
+    }
+    ctx.fillStyle = ink;
+    ctx.textAlign = 'center';
+    ctx.fillText(text, centre, top + 13);
 }
 
 function drawRoundedRect(ctx, x, y, width, height, radius) {
@@ -722,7 +732,7 @@ function setupMonteCarloScrubber() {
         tooltip.style.left = `${mouseX}px`;
         tooltip.style.top = `${e.clientY - rect.top}px`;
         tooltip.innerHTML = `
-            <div style="font-weight:700; color:#fafafa;">${mcState.currencySymbol}${price.toFixed(2)}</div>
+            <div style="font-weight:700; color:#fafafa;">${priceText(mcState.currencySymbol, price)}</div>
             <div style="font-size:10px; color:${price <= mcState.p5 ? 'var(--accent-odd)' : '#10b981'};">
                 ${pct.toFixed(1)}th Percentile ${price <= mcState.p5 ? '⚠️ VaR 95% Tail' : ''}
             </div>
@@ -730,7 +740,7 @@ function setupMonteCarloScrubber() {
 
         const sPrice = document.getElementById('mc-scrub-price');
         const sPct = document.getElementById('mc-scrub-pct');
-        if (sPrice) sPrice.textContent = `${mcState.currencySymbol}${price.toFixed(2)}`;
+        if (sPrice) sPrice.textContent = priceText(mcState.currencySymbol, price);
         if (sPct) sPct.textContent = `${pct.toFixed(1)}%`;
     });
 

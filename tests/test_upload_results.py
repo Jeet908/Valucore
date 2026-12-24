@@ -111,15 +111,14 @@ def test_the_pitchbook_prints_the_rates_and_values_the_model_used(tmp_path):
     assert capital["Target Capital Structure (E / D)"] == "80% / 20%"
 
 
-def test_an_unnamed_currency_and_unit_are_said_to_be_assumed(tmp_path):
-    result = _upload_csv(tmp_path, "Particulars,FY24A,FY25A")
+def test_an_unnamed_currency_is_said_to_be_assumed(tmp_path):
+    result = _upload_csv(tmp_path, "Particulars (in crores),FY24A,FY25A")
     notes = " ".join(result["model_notes"])
     assert (result["company"]["currency"], result["company"]["unit"]) == ("INR", "Crores")
-    assert "does not name its currency: INR is assumed" in notes
-    assert "does not say what unit its amounts are in: Crores is assumed" in notes
+    assert "does not name its currency: INR is assumed" in notes and "what unit" not in notes
     sheet = load_workbook(result["_private_files"]["xlsx_model"])["08_Raw_Data"]
     lines = {row[0].value for row in sheet.iter_rows(min_row=5)}
-    assert "Revenue" in lines and not lines & {"Currency Named", "Unit Named", "History Notes"}
+    assert "Revenue" in lines and not lines & {"Currency Named", "History Notes"}
 
 
 @pytest.mark.parametrize("words,currency,unit", [
@@ -131,12 +130,12 @@ def test_a_named_currency_and_unit_are_read_from_the_file(tmp_path, words, curre
     path.write_text(CSV.format(head=f"Particulars ({words}),FY24A,FY25A"), encoding="utf-8")
     read = UniversalIngester().ingest_file(str(path))
     assert (read.currency, read.unit) == (currency, unit)
-    assert read.currency_named and read.unit_named
+    assert read.currency_named
 
 
 def test_json_without_a_currency_says_so_too(tmp_path):
     accounts = _accounts()
-    accounts["metadata"] = {"name": "No Units Ltd"}
+    accounts["metadata"] = {"name": "No Currency Ltd", "unit": "Crores"}
     result = _upload(tmp_path, accounts)
     assert "INR is assumed" in " ".join(result["model_notes"])
 

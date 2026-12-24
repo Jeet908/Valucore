@@ -139,6 +139,19 @@ main *, .modal-card *, .nav-drawer-content * { text-transform: none !important; 
 .enquiry .enquiry-note { margin-top: var(--space-4); font-size: var(--font-xs); }
 .enquiry-note a { color: inherit; }
 
+/* ---------- Asked under the upload box when a file does not say what unit it is in ---------- */
+.unit-question { margin-top: 12px; padding: 16px; border: 1px solid var(--ink); border-radius: 4px; background: var(--paper); box-shadow: 6px 6px 0 var(--vermilion); text-align: left; color: var(--ink); font-size: 14px; line-height: 1.5; }
+.unit-question h3 { margin: 0 0 4px; font-family: var(--serif); font-size: 1.35rem; font-weight: 500; }
+.unit-question p { margin: 0 0 12px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.unit-question select { display: block; width: 100%; min-height: 44px; margin-top: 4px; padding: 0 10px; border: 1px solid var(--ink); background: var(--paper); color: var(--ink); }
+.unit-question fieldset { min-width: 0; margin: 0 0 16px; padding: 0; border: 0; border-bottom: 1px solid var(--rule); }
+.unit-question legend { padding: 0 0 6px; font-weight: 600; }
+.unit-question fieldset label { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; min-height: 44px; padding: 0 4px; border-top: 1px solid var(--rule); cursor: pointer; }
+.unit-question fieldset label:hover, .unit-question fieldset label:has(:checked) { background: var(--paper-deep); }
+.unit-question input { margin: 0; accent-color: var(--vermilion-deep); }
+.unit-sales { color: var(--ink-soft); text-align: right; font-variant-numeric: tabular-nums; }
+.unit-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+
 /* ---------- App actions on tablets and phones: pairs, not a tall stack ---------- */
 @media (max-width: 860px) {
     .hero-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
@@ -173,3 +186,10 @@ main *, .modal-card *, .nav-drawer-content * { text-transform: none !important; 
     .plan-card { transition: none; }
     .plan-card:hover { transform: none; }
 }
+
+/* A long headline figure is written smaller, so that it stays in its card: a letter of this typeface is 0.6em wide. */
+#results-dashboard .kpi-card { container-type: inline-size; }
+#results-dashboard .kpi-val { font-size: min(var(--font-2xl), calc(160cqi / var(--chars, 1))); white-space: nowrap; }
+/* The grid's columns are as wide as their figures; on a phone it scrolls sideways. */
+.heatmap-table { table-layout: auto; }
+.cell-price { white-space: nowrap; }

@@ -27,10 +27,11 @@ INBOX_DIR.mkdir(parents=True, exist_ok=True)
 OUTBOX_DIR.mkdir(parents=True, exist_ok=True)
 OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
 
-from financial_engine.core.fiscal_years import in_time_order, year_notes
-from src.ingestion.ingester import UniversalIngester
+from financial_engine.core.fiscal_years import year_notes
+from src.ingestion.accounts import in_chosen_units, read_accounts
+from src.ingestion.units import CHOICES
 from src.engine.balance_check import check_record, largest_balance_difference
-from src.engine.history import assumed_unit_notes
+from src.engine.history import AccountsIncomplete, UnitNotStated, last_reported
 from src.engine.orchestrator import ModelOrchestrator, _to_hist_dict
 from src.exporters.executive_pack import ExecutivePackCompiler
 from src.exporters.formula_checker import FormulaChecker
@@ -59,57 +60,16 @@ def process_file(
         raise FileNotFoundError(f"Input file not found: {file_path}")
 
     print(f"[*] Ingesting: {path.name}")
-    # If it's a canonical fixture JSON directly, load it; otherwise run UniversalIngester
-    use_ingester = True
-    if path.suffix.lower() == ".json":
-        try:
-            with open(path, "r", encoding="utf-8-sig") as f:
-                data = json.load(f)
-            if isinstance(data, dict) and (
-                isinstance(data.get("revenue"), list) or "metadata" in data
-            ):
-                metadata = dict(data.get("metadata") or {"name": path.stem})
-                named = bool(metadata.get("currency")), bool(metadata.get("unit"))
-                currency = str(metadata.get("currency") or "INR").strip().upper()
-                metadata.update(currency=currency,
-                                unit=metadata.get("unit") or ("Crores" if currency == "INR" else "Millions"))
-                normalized = in_time_order({**data, "history_notes": []})
-                use_ingester = False
-        except json.JSONDecodeError as exc:
-            raise ValueError(f"Invalid JSON file '{path.name}': {exc}") from exc
-
-    if use_ingester:
-        ingester = UniversalIngester()
-        norm_result = ingester.ingest_file(str(path))
-        has_rev = any(v is not None for v in getattr(norm_result, "revenue", []))
-        has_assets = any(v is not None for v in getattr(norm_result, "total_assets", []))
-        if not has_rev and not has_assets:
-            raise ValueError(
-                f"Could not detect Revenue or Total Assets in '{path.name}'. "
-                "Ensure Column A contains account labels (e.g. Revenue, Cash, Total Assets) "
-                "and subsequent columns contain numeric periods (or Debit/Credit Trial Balance columns)."
-            )
-        normalized = norm_result
-        metadata = {
-            "name": getattr(norm_result, "company_name", None) or path.stem,
-            "standard": getattr(norm_result, "standard", "IND_AS"),
-            "currency": getattr(norm_result, "currency", "INR"),
-            "unit": getattr(norm_result, "unit", "Crores"),
-            "fy_end_month": getattr(norm_result, "fiscal_year_end", 3),
-        }
-        named = norm_result.currency_named, norm_result.unit_named
-
-    if metadata_override:
-        metadata.update(metadata_override)
-        named = named[0] or "currency" in metadata_override, named[1] or "unit" in metadata_override
-    # Value per share is an amount divided by the share count, so both are counted in the same unit.
-    metadata.setdefault("shares_unit", metadata["unit"])
+    accounts = in_chosen_units(read_accounts(path), metadata_override or {})
+    normalized = accounts.figures
+    metadata = {**accounts.metadata, **(metadata_override or {}),
+                "currency": accounts.metadata["currency"], "unit": accounts.metadata["unit"]}
 
     # Every deliverable shows the same worked-out lines the model was run on.
     history = _to_hist_dict(normalized)
     worked_out = {key: history[key] for key in ("ebitda", "ebit", "pbt", "capex")}
     years = [str(period) for period in history.get("periods") or []]
-    notes = [*assumed_unit_notes(metadata["currency"], metadata["unit"], *named), *year_notes(years), *history["history_notes"]]
+    notes = [*accounts.notes, *year_notes(years), *history["history_notes"]]
     normalized = {**normalized, **worked_out, "history_notes": notes} if isinstance(normalized, dict) \
         else normalized.model_copy(update={**worked_out, "history_notes": notes})
 
@@ -122,6 +82,13 @@ def process_file(
         valuation_inputs=valuation_inputs_override,
         assumption_overrides=assumption_overrides,
     )
+    # Asked only now, so that nobody is asked about accounts that could not be valued anyway.
+    if metadata["unit"] is None:
+        raise UnitNotStated(
+            f"'{path.name}' does not clearly say what unit its amounts are in. Write it in the file, for example "
+            f"\"Rs in lakhs\" in the heading, or state it for the run: --unit {', '.join(CHOICES)}.",
+            metadata["currency"], accounts.currency_named, float(history["revenue"][last_reported(history["revenue"])]),
+        )
 
     os.makedirs(output_dir, exist_ok=True)
     clean_name = "".join(c if c.isalnum() or c in ("_", "-") else "_" for c in metadata.get("name", path.stem))
@@ -157,6 +124,8 @@ def process_file(
         "enterprise_value": float(dcf_b.get("enterprise_value", 0.0) or 0.0),
         "equity_value": float(dcf_b.get("equity_value", 0.0) or 0.0),
         "value_per_share": float(dcf_b.get("price_per_share", 0.0) or 0.0),
+        "currency": metadata["currency"],
+        "unit": metadata["unit"],
         # Valuer overrides and their reasons are hashed into the solve stage.
         "assumption_overrides": list(base_eng.get("assumption_log") or []),
     }
@@ -248,6 +217,13 @@ def _add_run_args(p: argparse.ArgumentParser):
     p.add_argument(
         "--n-years", "-n", type=int, default=5, help="Number of forecast years"
     )
+    p.add_argument(
+        "--unit", choices=list(CHOICES), default=None,
+        help="Unit the amounts are in, for a file that does not say. It overrides what a file does say"
+    )
+    p.add_argument(
+        "--currency", default=None, help="Currency of the amounts as a three-letter code, such as INR"
+    )
 
 
 def main():
@@ -283,6 +259,10 @@ def main():
             output_dir = "outputs"
 
     os.makedirs(output_dir, exist_ok=True)
+    options = {
+        "output_dir": output_dir, "scenarios": args.scenarios, "n_years": args.n_years,
+        "metadata_override": {key: value for key, value in (("unit", args.unit), ("currency", args.currency)) if value},
+    }
 
     if input_path.is_dir():
         files = [
@@ -299,14 +279,17 @@ def main():
         success_count = 0
         for f in files:
             try:
-                process_file(str(f), output_dir=output_dir, scenarios=args.scenarios, n_years=args.n_years)
+                process_file(str(f), **options)
                 success_count += 1
             except Exception as e:
                 print(f"[!] Error processing {f.name}: {e}")
 
         print(f"\n[OK] Batch complete: {success_count}/{len(files)} packs compiled successfully in '{output_dir}'.")
     else:
-        pack_res = process_file(str(input_path), output_dir=output_dir, scenarios=args.scenarios, n_years=args.n_years)
+        try:
+            pack_res = process_file(str(input_path), **options)
+        except AccountsIncomplete as exc:
+            sys.exit(f"[!] {exc}")
         print(f"\n[OK] Successfully compiled financial valuation pack: {pack_res['zip_path']}")
 
 

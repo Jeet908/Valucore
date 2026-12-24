@@ -116,7 +116,7 @@ class WorkbookCompiler:
         build_cash_flow(wb, engine_output, spec)
         build_schedules(wb, spec)
         build_dcf(wb, spec)
-        build_raw_data(wb, normalized_financials)
+        build_raw_data(wb, normalized_financials, spec.amount_width)
         build_audit_ledger(wb, engine_output, normalized_financials, metadata or {})
 
         # Remove the initial default sheet

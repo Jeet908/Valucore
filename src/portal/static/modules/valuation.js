@@ -6,7 +6,9 @@
 import { apiRequest, appState, csrfHeaders, escapeHtml, showToast } from './api.js';
 import { refreshAccount, setAccess, showAuthPanel } from './auth.js';
 import { initSensitivityHeatmap, initMonteCarloCanvas, initDuPontWaterfall, unitLabel } from './charts.js';
+import { amountText, priceText, showHeadline } from './figures.js';
 import { folderPicker, refreshFirm, selectedHistoryFolder, selectedUploadFolder } from './firm.js';
+import { askForUnit, closeUnitQuestion } from './unit_question.js';
 
 let firmLoaded = false;
 
@@ -95,6 +97,11 @@ export function appendTelemetryLog(elapsed_s, message, pct) {
     logFeed.scrollTop = logFeed.scrollHeight;
 }
 
+/** Why a run failed. When it only needs to know the unit of the file, `unitQuestion` says what to ask. */
+function runError(message, unitQuestion) {
+    return Object.assign(new Error(message || 'Valuation failed.'), { unitQuestion });
+}
+
 export async function apiJobResult(jobId) {
     return new Promise((resolve, reject) => {
         resetTelemetryFeed();
@@ -109,7 +116,7 @@ export async function apiJobResult(jobId) {
                     const update = await apiRequest(`/api/v1/jobs/${encodeURIComponent(jobId)}`);
                     if (update.status === 'succeeded' && update.result) return update.result;
                     if (update.status === 'failed') {
-                        const failErr = new Error(update.error || 'Valuation failed.');
+                        const failErr = runError(update.error, update.result?.unit_question);
                         failErr.isTerminalJobFailure = true;
                         throw failErr;
                     }
@@ -156,7 +163,7 @@ export async function apiJobResult(jobId) {
                 eventSource.close();
                 try {
                     const p = JSON.parse(event.data);
-                    reject(new Error(p.message || (p.data && p.data.error) || 'Valuation failed.'));
+                    reject(runError(p.message || p.data?.error, p.data?.unit_question));
                 } catch {
                     reject(new Error('Valuation failed during execution.'));
                 }
@@ -346,7 +353,8 @@ export function collectAssumptions() {
     return collected;
 }
 
-export async function handleUpload(file) {
+/** Values a file. `stated` is what the visitor said about its amounts: `{ unit, currency }`. */
+export async function handleUpload(file, stated = {}) {
     const state = appState.getState();
     const fileInput = document.getElementById('file-input');
     if (state.analysisBusy) {
@@ -407,6 +415,7 @@ export async function handleUpload(file) {
     }
 
     clearError();
+    closeUnitQuestion();
     appState.setState({ analysisBusy: true, pendingUploadFile: null, pendingAction: null });
     setAccess(account);
 
@@ -424,6 +433,7 @@ export async function handleUpload(file) {
     const formData = new FormData();
     formData.append('file', file);
     if (assumptions.length) formData.append('assumptions', JSON.stringify(assumptions));
+    for (const [name, value] of Object.entries(stated)) formData.append(name, value);
     const uploadFolder = selectedUploadFolder();
     if (uploadFolder) formData.append('client_folder_id', uploadFolder);
 
@@ -462,6 +472,8 @@ export async function handleUpload(file) {
             showToast('Monthly valuation limit reached. Please choose an upgraded plan below.', 'error');
             const plansSec = document.querySelector('.plans-card') || document.getElementById('plans-heading');
             if (plansSec) plansSec.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else if (error.unitQuestion) {
+            askForUnit(fileName, error.unitQuestion, (answer) => handleUpload(file, answer));
         } else {
             showDropzoneError(`File processing failed: ${error.message}`);
         }
@@ -528,7 +540,7 @@ function renderMarketCheck(check, symbol, anchor) {
     if (check.exit_multiple_value != null) {
         const line = document.createElement('div');
         const mult = check.exit_multiple != null ? ` at ${Number(check.exit_multiple).toFixed(0)}x EBITDA` : '';
-        line.textContent = `Exit-multiple value${mult}: ${symbol}${Number(check.exit_multiple_value).toFixed(2)}`;
+        line.textContent = `Exit-multiple value${mult}: ${priceText(symbol, Number(check.exit_multiple_value))}`;
         panel.appendChild(line);
     }
     const verdict = document.createElement('div');
@@ -594,13 +606,13 @@ export function renderLiveDashboard(data) {
         const source = data.audit_annexure && data.audit_annexure.source_label;
         if (source) resMeta.textContent += ` · Source: ${source}`;
     }
-    if (valFairPrice) valFairPrice.textContent = hasValuePerShare ? `${symbol}${value.toFixed(2)}` : 'EV Only';
+    showHeadline(valFairPrice, hasValuePerShare ? priceText(symbol, value) : 'EV Only');
     if (valMarketComp) {
         const noComparison = hasValuePerShare
             ? 'No market price to compare with'
             : 'Private Partnership Benchmark (No Public Share Price)';
         valMarketComp.textContent = hasMarketPrice
-            ? `Market Price: ${symbol}${market.toFixed(2)} (${upside >= 0 ? '+' : ''}${upside.toFixed(2)}% modeled ${upside >= 0 ? 'upside' : 'downside'})`
+            ? `Market Price: ${priceText(symbol, market)} (${upside >= 0 ? '+' : ''}${upside.toFixed(2)}% modeled ${upside >= 0 ? 'upside' : 'downside'})`
             : noComparison;
     }
     renderMarketCheck(hasMarketPrice ? data.market_check : null, symbol, valMarketComp);
@@ -614,17 +626,14 @@ export function renderLiveDashboard(data) {
         const spreadBps = bankVal && (bankVal.roe_ke_spread_bps ?? bankVal.spread_bps ?? (roePct != null && kePct != null ? Math.round((Number(roePct) - Number(kePct)) * 100) : null));
         const impliedPb = bankVal && (bankVal.implied_pb ?? bankVal.implied_p_b ?? bankVal.pb_multiple ?? null);
 
-        if (valEv) {
-            const low = bankVal && finiteOrNull(bankVal.low_value_per_share);
-            const high = bankVal && finiteOrNull(bankVal.high_value_per_share);
-            valEv.textContent = low != null && high != null ? `${symbol}${low.toFixed(2)} to ${symbol}${high.toFixed(2)}` : '--';
-        }
+        const low = bankVal && finiteOrNull(bankVal.low_value_per_share);
+        const high = bankVal && finiteOrNull(bankVal.high_value_per_share);
+        showHeadline(valEv, low != null && high != null ? `${priceText(symbol, low)} to ${priceText(symbol, high)}` : '--');
         if (valWaccTgr) {
             const pbPart = impliedPb != null ? `Implied P/B: ${Number(impliedPb).toFixed(2)}x` : 'Residual Income';
             const kePart = kePct != null ? `Ke: ${Number(kePct).toFixed(2)}%` : (company.wacc != null ? `Ke: ${Number(company.wacc).toFixed(2)}%` : 'Ke: --');
             valWaccTgr.textContent = `Excess Return · ${pbPart} · ${kePart}`;
         }
-        if (valEquity) valEquity.textContent = `${symbol}${Number(company.equity_value || 0).toLocaleString()} ${unit}`;
         if (valNetDebt) {
             const spreadPart = spreadBps != null
                 ? `ROE-Ke Spread: ${Number(spreadBps) >= 0 ? '+' : ''}${Math.round(Number(spreadBps))} bps`
@@ -633,12 +642,12 @@ export function renderLiveDashboard(data) {
             valNetDebt.textContent = `${spreadPart}${roePart} · Fades over five years`;
         }
     } else {
-        if (valEv) valEv.textContent = `${symbol}${Number(company.enterprise_value || 0).toLocaleString()} ${unit}`;
+        showHeadline(valEv, amountText(symbol, Number(company.enterprise_value || 0), unit));
         if (valWaccTgr) valWaccTgr.textContent = `WACC: ${company.wacc != null ? `${Number(company.wacc).toFixed(2)}%` : '--'}${monteCarlo.iterations ? ` · ${Number(monteCarlo.iterations).toLocaleString()} Monte Carlo iterations` : ''}`;
-        if (valEquity) valEquity.textContent = `${symbol}${Number(company.equity_value || 0).toLocaleString()} ${unit}`;
         if (valNetDebt) valNetDebt.textContent = 'Enterprise-to-equity bridge included';
     }
 
+    showHeadline(valEquity, amountText(symbol, Number(company.equity_value || 0), unit));
     if (valAuditRes) valAuditRes.textContent = audit.is_valid ? 'PASS' : 'REVIEW';
     if (valAuditStat) valAuditStat.textContent = `Largest difference: ${differenceText(audit.max_discrepancy)}`;
     if (valMcUnder) {
@@ -733,7 +742,7 @@ export function updateScrolltideDeck(preview, labelPrefix = 'Daily Benchmark') {
         const subEl = el.querySelector('.scrolltide-card-sub');
         const footEl = el.querySelector('.scrolltide-card-footer');
         const price = tier ? finiteOrNull(tier.price) : null;
-        if (valEl) valEl.textContent = price == null ? '--' : `${sym}${price.toFixed(2)}`;
+        if (valEl) valEl.textContent = price == null ? '--' : priceText(sym, price);
         if (subEl) subEl.textContent = price == null ? 'Not run for this result' : subText;
         if (footEl) {
             footEl.innerHTML = price == null ? '' : `<span>Rev Growth: ${pctOrDash(tier.rev_growth_pct)}</span><span>EBITDA Margin: ${pctOrDash(tier.ebitda_margin_pct)}</span>`;
@@ -1339,9 +1348,9 @@ export async function simulateAlphaFix() {
         alert(
             `⚡ WHAT-IF SIMULATION RESULTS\n` +
             `===================================================\n` +
-            `• Baseline Share Price: ${curr}${baseP.toFixed(2)}\n` +
-            `• Simulated Share Price: ${curr}${simP.toFixed(2)}${alphaText}\n` +
-            `• Change per Share: ${signed(deltaP, `${curr}${Math.abs(deltaP).toFixed(2)}`)}\n` +
+            `• Baseline Share Price: ${priceText(curr, baseP)}\n` +
+            `• Simulated Share Price: ${priceText(curr, simP)}${alphaText}\n` +
+            `• Change per Share: ${signed(deltaP, priceText(curr, Math.abs(deltaP)))}\n` +
             `• Change in Enterprise Value: ${money(deltaEV)}\n` +
             `• Change in 5-Year Free Cash Flow: ${money(deltaFCFF)}\n\n` +
             `Accounting checks: ${simData.invariants_passed ? 'passed' : 'NOT passed'} (largest difference ${simData.max_discrepancy})\n` +

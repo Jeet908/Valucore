@@ -51,6 +51,7 @@ SCENARIO_TOP, SCENARIO_HEIGHT = 32, len(YEARLY) + 2
 BALANCE_ITEMS = ("cash", "receivables", "inventory", "net_fixed_assets", "other_assets", "payables", "debt",
                  "other_liabilities", "share_capital", "retained_earnings")
 OPENING_ITEMS = ("revenue", *BALANCE_ITEMS)
+AMOUNT_WIDTH = 15  # columns, in characters: enough for figures in lakhs, crores or millions
 
 
 @dataclass(frozen=True)
@@ -64,6 +65,7 @@ class ScenarioInputs:
 class WorkbookSpec:
     historical: Tuple[str, ...]
     notes: Tuple[str, ...]
+    amount_width: int
     projected: Tuple[str, ...]
     scenarios: Tuple[ScenarioInputs, ...]
     opening: Mapping[str, float]  # the balances the forecast starts from
@@ -88,6 +90,19 @@ def _latest(series: Mapping[str, Any], years: Sequence[str]) -> float:
     """The last year with a figure, as the engine's forecast uses; none at all counts as zero."""
     values = [series.get(y) for y in years]
     return float(next((v for v in reversed(values) if v is not None), 0.0))
+
+
+def amount_width(engine_output: Mapping[str, Any]) -> int:
+    """Column width that shows every amount: Excel prints #### for a figure wider than its column.
+
+    It leaves room for one more digit than the largest figure of the statements and valuations, for the sums worked out
+    only in the workbook and for larger inputs typed in later."""
+    scenarios = [s for s in engine_output.values() if isinstance(s, Mapping)]
+    statements = [s.get(page) or {} for s in scenarios for page in ("income_statement", "balance_sheet")]
+    by_year = [line for statement in statements for line in statement.values() if isinstance(line, Mapping)]
+    figures = [f for line in (*by_year, *(s.get("dcf") or {} for s in scenarios)) for f in line.values()]
+    largest = max((abs(f) for f in figures if isinstance(f, (int, float))), default=0.0)
+    return max(AMOUNT_WIDTH, len(f"{largest * 10:,.2f}") + 1)
 
 
 def _from_model(model: Any) -> Tuple[ScenarioInputs, ...]:
@@ -151,6 +166,7 @@ def build_workbook_spec(engine_output: Mapping[str, Any]) -> WorkbookSpec:
     reported = {**base.get("reported", {}), **({} if "reported" in base else {**balance, "revenue": income["revenue"]})}
     return WorkbookSpec(
         notes=tuple(base.get("model_notes") or ()),
+        amount_width=amount_width(engine_output),
         historical=historical,
         projected=projected,
         scenarios=_from_model(model) if model is not None else _from_drivers(engine_output, len(projected)),

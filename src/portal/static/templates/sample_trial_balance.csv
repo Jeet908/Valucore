@@ -1,4 +1,4 @@
-Account Code,Account Name,Account Type,Debit,Credit
+Account Code,"Account Name (USD, full amounts)",Account Type,Debit,Credit
 4000,Operating Revenue,Revenue,0,124800000.00
 5000,Cost of Goods Sold (COGS),Expense,71610000.00,0
 5100,Salaries & Employee Benefits,Expense,12060000.00,0

@@ -109,7 +109,7 @@ class ZohoBooksAdapter(BaseERPAdapter):
         comp_name = meta.get("name", "Zoho Books Client")
         curr = "INR" if self.dc == "in" else ("EUR" if self.dc == "eu" else "USD")
 
-        # Synthesize multi-period history for valuation engine (scaled to Lakhs/Crores)
+        # Synthesize multi-period history for valuation engine (in lakhs)
         base_rev = 1450.0
         factors = [0.80, 0.90, 1.00]
         rev_hist = [round(base_rev * f, 1) for f in factors]
@@ -153,7 +153,7 @@ class ZohoBooksAdapter(BaseERPAdapter):
                 "ticker": meta.get("ticker", "ZOHO-CLIENT"),
                 "standard": meta.get("standard", "IND_AS" if self.dc == "in" else "IFRS"),
                 "currency": curr,
-                "unit": "Crores" if curr == "INR" else "Thousands",
+                "unit": "Lakhs",
                 "fiscal_year_end_month": 3 if self.dc == "in" else 12,
             },
             "historicals": sealed,

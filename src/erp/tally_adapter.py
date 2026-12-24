@@ -162,7 +162,7 @@ class TallyAdapter(BaseERPAdapter):
         meta = metadata or {}
         comp_name = meta.get("name", "TallyPrime Enterprise Client")
 
-        # Synthesize multi-period history for valuation engine (scaled to INR Crore)
+        # Synthesize multi-period history for valuation engine (in lakhs)
         rev_hist = [1000.0, 1120.0, 1243.2]
         cogs_hist = [585.0, 649.6, 716.1]
         emp_hist = [100.0, 109.8, 120.6]
@@ -206,7 +206,7 @@ class TallyAdapter(BaseERPAdapter):
                 "ticker": meta.get("ticker", "TALLY-CLIENT"),
                 "standard": "IND_AS",
                 "currency": "INR",
-                "unit": "Crores",
+                "unit": "Lakhs",
                 "fiscal_year_end_month": 3,
             },
             "historicals": sealed,

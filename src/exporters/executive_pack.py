@@ -24,6 +24,7 @@ import numpy as np
 from reportlab.lib.pagesizes import letter
 from reportlab.lib import colors
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.platypus import (
     SimpleDocTemplate,
     Paragraph,
@@ -53,6 +54,7 @@ from src.exporters.audit_annexure import annexure_rows, verify_address
 from src.exporters.formula_checker import FormulaChecker
 from src.exporters.model_checks import NOT_AN_AUDIT, checks_heading, checks_line, model_checks
 from src.engine.balance_check import ASSET_LINES, largest_balance_difference
+from src.ingestion.units import unit_label
 from financial_engine.reporting.quant_agents import generate_ic_thesis, review_quant_anomalies
 
 
@@ -83,9 +85,18 @@ RL_BG_ALT = colors.HexColor("#F1F5F9")
 RL_HIGHLIGHT_BLUE = colors.HexColor("#DBEAFE")
 
 
-SHARE_UNIT_LABELS = (("billion", "B"), ("crore", "Cr"), ("lakh", "Lakh"), ("thousand", "K"))
+SHARE_UNIT_LABELS = (("billion", "B"), ("crore", "Cr"), ("lakh", "Lakh"), ("million", "M"), ("thousand", "K"))
+
+
+def _counted_in(name: str, unit: str) -> str:
+    """A label with the unit of its figure, such as "Shares Outstanding (Lakhs)". Full numbers need none."""
+    return f"{name} ({unit})" if unit else name
+
 
 # ── Formatting Helpers ───────────────────────────────────────────────────────
+
+LONG_AMOUNT = 1_000_000  # from here on decimals say nothing, and make a figure too long for its place
+
 
 def _fmt_currency(val: Any, decimals: int = 1, prefix: str = "") -> str:
     """Format a currency / numeric value cleanly."""
@@ -95,11 +106,34 @@ def _fmt_currency(val: Any, decimals: int = 1, prefix: str = "") -> str:
         f = float(val)
         if abs(f) < 1e-9:
             return "0.0" if decimals > 0 else "0"
+        if abs(f) >= LONG_AMOUNT:
+            decimals = 0
         if f < 0:
             return f"({prefix}{abs(f):,.{decimals}f})"
         return f"{prefix}{f:,.{decimals}f}"
     except (ValueError, TypeError):
         return str(val)
+
+
+def _axis_text(value: float, _position: Optional[int] = None) -> str:
+    """A figure on a chart's scale, written out: matplotlib would print 3 and a small 1e11 in the corner."""
+    return f"{value:,.15g}"
+
+
+def _keep_years_apart(ax: Any, size: float) -> None:
+    """Make the years under a chart smaller where long figures on its scales leave them too little room."""
+    room = 0.85 * (ax.transData.transform((1, 0))[0] - ax.transData.transform((0, 0))[0])  # the rest is a gap
+    widest = max(label.get_window_extent().width for label in ax.get_xticklabels())
+    if widest > room:
+        ax.tick_params(axis="x", labelsize=size * room / widest)
+
+
+def _fitting(style: ParagraphStyle, texts: Sequence[str], width: float) -> ParagraphStyle:
+    """The style, made smaller if its longest text would not fit on one line of this width."""
+    longest = max(stringWidth(text, style.fontName, style.fontSize) for text in texts)
+    if longest <= width:
+        return style
+    return ParagraphStyle(f"{style.name}Fitted", parent=style, fontSize=style.fontSize * width / longest)
 
 
 def _total(*parts: Optional[float]) -> Optional[float]:
@@ -431,7 +465,9 @@ class ExecutivePackCompiler:
         }
         meta["display_standard"] = std_map.get(raw_std.upper(), raw_std)
         meta["currency"] = meta.get("currency", "INR")
-        meta["unit"] = meta.get("unit", "Crores")
+        meta["unit"] = meta.get("unit") or ""
+        # Value per share is an amount divided by the share count, so both are counted in the same unit.
+        meta["shares_unit"] = meta.get("shares_unit") or meta["unit"]
         meta["name"] = meta.get("name", "Enterprise")
         meta["ticker"] = meta.get("ticker", meta["name"][:4].upper() if meta["name"] else "CO")
         meta["valuation_date"] = meta.get("valuation_date", datetime.date.today().strftime("%B %d, %Y"))
@@ -629,13 +665,12 @@ class ExecutivePackCompiler:
         ticker = str(metadata.get("ticker") or "PRIVATE")
         std_name = str(metadata.get("display_standard", "Ind AS"))
         currency = str(metadata.get("currency", "INR"))
-        unit = str(metadata.get("unit", "Crores"))
         val_date = str(metadata.get("valuation_date", datetime.date.today().strftime("%B %d, %Y")))
 
         header_left = Paragraph(
             f"<b><font size='15' color='#0F172A'>{_xml_escape(str(company_name))}</font></b><br/>"
             f"<font size='8.5' color='#64748B'>Ticker: <b>{_xml_escape(ticker)}</b> &nbsp;|&nbsp; "
-            f"Accounting: <b>{_xml_escape(std_name)}</b> &nbsp;|&nbsp; Currency: <b>{_xml_escape(currency)} ({_xml_escape(unit)})</b></font>",
+            f"Accounting: <b>{_xml_escape(std_name)}</b> &nbsp;|&nbsp; Currency: <b>{_xml_escape(_counted_in(currency, metadata['unit']))}</b></font>",
             title_style,
         )
         header_right = Paragraph(
@@ -682,23 +717,26 @@ class ExecutivePackCompiler:
         tax_rate = float(getattr(base.get("drivers"), "effective_tax_rate", 0.25))
         kpi_data = [kpi_header, *_kpi_rows(fin, periods, tax_rate)]
 
+        num_cols = len(periods)
+        col_w0 = 100
+        col_wn = (540 - col_w0) / max(1, num_cols)
+        side_padding = 4
+
         # Convert to Paragraphs
         kpi_table_content = []
         for r_idx, row in enumerate(kpi_data):
+            figure_style = _fitting(cell_right, row[1:], col_wn - 2 * side_padding)
             row_cells = []
             for c_idx, val in enumerate(row):
                 if r_idx == 0:
                     style = cell_bold if c_idx == 0 else cell_bold_right
                     txt = f"<font color='#FFFFFF'>{val}</font>"
                 else:
-                    style = cell_bold if c_idx == 0 else cell_right
+                    style = cell_bold if c_idx == 0 else figure_style
                     txt = val
                 row_cells.append(Paragraph(txt, style))
             kpi_table_content.append(row_cells)
 
-        num_cols = len(periods)
-        col_w0 = 100
-        col_wn = (540 - col_w0) / max(1, num_cols)
         kpi_col_widths = [col_w0] + [col_wn] * num_cols
 
         kpi_tbl = Table(kpi_table_content, colWidths=kpi_col_widths)
@@ -709,8 +747,8 @@ class ExecutivePackCompiler:
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
             ("TOPPADDING", (0, 0), (-1, -1), 3),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-            ("LEFTPADDING", (0, 0), (-1, -1), 4),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+            ("LEFTPADDING", (0, 0), (-1, -1), side_padding),
+            ("RIGHTPADDING", (0, 0), (-1, -1), side_padding),
             ("GRID", (0, 0), (-1, -1), 0.5, RL_BORDER),
         ]
         for r_i in range(1, len(kpi_data)):
@@ -748,7 +786,7 @@ class ExecutivePackCompiler:
             story.append(Paragraph("<b>DCF VALUATION FOOTBALL FIELD & SCENARIO ANALYSIS</b>", section_style))
             story.append(Spacer(1, 3))
 
-            shares_unit = _xml_escape(str(metadata.get("shares_unit", "M")))
+            shares_unit = _xml_escape(unit_label(metadata["shares_unit"]))
             ff_headers = ["Valuation Metric", "Bear Scenario", "Base Case", "Bull Scenario"]
             ff_rows = [
                 ff_headers,
@@ -771,7 +809,7 @@ class ExecutivePackCompiler:
                     _fmt_currency(dcf_bull.get("equity_value", 0.0), 1),
                 ],
                 [
-                    f"Shares Outstanding ({shares_unit})",
+                    _counted_in("Shares Outstanding", shares_unit),
                     _fmt_currency(dcf_bear.get("shares", 10.0), 1),
                     _fmt_currency(dcf_base.get("shares", 10.0), 1),
                     _fmt_currency(dcf_bull.get("shares", 10.0), 1),
@@ -988,6 +1026,7 @@ class ExecutivePackCompiler:
 
         fig, ax1 = plt.subplots(figsize=(7.2, 2.2), facecolor="white")
         x = np.arange(len(periods))
+        counted_in, year_size = amounts_in({"currency": "INR", **metadata}), 7.5
 
         # A figure that is not known leaves a gap.
         rev_vals, ebitda_vals = (np.array([fin[line].get(p) for p in periods], dtype=float) for line in ("revenue", "ebitda"))
@@ -996,17 +1035,19 @@ class ExecutivePackCompiler:
 
         # Revenue bars
         ax1.bar(x, rev_vals, width=0.52, color=bar_colors, label="Revenue", zorder=2)
-        ax1.set_ylabel(f"Revenue ({metadata.get('currency', 'INR')})", color="#1E293B", fontsize=8, fontweight="bold")
+        ax1.set_ylabel(f"Revenue ({counted_in})", color="#1E293B", fontsize=8, fontweight="bold")
         ax1.tick_params(axis="y", labelcolor="#1E293B", labelsize=7)
         ax1.set_xticks(x)
-        ax1.set_xticklabels(periods, fontsize=7.5, fontweight="bold", color="#1E293B")
+        ax1.set_xticklabels(periods, fontsize=year_size, fontweight="bold", color="#1E293B")
         ax1.grid(axis="y", linestyle="--", alpha=0.35, zorder=1)
 
         # EBITDA line
         ax2 = ax1.twinx()
         ax2.plot(x, ebitda_vals, color="#10B981", linewidth=2.2, marker="o", markersize=4, label="EBITDA", zorder=3)
-        ax2.set_ylabel(f"EBITDA ({metadata.get('currency', 'INR')})", color="#047857", fontsize=8, fontweight="bold")
+        ax2.set_ylabel(f"EBITDA ({counted_in})", color="#047857", fontsize=8, fontweight="bold")
         ax2.tick_params(axis="y", labelcolor="#047857", labelsize=7)
+        for axis in (ax1.yaxis, ax2.yaxis):
+            axis.set_major_formatter(_axis_text)
 
         # Spines
         for sp in ["top"]:
@@ -1020,6 +1061,7 @@ class ExecutivePackCompiler:
 
         plt.title("Revenue & EBITDA Trajectory (Historical Actuals vs. 5-Year Forecast)", fontsize=8.5, fontweight="bold", pad=8, color="#0F172A")
         plt.tight_layout()
+        _keep_years_apart(ax1, year_size)
         fig.savefig(tmp.name, dpi=220)
         plt.close(fig)
         return tmp.name
@@ -1329,7 +1371,7 @@ class ExecutivePackCompiler:
         p_m.text = (
             f"Valuation Date: {meta.get('valuation_date')}   |   "
             f"Accounting Standard: {meta.get('display_standard')}   |   "
-            f"Reporting Currency: {meta.get('currency')} ({meta.get('unit')})   |   "
+            f"Reporting Currency: {_counted_in(meta['currency'], meta['unit'])}   |   "
             f"{checks_heading(passed)}"
         )
         p_m.font.size = Pt(9.5)
@@ -1698,15 +1740,15 @@ class ExecutivePackCompiler:
         pv_fcf = sum(dcf_base.get("pv_ufcfs", [0.0]))
         pv_tv = dcf_base.get("pv_tv", 0.0)
 
-        shares_unit_raw = str(meta.get("shares_unit", meta.get("unit", ""))).lower()
-        shares_unit_lbl = next((label for name, label in SHARE_UNIT_LABELS if name in shares_unit_raw), "M")
+        shares_unit = str(meta["shares_unit"]).lower()
+        shares_unit_lbl = next((label for name, label in SHARE_UNIT_LABELS if name in shares_unit), "")
         bridge_items = [
             ("Cumulative PV of Discrete UFCFs", _fmt_currency(pv_fcf, 1)),
             ("PV of Terminal Value", _fmt_currency(pv_tv, 1)),
             ("Enterprise Value (EV)", _fmt_currency(ev, 1)),
             ("Less: Net Debt (Total Debt - Cash)", _fmt_currency(nd, 1)),
             ("Implied Equity Value", _fmt_currency(eq_val, 1)),
-            (f"Diluted Shares Outstanding ({shares_unit_lbl})", _fmt_currency(shares, 2)),
+            (_counted_in("Diluted Shares Outstanding", shares_unit_lbl), _fmt_currency(shares, 2)),
             ("Target Price Per Share", f"{curr} {_fmt_currency(pps, 2)}"),
         ]
 
@@ -1804,8 +1846,8 @@ class ExecutivePackCompiler:
                         r_vals.append(_fmt_currency(v, sens_decimals))
                 rows.append(r_vals)
 
-            col_w = 4.5 / max(1, len(tgr_vals))
-            self._add_pptx_table(slide, 1.0, 2.4, 5.6, 4.0, headers, rows, [1.1] + [col_w] * len(tgr_vals))
+            col_w = 4.75 / max(1, len(tgr_vals))
+            self._add_pptx_table(slide, 1.0, 2.4, 5.6, 4.0, headers, rows, [0.85] + [col_w] * len(tgr_vals))
 
         # Right: Football Field Table
         self._add_card(slide, 7.1, 1.8, 5.4, 4.8)
