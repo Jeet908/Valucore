@@ -31,9 +31,13 @@ Do not accept public customer files or payments until these steps are complete:
    - In Razorpay, create monthly INR plans (`₹39,999` Pro, `₹1,19,999` Business, `₹3,99,999` Enterprise), set `RAZORPAY_PLAN_ID_PRO` / `RAZORPAY_PLAN_ID_BUSINESS` / `RAZORPAY_PLAN_ID_ENTERPRISE`, and register `https://<your-domain>/api/v1/billing/webhook`.
 6. **Legal & Compliance:**
    - Set `PUBLIC_LEGAL_NAME` and `PUBLIC_SUPPORT_EMAIL`, and review `/terms` and `/privacy` for your operator identity, governing law, tax/GST, and privacy disclosures.
+7. **Pilot & Quote Requests:**
+   - Every "Book a pilot" and "Talk to us" request is saved in the `enquiries` table and emailed to `PUBLIC_SUPPORT_EMAIL`, or to the address the site sends from if that is not set. Replying to the email writes to the firm.
+   - `emailed_at` stays empty until the email has gone out. `_hourly_chores()` tries those again every hour.
+   - A request switches nothing on. The firm gets its 14 days by creating an account.
 
 ## Customer Data Retention & Disclaimers
 
 - Uploads are limited to `25 MB` by default (`MAX_UPLOAD_BYTES`) and isolated under `DATA_DIR/accounts/<user_id>/jobs/<job_id>`.
-- Job workspaces on disk are automatically purged after **24 hours** (`JOB_RETENTION_HOURS=24`) by `_start_workspace_ttl_purger()`, while SHA-256 certificate records remain verifiable in the database.
+- Job workspaces on disk are automatically purged after **24 hours** (`JOB_RETENTION_HOURS=24`) by `_hourly_chores()`, while SHA-256 certificate records remain verifiable in the database.
 - ValuCore is an informational modeling tool, not investment, legal, tax, or accounting advice. Customers must independently review source data and assumptions.

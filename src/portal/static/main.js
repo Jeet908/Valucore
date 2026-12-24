@@ -32,9 +32,9 @@ import {
     refreshPlans,
     refreshERPProviders,
     refreshApiKeys,
-    cancelSubscription,
-    openEnterpriseConciergeModal
+    cancelSubscription
 } from './modules/billing.js';
+import { initEnquiryForm, openEnquiryForm } from './modules/enquiry.js';
 
 function wireInteractiveElements() {
     // Navigation Action Buttons
@@ -196,7 +196,7 @@ function wireInteractiveElements() {
         drawerTrial.addEventListener('click', (e) => {
             e.preventDefault();
             closeDrawer();
-            openEnterpriseConciergeModal('fund');
+            openEnquiryForm('pilot');
         });
     }
 
@@ -233,13 +233,6 @@ function wireInteractiveElements() {
         });
     }
 
-    const cohortBtn = document.getElementById('btn-join-cohort');
-    if (cohortBtn) {
-        cohortBtn.addEventListener('click', () => {
-            openEnterpriseConciergeModal('fund');
-        });
-    }
-
     // Mobile Sticky Dock Action
     const mobileRun = document.getElementById('btn-mobile-run-valuation');
     if (mobileRun) {
@@ -267,7 +260,7 @@ function wireInteractiveElements() {
     });
 
     const heroTrial = document.getElementById('btn-guest-trial');
-    if (heroTrial) heroTrial.addEventListener('click', () => showAuthPanel('register'));
+    if (heroTrial) heroTrial.addEventListener('click', () => openEnquiryForm('pilot'));
 
     const heroSignin = document.getElementById('btn-guest-signin');
     if (heroSignin) heroSignin.addEventListener('click', () => showAuthPanel('login'));
@@ -541,6 +534,7 @@ async function bootstrap() {
     try { initValuation(); } catch (err) { console.error('[ValuCore Portal] initValuation error:', err); }
     try { initFirm(); } catch (err) { console.error('[ValuCore Portal] initFirm error:', err); }
     try { initBilling(); } catch (err) { console.error('[ValuCore Portal] initBilling error:', err); }
+    try { initEnquiryForm(); } catch (err) { console.error('[ValuCore Portal] initEnquiryForm error:', err); }
     try { initCharts(null); } catch (err) { console.error('[ValuCore Portal] initCharts error:', err); }
     try { wireInteractiveElements(); } catch (err) { console.error('[ValuCore Portal] wireInteractiveElements error:', err); }
     try { initGlassSpotlight(); } catch (err) { console.error('[ValuCore Portal] initGlassSpotlight error:', err); }

@@ -21,6 +21,12 @@ def _sender_address() -> str:
     return os.environ.get("EMAIL_FROM") or os.environ.get("SMTP_FROM") or ""
 
 
+def owner_address() -> str:
+    """Where the site's owner reads mail: the published contact address, or else the address the site sends from."""
+    contact = os.environ.get("PUBLIC_SUPPORT_EMAIL", "").strip()
+    return contact if "@" in contact else parseaddr(_sender_address())[1]
+
+
 def _brevo_configured() -> bool:
     return bool(os.environ.get("BREVO_API_KEY") and _sender_address())
 
@@ -30,7 +36,7 @@ def email_delivery_configured() -> bool:
     return _brevo_configured() or smtp_ready
 
 
-def _send_via_brevo(recipient: str, subject: str, body: str) -> None:
+def _send_via_brevo(recipient: str, subject: str, body: str, reply_to: str | None) -> None:
     """Send over Brevo's HTTPS API. Hosts that block SMTP ports (Render's free plan) still allow 443."""
     name, address = parseaddr(_sender_address())
     payload = {
@@ -38,6 +44,7 @@ def _send_via_brevo(recipient: str, subject: str, body: str) -> None:
         "to": [{"email": recipient}],
         "subject": subject,
         "textContent": body,
+        **({"replyTo": {"email": reply_to}} if reply_to else {}),
     }
     headers = {"api-key": os.environ["BREVO_API_KEY"], "accept": "application/json"}
     try:
@@ -51,9 +58,9 @@ def _send_via_brevo(recipient: str, subject: str, body: str) -> None:
         raise RuntimeError("Transactional email delivery failed.")
 
 
-def send_email(recipient: str, subject: str, body: str) -> None:
+def send_email(recipient: str, subject: str, body: str, reply_to: str | None = None) -> None:
     if _brevo_configured():
-        _send_via_brevo(recipient, subject, body)
+        _send_via_brevo(recipient, subject, body, reply_to)
         return
 
     host = os.environ.get("SMTP_HOST")
@@ -65,6 +72,8 @@ def send_email(recipient: str, subject: str, body: str) -> None:
     message["From"] = sender
     message["To"] = recipient
     message["Subject"] = subject
+    if reply_to:
+        message["Reply-To"] = reply_to
     message.set_content(body)
 
     port = int(os.environ.get("SMTP_PORT", "587"))

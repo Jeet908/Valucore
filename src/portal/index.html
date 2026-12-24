@@ -4708,66 +4708,52 @@ curl -X GET https://valucore.onrender.com/api/v1/diagnostics/JOB_ID \
         </div>
     </div>
 
-    <!-- ENTERPRISE SOVEREIGN CONCIERGE & CUSTOM INVOICING MODAL -->
-    <div id="enterprise-concierge-modal" class="modal-overlay hidden" hidden style="display: none;">
-        <div class="modal-card" style="max-width: 620px;">
-            <button type="button" class="modal-close-btn" id="ent-concierge-close" aria-label="Close modal">&times;</button>
-            <div style="display:flex; align-items:center; gap:var(--space-2); margin-bottom:var(--space-3);">
-                <span class="status-dot-badge" id="concierge-badge-slot" style="background:rgba(255,90,31,0.1); border-color:var(--accent-odd-border); color:var(--accent-odd);">
-                    <span class="pulse-dot" style="background:var(--accent-odd);"></span> <span id="concierge-badge-text">14-DAY PILOT</span>
-                </span>
-                <span id="concierge-price-pill" style="font-size:var(--font-xs); font-weight:700; color:var(--text-primary);">14-day pilot · No commitment</span>
+    <!-- PILOT AND QUOTE FORM: modules/enquiry.js holds its words and sends it -->
+    <div id="enterprise-concierge-modal" class="modal-overlay enquiry" hidden>
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="concierge-title">
+            <button type="button" class="modal-close-btn" id="ent-concierge-close" aria-label="Close">&times;</button>
+            <div class="enquiry-terms">
+                <span class="status-dot-badge"><span class="pulse-dot"></span> <span id="concierge-badge-text"></span></span>
+                <strong id="concierge-price-pill"></strong>
             </div>
-            <h2 id="concierge-title" style="font-size:var(--font-xl); font-weight:750; color:var(--text-primary); margin:0 0 var(--space-2) 0; letter-spacing:-0.02em;">
-                Book a pilot for your firm
-            </h2>
-            <p id="concierge-desc" style="font-size:var(--font-sm); color:var(--text-secondary); line-height:1.5; margin:0 0 var(--space-4) 0;">
-                Try ValuCore on your real engagements, for investment committees and private equity deal teams. Includes 14 days of full platform access, custom sector peer comps, and a dedicated Quant Slack/Teams bridge.
-            </p>
-            <form id="ent-quote-form" style="display:flex; flex-direction:column; gap:var(--space-3);">
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:var(--space-3);">
-                    <div>
-                        <label style="font-size:var(--font-xs); font-weight:600; color:var(--text-secondary); display:block; margin-bottom:4px;">Company / Fund Name</label>
-                        <input type="text" id="ent-company-name" required placeholder="e.g. Blackstone India / Apex Fund" style="width:100%; box-sizing:border-box; background:var(--bg-elevated); border:1px solid var(--border-hairline); border-radius:6px; padding:8px 12px; color:var(--text-primary); font-size:var(--font-sm);">
-                    </div>
-                    <div>
-                        <label style="font-size:var(--font-xs); font-weight:600; color:var(--text-secondary); display:block; margin-bottom:4px;">CFO / Sponsor Work Email</label>
-                        <input type="email" id="ent-contact-email" required placeholder="cfo@fund.com" style="width:100%; box-sizing:border-box; background:var(--bg-elevated); border:1px solid var(--border-hairline); border-radius:6px; padding:8px 12px; color:var(--text-primary); font-size:var(--font-sm);">
-                    </div>
+            <h2 id="concierge-title"></h2>
+            <p id="concierge-desc"></p>
+            <form id="ent-quote-form">
+                <div>
+                    <label for="ent-company-name">Firm or company name</label>
+                    <input type="text" id="ent-company-name" required maxlength="200" autocomplete="organization">
                 </div>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:var(--space-3);">
-                    <div>
-                        <label style="font-size:var(--font-xs); font-weight:600; color:var(--text-secondary); display:block; margin-bottom:4px;">Team Seats (SAML SSO)</label>
-                        <select id="ent-seats-count" class="elevated-select" style="width:100%;">
-                            <option value="5">5 Seats (PE Deal Team)</option>
-                            <option value="10">10 seats</option>
-                            <option value="25">25 Seats (Fund Enterprise)</option>
-                            <option value="50">50 seats</option>
-                            <option value="100">100+ Seats (Global Advisory)</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label style="font-size:var(--font-xs); font-weight:600; color:var(--text-secondary); display:block; margin-bottom:4px;">Primary accounting system</label>
-                        <select id="ent-erp-system" class="elevated-select" style="width:100%;">
-                            <option value="Oracle NetSuite &amp; SAP S/4HANA">Oracle NetSuite &amp; SAP (US GAAP / IFRS)</option>
-                            <option value="TallyPrime &amp; Zoho Books">TallyPrime &amp; Zoho Books (Schedule III)</option>
-                            <option value="QuickBooks &amp; Xero">QuickBooks Online &amp; Xero</option>
-                            <option value="Custom Proprietary Data Warehouse">Custom SQL Data Warehouse</option>
-                        </select>
-                    </div>
+                <div>
+                    <label for="ent-contact-email">Work email</label>
+                    <input type="email" id="ent-contact-email" required maxlength="320" autocomplete="email" placeholder="you@yourfirm.com">
                 </div>
-                <button type="submit" class="primary-button" id="btn-ent-quote-submit" style="width:100%; justify-content:center; margin-top:var(--space-2);">
-                    Confirm 14-Day Fund Pilot &amp; Access Pass
-                </button>
+                <div>
+                    <label for="ent-seats-count">How many people would use it?</label>
+                    <select id="ent-seats-count" class="elevated-select" required>
+                        <option value="">Choose one</option>
+                        <option>1 to 5</option>
+                        <option>6 to 10</option>
+                        <option>11 to 25</option>
+                        <option>More than 25</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="ent-erp-system">Which accounting software do you work with?</label>
+                    <select id="ent-erp-system" class="elevated-select" required>
+                        <option value="">Choose one</option>
+                        <option>Tally</option>
+                        <option>Zoho Books</option>
+                        <option>QuickBooks</option>
+                        <option>Xero</option>
+                        <option>SAP or Oracle NetSuite</option>
+                        <option>Several of these</option>
+                        <option>Something else</option>
+                    </select>
+                </div>
+                <button type="submit" class="primary-button" id="btn-ent-quote-submit">Send request</button>
             </form>
-            <div id="ent-quote-result" style="display:none;"></div>
-            <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-radius:8px; padding:10px 14px; margin-top:var(--space-3); font-size:11px; color:var(--text-dim); display:flex; flex-direction:column; gap:4px;">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <span style="color:#E5432A; font-weight:600;">How we protect client data</span>
-                    <span>Read-only accounting connections</span>
-                </div>
-                <span>Uploads are kept apart for each account and deleted after 24 hours. Client models are <strong>never</strong> used to train AI or shared with anyone else.</span>
-            </div>
+            <p id="ent-quote-result" class="enquiry-result" role="status" hidden></p>
+            <p class="enquiry-note">We use these details only to reply to you: see our <a href="/privacy" target="_blank" rel="noopener">privacy notice</a>. Files you upload to ValuCore are kept apart for each account and deleted after 24 hours.</p>
         </div>
     </div>
 

@@ -321,6 +321,24 @@ class ERPConnection(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 
+class Enquiry(Base):
+    """A pilot or quote request from the site's form, kept even when its email to the owner fails."""
+
+    __tablename__ = "enquiries"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    kind: Mapped[str] = mapped_column(String(16))
+    company_name: Mapped[str] = mapped_column(String(200))
+    contact_email: Mapped[str] = mapped_column(String(320))
+    team_size: Mapped[str] = mapped_column(String(80))
+    accounting_system: Mapped[str] = mapped_column(String(80))
+    # Set when the sender was signed in, so the owner knows which account to help.
+    account_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, index=True)
+    # When the owner was told. Empty means the email still has to go out.
+    emailed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class WebhookEvent(Base):
     __tablename__ = "webhook_events"
 

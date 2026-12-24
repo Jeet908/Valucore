@@ -6,6 +6,7 @@ const VIEW_BY_SECTION = Object.freeze({
     enterprise: "integrations",
     "developer-api": "api",
     pricing: "plans",
+    quote: "plans", // no section of its own: enquiry.js opens the quote form over the plans
 });
 const DEFAULT_VIEW = "value";
 const SECTION_BY_VIEW = Object.freeze({ value: "platform", integrations: "enterprise", api: "developer-api", plans: "pricing" });
