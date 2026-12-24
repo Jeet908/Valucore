@@ -16,7 +16,7 @@ from src.portal.database import Job, User, create_api_key, init_database
 from src.workers import tasks
 
 FIXTURES = Path(__file__).parent / "fixtures"
-INCOME_ONLY = "Particulars,FY24A,FY25A\nRevenue from operations,1000,1100\nCost of materials consumed,600,650\nEBITDA,200,220\n"
+INCOME_ONLY = "Particulars (Rs in lakhs),FY24A,FY25A\nRevenue from operations,1000,1100\nCost of materials consumed,600,650\nEBITDA,200,220\n"
 
 
 def _headers(user_id: str) -> dict:

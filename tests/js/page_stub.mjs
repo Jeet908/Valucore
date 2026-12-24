@@ -16,14 +16,14 @@ export async function trigger(element, type = 'click', target = element) {
 
 function element(id = '') {
     const node = {
-        id, textContent: '', innerHTML: '', value: '', style: {}, dataset: {}, hidden: false, children: [],
+        id, textContent: '', innerHTML: '', value: '', style: { setProperty(name, value) { this[name] = value; } }, dataset: {}, hidden: false, children: [],
         classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
         append(...items) { this.children.push(...items); },
         appendChild(item) { this.children.push(item); return item; },
         replaceChildren(...items) { this.children = items; },
         addEventListener(type, handler) { listenOn(this, type, handler); },
         removeEventListener() {}, setAttribute() {}, removeAttribute() {},
-        getAttribute: () => null, insertAdjacentElement() {}, remove() {}, scrollIntoView() {},
+        getAttribute: () => null, insertAdjacentElement() {}, remove() {}, scrollIntoView() {}, focus() {},
         querySelector: () => null, querySelectorAll: () => [], closest: () => null,
         getBoundingClientRect: () => ({ width: 0, height: 0 }),
     };

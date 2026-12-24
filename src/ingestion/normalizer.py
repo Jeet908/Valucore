@@ -25,11 +25,9 @@ class NormalizedFinancials(BaseModel):
     # --- Detection metadata ---
     standard: str = ""
     currency: str = "INR"
-    unit: str = "Crores"
-    # False when the file does not say, so the figure above is assumed
-    currency_named: bool = True
-    unit_named: bool = True
-    multiplier: float = 1e7
+    currency_named: bool = True  # False when the file does not say, so the currency above is assumed
+    unit: Optional[str] = None  # a unit of src.ingestion.units; None when the file does not say
+    multiplier: Optional[float] = None
     fiscal_year_end: int = 3
     periods: List[str] = Field(default_factory=list)
 
@@ -474,8 +472,8 @@ class DataNormalizer:
 
         standard      = detection_result.get("standard", "IND_AS")
         currency      = detection_result.get("currency", "INR")
-        unit          = detection_result.get("unit", "Crores")
-        multiplier    = detection_result.get("multiplier", 1e7)
+        unit          = detection_result.get("unit")
+        multiplier    = detection_result.get("multiplier")
         fy_end_month  = detection_result.get("fy_end_month", 3)
         period_cols   = detection_result.get("columns", [])
         is_startup    = standard == "STARTUP_MIS"
@@ -623,7 +621,6 @@ class DataNormalizer:
             currency=currency,
             unit=unit,
             currency_named=detection_result.get("currency_named", True),
-            unit_named=detection_result.get("unit_named", True),
             multiplier=multiplier,
             fiscal_year_end=fy_end_month,
             periods=[str(c) for c in period_cols],

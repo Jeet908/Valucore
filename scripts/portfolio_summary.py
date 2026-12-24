@@ -32,7 +32,7 @@ for name, rel_path, cur_sym in files:
     if hasattr(std, "value"):
         std = std.value
     currency = getattr(norm, "currency", "INR")
-    unit = getattr(norm, "unit", "Crores")
+    unit = norm.unit or "unit not stated"
     
     base_res = engine_out["Base"]
     dcf = base_res["dcf_results"]

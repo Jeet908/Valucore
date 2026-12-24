@@ -39,6 +39,7 @@ JOB_ERROR_GUIDANCE = {
     "no_operating_profit": "We found no operating profit in this file and could not work it out, so no valuation was run. Your monthly usage was not charged. Add a line for EBITDA, or for Profit before tax with Interest and Depreciation, then upload it again.",
     "accounts_incomplete": "This file does not have enough figures to value the company, so no valuation was run. Your monthly usage was not charged.",
     "no_revenue": "We found no revenue for the latest year in this file, so no valuation was run. Your monthly usage was not charged. Check that the income statement is included and has a line labelled Revenue or Sales, then upload it again.",
+    "unit_not_stated": "This file does not clearly say what unit its amounts are in (full amounts, thousands, lakhs, crores or millions), so no valuation was run. Your monthly usage was not charged. Choose the unit and run it again, or write it in the file, for example \"Rs in lakhs\" in the heading.",
 }
 
 
@@ -407,6 +408,7 @@ def generate_pack_task(
     user_id: str,
     input_path: str,
     assumption_overrides: list | None = None,
+    chosen_units: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """
     Generates multi-method valuation workbook, tear-sheet PDF, and presentation
@@ -438,7 +440,7 @@ def generate_pack_task(
         accepted = inspect.signature(process_file).parameters
         optional_kwargs = {
             "metadata_override": {"name": inferred_name, "job_id": job_id, "source_file": original_input_name,
-                                  "registered_online": True},
+                                  "registered_online": True, **(chosen_units or {})},
             "assumption_overrides": assumption_overrides,
         }
         pack = process_file(
@@ -703,9 +705,9 @@ def generate_pack_task(
     except AccountsIncomplete as exc:
         # An incomplete file, not a fault: tell the user plainly, issue nothing, charge nothing.
         logger.warning("Upload valuation for job %s not issued: %s", job_id, exc)
-        _update_job_status(job_id, status="failed", error_code=exc.code)
+        _update_job_status(job_id, status="failed", error_code=exc.code, result=dict(exc.details) or None)
         emit_job_progress(job_id, "error", 100, JOB_ERROR_GUIDANCE[exc.code], round(time.time() - t0, 2),
-                          data={"error": JOB_ERROR_GUIDANCE[exc.code]}, event_type="error")
+                          data={"error": JOB_ERROR_GUIDANCE[exc.code], **exc.details}, event_type="error")
         return {"status": "error", "error_code": exc.code}
     except Exception as exc:
         logger.exception("Upload valuation failed for job %s (user %s): %s", job_id, user_id, exc)

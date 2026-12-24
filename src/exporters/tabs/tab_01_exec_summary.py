@@ -71,5 +71,5 @@ def build_exec_summary(wb, engine_output: dict, metadata: dict, spec: WorkbookSp
         ws.cell(row, 1).font = Font(bold=True, color="FFFFFFFF")
         ws.cell(row, 1).alignment = Alignment(horizontal="left")
     for letter, width in zip("ABCD", (36, 24, 28, 20)):
-        ws.column_dimensions[letter].width = width
+        ws.column_dimensions[letter].width = max(width, spec.amount_width)
     return ws

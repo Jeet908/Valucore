@@ -172,6 +172,7 @@ The what-if simulator and the diagnostics API re-run the valuation from the inpu
 
 The results page, the workbook and the memo list each of these when it applies:
 
-* **Currency and unit:** read from the file. If the file names no currency, rupees are assumed, or US dollars when the accounts use US GAAP wording. If it names no unit, crores are assumed for rupees, and millions for other currencies or a December year end.
+* **Currency:** read from the file. If the file names none, rupees are assumed, or US dollars when the accounts use US GAAP wording.
+* **Unit:** read from the file's titles, headings and notes, such as "Rs in lakhs". It is never assumed: when a file does not clearly state one unit, no valuation is run until it is given. The upload page asks for it, the API takes it in the `unit` field (`full`, `thousands`, `lakhs`, `millions`, `crores` or `billions`) and the command line in `--unit`. `currency` works the same way. The reports say when either was chosen for the run rather than read from the file.
 * **Share count:** not read from the file. 10 shares are assumed, counted in the same unit as the amounts, so the value per share depends directly on it.
 * **Discount rate and long-term growth:** standard inputs (risk-free rate 6.5%, equity risk premium 7%, beta 0.90, cost of debt 9%, debt 20% of capital, growth 5%) unless the valuer sets them with a reason.

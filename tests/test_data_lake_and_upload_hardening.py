@@ -177,7 +177,7 @@ def test_sample_trial_balance_csv_and_multisheet_excel_and_empty_upload(tmp_path
         )
         pd.DataFrame(
             {
-                "Particulars": ["Revenue", "COGS", "EBITDA", "Cash", "Total Assets", "Debt", "Total Equity"],
+                "Particulars (Rs in crores)": ["Revenue", "COGS", "EBITDA", "Cash", "Total Assets", "Debt", "Total Equity"],
                 "FY23": [800, 450, 200, 120, 900, 100, 500],
                 "FY24": [950, 520, 240, 150, 1050, 90, 620],
             }
@@ -256,6 +256,7 @@ def test_multitab_three_statement_merge_and_inspect_upload_and_bank_excess_retur
     body = r_insp.json()
     assert body["summary"]["latest_revenue"] == 1150.0
     assert body["summary"]["latest_total_assets"] == 1050.0
+    assert body["unit"] is None, "the file does not say, and nothing is guessed"
 
     # 2. Native Bank Excess Return valuation
     from financial_engine.valuation.bank_valuation import run_bank_excess_return_valuation

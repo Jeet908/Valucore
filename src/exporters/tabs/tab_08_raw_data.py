@@ -6,6 +6,7 @@ from openpyxl.styles import Font, Alignment
 from openpyxl.utils import get_column_letter
 
 from src.exporters.styles import ExcelStyles as S
+from src.exporters.workbook_spec import AMOUNT_WIDTH
 
 
 def _col(c: int) -> str:
@@ -19,7 +20,7 @@ def _safe_excel_val(val):
     return val
 
 
-def build_raw_data(wb, normalized):
+def build_raw_data(wb, normalized, width: int = AMOUNT_WIDTH):
     """
     normalized — NormalizedFinancials Pydantic object OR dict.
     Dumps every numeric field as an audit-trail table with BLUE font.
@@ -51,7 +52,7 @@ def build_raw_data(wb, normalized):
 
     # Dump each field
     # The notes are on the assumptions sheet; here only lines of the accounts are listed.
-    skip_fields = {"currency_named", "unit_named", "history_notes",
+    skip_fields = {"currency_named", "history_notes",
                    "standard", "currency", "unit", "multiplier", "fiscal_year_end",
                    "periods", "is_startup", "coa_mapping_report"}
     row = 5
@@ -108,6 +109,6 @@ def build_raw_data(wb, normalized):
 
     ws.column_dimensions["A"].width = 28
     for c_idx in range(2, max(3, len(periods) + 2)):
-        ws.column_dimensions[_col(c_idx)].width = 15
+        ws.column_dimensions[_col(c_idx)].width = width
 
     return ws

@@ -146,7 +146,7 @@ class QuickBooksAdapter(BaseERPAdapter):
                 "ticker": meta.get("ticker", "QBO-CLIENT"),
                 "standard": meta.get("standard", "US_GAAP"),
                 "currency": meta.get("currency", "USD"),
-                "unit": "USD Thousands",
+                "unit": "Thousands",
                 "fiscal_year_end_month": 12,
             },
             "historicals": sealed,

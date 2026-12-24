@@ -517,6 +517,7 @@ def execute_erp_sample_demo(
             "exchange": f"{prov_key.capitalize()} Ledger Sync",
             "industry": str(meta.get("display_standard", f"{prov_key.capitalize()} ERP Board Pack")),
             "currency": str(meta.get("currency", "INR")),
+            "unit": meta["unit"],
             # A ledger has no market price, so there is no upside to compare against.
             "current_market_price": None,
             "fair_value_per_share": round(price_per_share, 2),

@@ -51,5 +51,5 @@ def build_assumptions(wb, spec: WorkbookSpec):
         for i, note in enumerate(spec.notes, start=1):
             ws.cell(top + i, 1, safe_text(note))
     for c in range(2, 6):
-        ws.column_dimensions[col(c)].width = 16
+        ws.column_dimensions[col(c)].width = max(16, spec.amount_width)
     return ws

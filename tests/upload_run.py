@@ -9,7 +9,8 @@ from src.portal.database import Job, User, init_database, record_api_usage
 from src.workers import tasks
 
 
-def run_upload(tmp_path: Path, upload: Path) -> tuple[dict, str, str]:
+def run_upload(tmp_path: Path, upload: Path, chosen: dict[str, str] | None = None) -> tuple[dict, str, str]:
+    """`chosen` is the unit and currency picked on the page. Returns the result, the job and its owner."""
     init_database()
     user_id, job_id = f"guest_{uuid.uuid4().hex}", str(uuid.uuid4())
     with database.SessionLocal() as db:
@@ -20,5 +21,5 @@ def run_upload(tmp_path: Path, upload: Path) -> tuple[dict, str, str]:
         db.commit()
         record_api_usage(db, tenant_id=user_id, endpoint="/api/v1/model/generate-pack", job_id=job_id)
     run = getattr(tasks.generate_pack_task, "run", None)
-    args = (job_id, user_id, str(upload))
+    args = (job_id, user_id, str(upload), None, chosen)
     return (run(*args) if run else tasks.generate_pack_task(None, *args)), job_id, user_id

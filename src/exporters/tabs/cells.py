@@ -10,6 +10,7 @@ from openpyxl.worksheet.worksheet import Worksheet
 
 from src.exporters.styles import ExcelStyles as S
 from src.exporters.workbook_spec import ASSUMPTIONS, FIRST_COLUMN, SINGLE, YEARLY, WorkbookSpec
+from src.ingestion.units import unit_label
 
 
 def safe_text(value: Any) -> str:
@@ -45,7 +46,7 @@ def given(ws: Worksheet, column: int, *rows: int) -> bool:
 
 def amounts_in(metadata: Mapping[str, Any]) -> str:
     """Currency and unit of the amounts, such as "INR Crores". Some units already name their currency."""
-    currency, unit = str(metadata.get("currency") or ""), str(metadata.get("unit") or "")
+    currency, unit = str(metadata.get("currency") or ""), unit_label(metadata.get("unit"))
     return unit if currency and currency in unit else f"{currency} {unit}".strip()
 
 
@@ -66,7 +67,7 @@ def statement_sheet(wb, title: str, heading: str, spec: WorkbookSpec, labels: Ma
     for i, period in enumerate(spec.periods):
         cell = ws.cell(3, FIRST_COLUMN + i, safe_text(period))
         cell.font, cell.alignment = Font(bold=True), Alignment(horizontal="center")
-        ws.column_dimensions[col(FIRST_COLUMN + i)].width = 15
+        ws.column_dimensions[col(FIRST_COLUMN + i)].width = spec.amount_width
     for row, label in labels.items():
         ws.cell(row, 1, label).font = Font(bold=row in bold_rows)
     ws.column_dimensions["A"].width = 38

@@ -834,7 +834,8 @@ with open("financials.xlsx", "rb") as f:
     resp = requests.post(
         f"{BASE_URL}/api/v1/model/generate-pack",
         headers={"X-API-Key": API_KEY},
-        files={"file": f}
+        files={"file": f},
+        data={"unit": "lakhs", "currency": "INR"}  # only if the file does not say
     )
 job_id = resp.json()["job_id"]
 
