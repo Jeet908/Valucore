@@ -6,6 +6,7 @@ import smtplib
 import ssl
 from email.message import EmailMessage
 from email.utils import parseaddr
+from time import sleep
 from typing import Any
 
 import httpx
@@ -14,6 +15,8 @@ logger = logging.getLogger(__name__)
 
 BREVO_SEND_URL = "https://api.brevo.com/v3/smtp/email"
 BREVO_TIMEOUT_SECONDS = 20
+# The waits before the second and the third try. Short, because someone may be waiting for the answer.
+BREVO_PAUSES_SECONDS = (1, 3)
 
 
 def _sender_address() -> str:
@@ -36,6 +39,26 @@ def email_delivery_configured() -> bool:
     return _brevo_configured() or smtp_ready
 
 
+def _ask_brevo(payload: dict[str, Any]) -> httpx.Response:
+    headers = {"api-key": os.environ["BREVO_API_KEY"], "accept": "application/json"}
+    return httpx.post(BREVO_SEND_URL, json=payload, headers=headers, timeout=BREVO_TIMEOUT_SECONDS)
+
+
+def _post_to_brevo(payload: dict[str, Any]) -> httpx.Response:
+    """Brevo's answer. While it is busy or out of reach it is asked again, as that often passes in seconds."""
+    for pause in BREVO_PAUSES_SECONDS:
+        try:
+            response = _ask_brevo(payload)
+            if response.status_code != 429 and response.status_code < 500:
+                return response
+            problem = f"HTTP {response.status_code}"
+        except httpx.ConnectError as exc:
+            problem = f"no connection: {exc}"
+        logger.warning("Brevo did not take an email (%s). Trying again in %s s.", problem, pause)
+        sleep(pause)
+    return _ask_brevo(payload)
+
+
 def _send_via_brevo(recipient: str, subject: str, body: str, reply_to: str | None) -> None:
     """Send over Brevo's HTTPS API. Hosts that block SMTP ports (Render's free plan) still allow 443."""
     name, address = parseaddr(_sender_address())
@@ -46,9 +69,8 @@ def _send_via_brevo(recipient: str, subject: str, body: str, reply_to: str | Non
         "textContent": body,
         **({"replyTo": {"email": reply_to}} if reply_to else {}),
     }
-    headers = {"api-key": os.environ["BREVO_API_KEY"], "accept": "application/json"}
     try:
-        response = httpx.post(BREVO_SEND_URL, json=payload, headers=headers, timeout=BREVO_TIMEOUT_SECONDS)
+        response = _post_to_brevo(payload)
     except httpx.HTTPError as exc:
         logger.exception("Could not reach Brevo to deliver transactional email.")
         raise RuntimeError("Transactional email delivery failed.") from exc
