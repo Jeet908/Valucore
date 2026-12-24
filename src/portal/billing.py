@@ -12,7 +12,7 @@ from uuid import uuid4
 
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -900,51 +900,4 @@ def activate_sandbox_subscription(
         "plan_key": plan_key,
         "account": account_summary(db, user),
         "message": f"Successfully activated {plan_info['name']}! All features in your plan are unlocked.",
-    }
-
-
-class EnterpriseQuoteRequest(BaseModel):
-    company_name: str = Field(min_length=1, max_length=200)
-    contact_email: str = Field(min_length=3, max_length=320)
-    seats: int = Field(default=10, ge=1, le=10000)
-    erp_system: str = Field(default="Tally / NetSuite / SAP", max_length=120)
-    custom_invariants: bool = True
-    dedicated_vpc: bool = False
-
-
-@router.post("/enterprise/quote")
-def create_enterprise_quote(
-    payload: EnterpriseQuoteRequest,
-    request: Request,
-    user: User = Depends(get_session_user),
-    db: Session = Depends(get_db),
-) -> dict[str, Any]:
-    check_csrf(request)
-    """
-    Enterprise Sovereign Concierge Quote Generator (₹4,00,000 / $5,000 Annual Contract).
-    Issues instant formal pro-forma quote with Net-30 invoice terms.
-    """
-    quote_id = f"ML-ENT-{datetime.now().strftime('%Y%m')}-{uuid4().hex[:6].upper()}"
-    annual_price_inr = 400000
-    annual_price_usd = 5000
-    return {
-        "quote_id": quote_id,
-        "company_name": payload.company_name,
-        "contact_email": payload.contact_email,
-        "seats": payload.seats,
-        "erp_system": payload.erp_system,
-        "annual_price_inr": annual_price_inr,
-        "annual_price_usd": annual_price_usd,
-        "payment_terms": "Net-30 Corporate Invoicing (NEFT / RTGS / SWIFT)",
-        "features": [
-            f"{payload.seats} Enterprise Team Member Seats with SAML SSO",
-            "Unlimited Institutional Valuations & DCF Models",
-            f"Valuations from accounts exported from {payload.erp_system}",
-            "Authenticity certificate in every report, verifiable by anyone",
-            "24/7 Dedicated Forward Deployed Financial Architect SLA (99.9% Uptime)",
-            "Custom Branded Board Pack Templates (.xlsx, .pdf, .pptx)",
-        ],
-        "created_at": utc_now().isoformat(),
-        "status": "issued",
-        "message": f"Enterprise Sovereign quote {quote_id} generated successfully.",
     }

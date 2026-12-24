@@ -5,6 +5,7 @@
 
 import { apiRequest, appState, csrfHeaders, showToast } from './api.js';
 import { refreshAccount, showAuthPanel, setAuthFeedback } from './auth.js';
+import { openEnquiryForm } from './enquiry.js';
 import { apiJobResult, markAllCompleted, renderLiveDashboard, setStep } from './valuation.js';
 
 // Plans are sold in rupees, matching the public site and /pricing (prices exclude GST).
@@ -210,7 +211,7 @@ export function renderPlans() {
             button.className = 'primary-button plan-cta-primary';
             button.textContent = activePlan ? 'Current Active Tier' : `Choose ${plan.name}`;
             button.disabled = Boolean(activePlan);
-            button.title = activePlan ? 'Active subscription tier' : 'Start with a 14-day pilot';
+            button.title = activePlan ? 'Active subscription tier' : 'Ask for a 14-day pilot';
             button.addEventListener('click', () => {
                 if (activePlan) return;
                 const { currentAccount } = appState.getState();
@@ -222,7 +223,7 @@ export function renderPlans() {
                     showAuthPanel('register');
                     return;
                 }
-                openEnterpriseConciergeModal('fund');
+                openEnquiryForm('pilot');
             });
             actions.appendChild(button);
 
@@ -246,7 +247,7 @@ export function renderPlans() {
             button.title = 'Request an Enterprise quote';
             button.addEventListener('click', (e) => {
                 e.preventDefault();
-                openEnterpriseConciergeModal('enterprise');
+                openEnquiryForm('quote');
             });
             actions.appendChild(button);
         } else {
@@ -854,150 +855,6 @@ print("Value Prescriptions:", diag["pain_points"])`;
     });
 }
 
-export function openEnterpriseConciergeModal(tier = 'fund') {
-    const modal = document.getElementById('enterprise-concierge-modal');
-    if (!modal) return;
-
-    modal.dataset.tier = tier;
-    const badgeText = document.getElementById('concierge-badge-text');
-    const pricePill = document.getElementById('concierge-price-pill');
-    const title = document.getElementById('concierge-title');
-    const desc = document.getElementById('concierge-desc');
-    const submitBtn = document.getElementById('btn-ent-quote-submit');
-
-    if (tier === 'enterprise') {
-        if (badgeText) badgeText.textContent = 'ENTERPRISE';
-        if (pricePill) pricePill.textContent = activeCurrency === 'INR' ? '₹39,999 / month' : '$479 / month';
-        if (title) title.textContent = 'Enterprise plan & invoicing';
-        if (desc) desc.textContent = 'For larger firms that need single sign-on, reports under their own brand and payment by invoice.';
-        if (submitBtn) submitBtn.textContent = 'Request a quote';
-    } else {
-        if (badgeText) badgeText.textContent = '14-DAY PILOT';
-        if (pricePill) pricePill.textContent = '14-day pilot · No commitment';
-        if (title) title.textContent = 'Book a pilot for your firm';
-        if (desc) desc.textContent = 'Try ValuCore on your real engagements for 14 days with Pro features. We help you set up your first upload.';
-        if (submitBtn) submitBtn.textContent = 'Start the 14-day pilot';
-    }
-
-    modal.hidden = false;
-    modal.classList.remove('hidden');
-    modal.style.display = 'flex';
-}
-
-export function closeEnterpriseConciergeModal() {
-    const modal = document.getElementById('enterprise-concierge-modal');
-    if (modal) {
-        modal.hidden = true;
-        modal.classList.add('hidden');
-        modal.style.display = 'none';
-    }
-}
-
-export async function submitEnterpriseQuote(e) {
-    if (e) e.preventDefault();
-    const modal = document.getElementById('enterprise-concierge-modal');
-    const isEnterprise = modal && modal.dataset.tier === 'enterprise';
-
-    const companyInput = document.getElementById('ent-company-name');
-    const emailInput = document.getElementById('ent-contact-email');
-    const seatsInput = document.getElementById('ent-seats-count');
-    const erpInput = document.getElementById('ent-erp-system');
-    const submitBtn = document.getElementById('btn-ent-quote-submit');
-    const resultBox = document.getElementById('ent-quote-result');
-
-    if (!companyInput || !emailInput) return;
-    const company_name = companyInput.value.trim();
-    const contact_email = emailInput.value.trim();
-    const seats = seatsInput ? parseInt(seatsInput.value, 10) || 5 : 5;
-    const erp_system = erpInput ? erpInput.value : 'Oracle NetSuite & SAP';
-
-    if (!company_name || !contact_email) {
-        showToast('Please provide your company name and work email.', 'error');
-        return;
-    }
-
-    if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.textContent = isEnterprise ? 'Sending your request...' : 'Starting your pilot...';
-    }
-
-    try {
-        const quote = await apiRequest('/api/v1/billing/enterprise/quote', {
-            method: 'POST',
-            headers: csrfHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({
-                company_name,
-                contact_email,
-                seats,
-                erp_system,
-                custom_invariants: true,
-                dedicated_vpc: isEnterprise
-            })
-        });
-
-        if (resultBox) {
-            const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({
-                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-            })[c]);
-            const safeQuoteId = esc(quote.quote_id);
-            const safeCompany = esc(quote.company_name);
-            const safeEmail = esc(quote.contact_email);
-            const safeSeats = esc(quote.seats);
-            const safeErp = esc(quote.erp_system);
-
-            resultBox.style.display = 'block';
-            if (isEnterprise) {
-                resultBox.innerHTML = `
-                    <div style="background:rgba(16,185,129,0.06); border:1px solid rgba(16,185,129,0.3); border-radius:8px; padding:var(--space-3); margin-top:var(--space-3);">
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                            <span style="font-weight:700; color:var(--status-pass); font-size:var(--font-xs);">${safeQuoteId} · QUOTE REQUEST</span>
-                            <span style="font-family:'JetBrains Mono', monospace; font-size:var(--font-xs); color:var(--text-primary); font-weight:700;">Enterprise</span>
-                        </div>
-                        <div style="font-size:var(--font-xs); color:var(--text-secondary); line-height:1.5; margin-bottom:8px;">
-                            Prepared for: <strong style="color:var(--text-primary);">${safeCompany}</strong> (${safeEmail})<br>
-                            Scope: ${safeSeats} Seats · Accounts from ${safeErp} · Payment by invoice
-                        </div>
-                        <button type="button" class="secondary-button" id="btn-copy-quote-cert" style="width:100%; justify-content:center; font-size:var(--font-xs);">
-                            Copy Formal Pro-Forma Invoice &amp; Wiring Instructions
-                        </button>
-                    </div>
-                `;
-            } else {
-                resultBox.innerHTML = `
-                    <div style="background:rgba(16,185,129,0.06); border:1px solid rgba(16,185,129,0.3); border-radius:8px; padding:var(--space-3); margin-top:var(--space-3);">
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                            <span style="font-weight:700; color:var(--status-pass); font-size:var(--font-xs);">${safeQuoteId} · 14-DAY PILOT PASS APPROVED</span>
-                            <span style="font-family:'JetBrains Mono', monospace; font-size:var(--font-xs); color:var(--text-primary); font-weight:700;">Zero Commitment · Full Quota</span>
-                        </div>
-                        <div style="font-size:var(--font-xs); color:var(--text-secondary); line-height:1.5; margin-bottom:8px;">
-                            Partner: <strong style="color:var(--text-primary);">${safeCompany}</strong> (${safeEmail})<br>
-                            Scope: 14-Day Full PE Runway · ${safeSeats} Deal Team Seats · Dedicated Quant Slack Bridge
-                        </div>
-                        <button type="button" class="secondary-button" id="btn-copy-quote-cert" style="width:100%; justify-content:center; font-size:var(--font-xs);">
-                            Copy Formal Pilot Pass &amp; Dedicated Slack Bridge Access
-                        </button>
-                    </div>
-                `;
-            }
-            const copyBtn = document.getElementById('btn-copy-quote-cert');
-            if (copyBtn) {
-                copyBtn.onclick = () => {
-                    navigator.clipboard.writeText(JSON.stringify(quote, null, 2));
-                    showToast('Credentials & Access instructions copied to clipboard!', 'success');
-                };
-            }
-        }
-        showToast(isEnterprise ? 'Quote request received. We will email you within one business day.' : 'Your 14-day pilot is active.', 'success');
-    } catch (err) {
-        showToast(err.message || 'Could not generate quote.', 'error');
-    } finally {
-        if (submitBtn) {
-            submitBtn.disabled = false;
-            submitBtn.textContent = isEnterprise ? 'Request a quote' : 'Start the 14-day pilot';
-        }
-    }
-}
-
 export async function openBillingPortal() {
     try {
         const data = await apiRequest('/api/v1/billing/stripe/portal', {
@@ -1046,21 +903,4 @@ export function initBilling() {
             if (e.target === erpModal) closeERPRelayModal();
         });
     }
-
-    // Enterprise Sovereign Concierge Modal triggers
-    const openConciergeBtn = document.getElementById('btn-open-concierge');
-    if (openConciergeBtn) openConciergeBtn.addEventListener('click', () => openEnterpriseConciergeModal('fund'));
-
-    const closeConciergeBtn = document.getElementById('ent-concierge-close');
-    if (closeConciergeBtn) closeConciergeBtn.addEventListener('click', closeEnterpriseConciergeModal);
-
-    const conciergeModal = document.getElementById('enterprise-concierge-modal');
-    if (conciergeModal) {
-        conciergeModal.addEventListener('click', (e) => {
-            if (e.target === conciergeModal) closeEnterpriseConciergeModal();
-        });
-    }
-
-    const entForm = document.getElementById('ent-quote-form');
-    if (entForm) entForm.addEventListener('submit', submitEnterpriseQuote);
 }

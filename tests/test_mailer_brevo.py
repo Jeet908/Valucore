@@ -73,6 +73,15 @@ def test_brevo_failure_raises(monkeypatch, outcome):
         mailer.send_email("client@example.com", "s", "b")
 
 
+def test_brevo_is_told_where_replies_go(monkeypatch):
+    monkeypatch.setenv("BREVO_API_KEY", "test-key")
+    monkeypatch.setenv("EMAIL_FROM", "hello@example.com")
+    calls = []
+    monkeypatch.setattr(mailer.httpx, "post", lambda url, **kw: calls.append(kw) or _Response(201))
+    mailer.send_email("owner@example.com", "s", "b", reply_to="firm@example.com")
+    assert calls[0]["json"]["replyTo"] == {"email": "firm@example.com"}
+
+
 def test_smtp_still_used_without_brevo_key(monkeypatch):
     monkeypatch.setenv("SMTP_HOST", "smtp.example.com")
     monkeypatch.setenv("SMTP_FROM", "hello@example.com")
@@ -84,8 +93,9 @@ def test_smtp_still_used_without_brevo_key(monkeypatch):
         def __enter__(self): return self
         def __exit__(self, *_a): return False
         def starttls(self, **_k): pass
-        def send_message(self, message): sent.append(message["To"])
+        def send_message(self, message): sent.append((message["To"], message["Reply-To"]))
 
     monkeypatch.setattr(mailer.smtplib, "SMTP", FakeSMTP)
     mailer.send_email("client@example.com", "s", "b")
-    assert sent == ["client@example.com"]
+    mailer.send_email("owner@example.com", "s", "b", reply_to="firm@example.com")
+    assert sent == [("client@example.com", None), ("owner@example.com", "firm@example.com")]

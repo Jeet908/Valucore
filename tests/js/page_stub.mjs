@@ -1,5 +1,18 @@
 // A bare stand-in for the browser page: enough for the page scripts to load and write into.
 export const elements = new Map();
+const listeners = new Map();
+
+function listenOn(target, type, handler) {
+    const known = listeners.get(target) ?? {};
+    listeners.set(target, { ...known, [type]: [...(known[type] ?? []), handler] });
+}
+
+// Does what the page does when this happens to an element, or to something inside it, and waits for it.
+export async function trigger(element, type = 'click', target = element) {
+    const event = { target, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+    for (const handler of listeners.get(element)?.[type] ?? []) await handler(event);
+    return event;
+}
 
 function element(id = '') {
     const node = {
@@ -8,7 +21,8 @@ function element(id = '') {
         append(...items) { this.children.push(...items); },
         appendChild(item) { this.children.push(item); return item; },
         replaceChildren(...items) { this.children = items; },
-        addEventListener() {}, removeEventListener() {}, setAttribute() {}, removeAttribute() {},
+        addEventListener(type, handler) { listenOn(this, type, handler); },
+        removeEventListener() {}, setAttribute() {}, removeAttribute() {},
         getAttribute: () => null, insertAdjacentElement() {}, remove() {}, scrollIntoView() {},
         querySelector: () => null, querySelectorAll: () => [],
         getBoundingClientRect: () => ({ width: 0, height: 0 }),

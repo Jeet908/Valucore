@@ -8,6 +8,8 @@ import hmac
 import html
 import logging
 import os
+import threading
+import time
 from pathlib import Path
 
 import uvicorn
@@ -18,7 +20,19 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from src.ingestion.live_web_scraper import DOMAIN_CATALOG
-from src.portal import api_keys, auth, billing, datalake_routes, diagnostics_routes, erp_routes, firm, jobs, saml_sso, verify_routes
+from src.portal import (
+    api_keys,
+    auth,
+    billing,
+    datalake_routes,
+    diagnostics_routes,
+    enquiries,
+    erp_routes,
+    firm,
+    jobs,
+    saml_sso,
+    verify_routes,
+)
 from src.portal.database import database_ready, get_storage_backend, init_database, utc_now
 from src.portal.mailer import email_delivery_configured
 from src.runtime_config import (
@@ -102,6 +116,7 @@ async def security_headers(request: Request, call_next):
 app.include_router(auth.router)
 app.include_router(saml_sso.router)
 app.include_router(billing.router)
+app.include_router(enquiries.router)
 app.include_router(jobs.router)
 app.include_router(erp_routes.router)
 app.include_router(api_keys.router)
@@ -493,7 +508,7 @@ async def privacy_notice():
     return _legal_page(
         "Privacy Notice",
         [
-            "ValuCore processes account registration details, subscription records, usage telemetry, uploaded financial statements, and generated valuation deliverables solely to operate, secure, and support the service. Client-uploaded files and job outputs are logically isolated per tenant.",
+            "ValuCore processes account registration details, subscription records, usage telemetry, uploaded financial statements, and generated valuation deliverables solely to operate, secure, and support the service. If you ask for a pilot or a quote, ValuCore keeps the firm name, email address and answers you send, and uses them only to reply to you. Client-uploaded files and job outputs are logically isolated per tenant.",
             "Payment credentials are collected and processed directly by our PCI-compliant payment processors (Stripe and/or Razorpay); ValuCore does not store raw credit card numbers or banking credentials.",
             f"Uploaded source files and temporary job workspaces are automatically purged on a rolling {retention_hours}-hour retention schedule. Account metadata and billing audit logs are retained while your account remains active or as required by tax and accounting regulations. You may request account deletion or data export at any time via your account settings or support contact.",
             "Core infrastructure subprocessors include cloud hosting (Railway), managed object storage (S3/R2 when enabled), transactional email delivery, and payment processing (Stripe / Razorpay), with appropriate encryption in transit (TLS) and tenant-scoped access controls.",
@@ -617,26 +632,19 @@ def _start_daily_background_refresh() -> None:
 _start_daily_background_refresh()
 
 
-def _start_workspace_ttl_purger() -> None:
-    """Periodic daemon that purges expired tenant job workspaces from DATA_DIR (default 24h TTL)."""
-    import threading
-    import time
-
-    def _purge_worker():
-        time.sleep(10)
-        while True:
+def _hourly_chores() -> None:
+    """Every hour, delete expired job workspaces (24h by default) and email the requests still waiting."""
+    time.sleep(10)
+    while True:
+        for chore in (jobs.purge_expired_job_workspaces, enquiries.send_waiting):
             try:
-                from src.portal.jobs import purge_expired_job_workspaces
-                purge_expired_job_workspaces()
+                chore()
             except Exception as exc:
-                logger.warning("Workspace TTL purge cycle encountered non-fatal note: %s", exc)
-            time.sleep(3600)
-
-    thread = threading.Thread(target=_purge_worker, daemon=True, name="workspace-ttl-purger")
-    thread.start()
+                logger.warning("Hourly chore %s failed and will run again in an hour: %s", chore.__name__, exc)
+        time.sleep(3600)
 
 
-_start_workspace_ttl_purger()
+threading.Thread(target=_hourly_chores, daemon=True, name="hourly-chores").start()
 start_security_watchdog_daemon(interval_seconds=int(os.environ.get("WATCHDOG_INTERVAL_SECONDS", "900")))
 
 

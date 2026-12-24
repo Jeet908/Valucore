@@ -122,6 +122,23 @@ main *, .modal-card *, .nav-drawer-content * { text-transform: none !important; 
 }
 #mobile-cta-bar .mobile-dock-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--vermilion) !important; }
 
+/* ---------- Pilot and quote form: one column on phones, and it scrolls when the screen is short ---------- */
+.enquiry { overflow-y: auto; }
+.enquiry .modal-card { max-width: 620px; margin: auto; }
+.enquiry-terms { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); padding-right: 2rem; font-size: var(--font-xs); color: var(--ink); }
+.enquiry-terms .status-dot-badge { color: var(--vermilion-deep); }
+.enquiry-terms .pulse-dot { background: var(--vermilion); }
+.enquiry h2 { margin: 0 0 var(--space-2); font-size: var(--font-xl); color: var(--ink); }
+.enquiry p { margin: 0; font-size: var(--font-sm); line-height: 1.5; color: var(--ink-soft); }
+.enquiry form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); align-items: end; gap: var(--space-3); margin-top: var(--space-4); }
+.enquiry label { display: block; margin-bottom: 4px; font-size: var(--font-xs); font-weight: 600; color: var(--ink-soft); }
+.enquiry input { width: 100%; box-sizing: border-box; padding: var(--space-3) var(--space-4); border: 1px solid var(--rule); background: var(--paper-deep); color: var(--ink); font-size: var(--font-sm); }
+.enquiry form .primary-button { grid-column: 1 / -1; justify-content: center; margin-top: var(--space-2); }
+.enquiry .enquiry-result { margin-top: var(--space-4); padding: var(--space-3) var(--space-4); border: 1px solid var(--ink); color: var(--ink); overflow-wrap: anywhere; }
+.enquiry form:not([hidden]) + .enquiry-result { border-color: var(--vermilion); } /* the form is still there: it was not sent */
+.enquiry .enquiry-note { margin-top: var(--space-4); font-size: var(--font-xs); }
+.enquiry-note a { color: inherit; }
+
 /* ---------- App actions on tablets and phones: pairs, not a tall stack ---------- */
 @media (max-width: 860px) {
     .hero-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }

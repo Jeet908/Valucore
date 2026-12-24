@@ -26,6 +26,7 @@ def test_static_modules_served_with_correct_mime():
         "/static/modules/auth.js",
         "/static/modules/charts.js",
         "/static/modules/billing.js",
+        "/static/modules/enquiry.js",
         "/static/modules/valuation.js",
     ]
 
