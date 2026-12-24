@@ -41,7 +41,7 @@ from .database import (
     utc_now,
 )
 from .dependencies import AuthContext, get_verified_user, optional_audit_auth, require_model_write, require_scope
-from .plans import account_summary, require_plan_feature, reserve_job
+from .plans import account_summary, effective_plan, has_plan_feature, require_plan_feature, reserve_job
 from .security import _secure_cookies, check_csrf
 from .firm import validate_folder_for_upload
 from .report_purposes import get_purpose
@@ -467,6 +467,12 @@ async def generate_pack(
         raise HTTPException(status_code=500, detail="Upload valuation pipeline initialization error.")
 
 
+def _offered_files(result: dict[str, Any], plan_key: str) -> dict[str, str]:
+    """Links to the files this plan may download. The page hides a button that has no link."""
+    with_pack = has_plan_feature(plan_key, "zip_packs")
+    return {key: link for key, link in (result.get("files") or {}).items() if with_pack or key != "zip_pack"}
+
+
 @router.get("/jobs/{job_id}")
 def get_job(
     job_id: str,
@@ -484,6 +490,7 @@ def get_job(
         result.pop("_private_files", None)
         result.pop("_s3_keys", None)
         result["account"] = account_summary(db, user)
+        result["files"] = _offered_files(result, effective_plan(db, user.id)[0])
 
     _ERROR_GUIDANCE = {
         **JOB_ERROR_GUIDANCE,
@@ -542,6 +549,7 @@ def list_jobs(
 ) -> dict[str, list[dict[str, object]]]:
     tenant_id = auth.tenant_id
     recent_jobs = list_tenant_jobs(db, tenant_id, limit=limit, folder_id=folder_id)
+    plan_key, _ = effective_plan(db, auth.user.id)
     items: list[dict[str, object]] = []
     for job in recent_jobs:
         result = json.loads(job.result_json) if job.result_json else {}
@@ -555,7 +563,7 @@ def list_jobs(
                 "created_at": job.created_at.isoformat(),
                 "company": (result.get("company") or {}).get("name"),
                 "folder_id": job.client_folder_id,
-                "files": result.get("files", {}),
+                "files": _offered_files(result, plan_key),
             }
         )
     return {"jobs": items}

@@ -30,7 +30,7 @@ FEATURE_TIERS: dict[str, str] = {
 
 PLAN_RANKS: dict[str, int] = {
     "free": 0,
-    "free_trial": 0,
+    "free_trial": 1,  # the trial promises everything in Pro
     "pro": 1,
     "business": 2,
     "enterprise": 3,

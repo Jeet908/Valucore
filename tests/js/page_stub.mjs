@@ -24,7 +24,7 @@ function element(id = '') {
         addEventListener(type, handler) { listenOn(this, type, handler); },
         removeEventListener() {}, setAttribute() {}, removeAttribute() {},
         getAttribute: () => null, insertAdjacentElement() {}, remove() {}, scrollIntoView() {},
-        querySelector: () => null, querySelectorAll: () => [],
+        querySelector: () => null, querySelectorAll: () => [], closest: () => null,
         getBoundingClientRect: () => ({ width: 0, height: 0 }),
     };
     node.parentElement = { querySelector: () => null };
