@@ -33,7 +33,7 @@ Do not accept public customer files or payments until these steps are complete:
    - Set `PUBLIC_LEGAL_NAME` and `PUBLIC_SUPPORT_EMAIL`, and review `/terms` and `/privacy` for your operator identity, governing law, tax/GST, and privacy disclosures.
 7. **Pilot & Quote Requests:**
    - Every "Book a pilot" and "Talk to us" request is saved in the `enquiries` table and emailed to `PUBLIC_SUPPORT_EMAIL`, or to the address the site sends from if that is not set. Replying to the email writes to the firm.
-   - `emailed_at` stays empty until the email has gone out. `_hourly_chores()` tries those again every hour.
+   - `emailed_at` stays empty until the email has gone out. A busy Brevo is asked three times within a few seconds, and `_hourly_chores()` tries the rest again every hour.
    - A request switches nothing on. The firm gets its 14 days by creating an account.
 
 ## Customer Data Retention & Disclaimers

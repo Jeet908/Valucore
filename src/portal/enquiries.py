@@ -10,7 +10,7 @@ import re
 from datetime import timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -106,16 +106,24 @@ def _email_owner(db: Session, enquiry: Enquiry) -> bool:
     return True
 
 
+def _email_saved(enquiry_id: str) -> None:
+    """Email one request after its sender has been answered. If that fails, send_waiting() takes over."""
+    with database.SessionLocal() as db:
+        _email_owner(db, db.get(Enquiry, enquiry_id))
+
+
 @router.post("/enquiries", status_code=201)
-def send_enquiry(payload: EnquiryRequest, request: Request, db: Session = Depends(get_db)) -> dict[str, str]:
-    """Save a pilot or quote request and email it to the site's owner."""
+def send_enquiry(
+    payload: EnquiryRequest, request: Request, after: BackgroundTasks, db: Session = Depends(get_db),
+) -> dict[str, str]:
+    """Save a pilot or quote request, answer its sender, and then email it to the site's owner."""
     enquiry = Enquiry(**_details(payload), account_email=_account_email(request, db))
     visitor = client_ip(request.headers, request.client.host if request.client else "unknown")
     if not _allow_guest_ip(f"enquiry:{visitor}", limit=REQUESTS_PER_HOUR, window_sec=3600):
         raise HTTPException(status_code=429, detail="Too many requests from your network. Please try again in an hour.")
     db.add(enquiry)
     db.commit()
-    _email_owner(db, enquiry)
+    after.add_task(_email_saved, enquiry.id)
     return {"status": "received"}
 
 

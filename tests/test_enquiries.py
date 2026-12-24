@@ -43,6 +43,7 @@ def outbox(monkeypatch) -> list[dict]:
     monkeypatch.setenv("EMAIL_FROM", "ValuCore <site@valucore.example>")
     monkeypatch.setenv("PUBLIC_SUPPORT_EMAIL", "owner@valucore.example")
     monkeypatch.setattr(mailer.httpx, "post", lambda _url, **sent: messages.append(sent["json"]) or _Answer(201))
+    monkeypatch.setattr(mailer, "sleep", lambda _seconds: None)
     return messages
 
 
@@ -254,6 +255,32 @@ def test_one_network_cannot_flood_the_owner(visitor, outbox):
     assert [answer.status_code for answer in answers] == [201] * enquiries.REQUESTS_PER_HOUR + [429]
     assert isinstance(answers[-1].json()["detail"], str)
     assert len(_saved()) == len(outbox) == enquiries.REQUESTS_PER_HOUR
+
+
+def test_the_sender_is_answered_before_the_email_goes_out(visitor, outbox, monkeypatch):
+    """A slow email service must not keep the sender waiting: their request is already saved."""
+    order: list[str] = []
+    monkeypatch.setattr(mailer.httpx, "post", lambda _url, **_sent: order.append("email") or _Answer(201))
+
+    async def site(scope, receive, send) -> None:
+        async def note(message) -> None:
+            if message["type"] == "http.response.body" and not message.get("more_body"):
+                order.append("answer")
+            await send(message)
+        await site_app.app(scope, receive, note)
+
+    assert TestClient(site).post(URL, json=PILOT).status_code == 201
+    assert order == ["answer", "email"]
+    assert _saved()[0].emailed_at is not None
+
+
+def test_the_owner_hears_at_once_when_email_only_fails_for_a_moment(visitor, outbox, monkeypatch):
+    working, hiccups = mailer.httpx.post, [_Answer(503)]
+    monkeypatch.setattr(mailer.httpx, "post", lambda url, **message: (
+        hiccups.pop() if hiccups else working(url, **message)))
+    assert visitor.post(URL, json=PILOT).status_code == 201
+    assert len(outbox) == 1
+    assert _saved()[0].emailed_at is not None
 
 
 def test_a_network_that_used_up_its_free_runs_can_still_ask(visitor, outbox):
