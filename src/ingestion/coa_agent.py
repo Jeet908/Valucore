@@ -73,7 +73,7 @@ _CANONICAL_SYNONYMS: Dict[str, Tuple[str, ...]] = {
     ),
     "debt": (
         "total debt", "term loans", "bank borrowings", "working capital loan",
-        "secured loans", "unsecured loans", "overdraft", "lease liabilities", "credit facilities",
+        "secured loans", "unsecured loans", "overdraft", "credit facilities",
     ),
     "other_liabilities": (
         "other current liabilities", "accrued expenses", "provisions",

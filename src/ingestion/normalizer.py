@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from src.ingestion.coa_agent import CoAMappingAgent
 from src.ingestion.lines import Line, Series, add_rows, is_measure, plain_name, without_parts
 from src.ingestion.sales import lowers_sales, names_sales, sales_of
+from src.ingestion.suppliers import is_part_of_the_bills, owed_to_small_firms, owed_to_the_others, with_named_suppliers
 from src.ingestion.tally_groups import looks_like_tally, map_tally_groups
 
 
@@ -98,6 +99,8 @@ class NormalizedFinancials(BaseModel):
 _OF_THE_TRADE = (r"^(?!other|.*\b(?:tax|interest|dividends?|leases?|loans?|notes?|financ|salar|employee|statutory|gst|vat|provision|allowance"
                  r"|impairment|doubtful|bad|writ|turnover)).*")
 
+_LEASES = [r"\bleases? (?:liabilit(?:y|ies)|obligations?|payables?)\b", r"\b(?:liabilit(?:y|ies)|obligations?) (?:under|for|on) (?:\w+ )?leases?\b"]
+
 # "Loss after tax", "Profit/(Loss) for the period" and "XI (Loss) or profit for the year", but not "Exchange loss for the year".
 _RESULT_AFTER_TAX = (r"^(?:[ivx]+ )?(?:net )?(?:(?:profits?|loss(?:es)?|surplus|deficit)\W+(?:or |and )?){1,2}"
                      r"(?:after (?:income )?tax|for the (?:year|period))")
@@ -141,7 +144,7 @@ _ROW_PATTERNS: Dict[str, List[str]] = {
     "debt":           [r"borrowings?", r"long-term borrowings?", r"short-term borrowings?",
                        r"long term debt", r"\bdebt\b", r"notes? payable", r"secured loan", r"unsecured loan", r"term loan", r"bank loan",
                        r"loans? (from|payable|repayable)", r"mortgages? (loan|payable)", r"bonds? payable", r"debentures?", r"lines? of credit",
-                       r"cash credit", r"overdraft", r"finance lease", r"debt obligations?"],
+                       r"cash credit", r"overdraft", r"finance lease", r"debt obligations?", *_LEASES],
     "other_liabilities": [r"other.*liabilit", r"other non-current", r"other current",
                            r"provisions", r"deferred liabilit", r"deferred tax liabilit"],
     "share_capital":  [r"equity share capital", r"share capital", r"common stock", r"paid.up capital"],
@@ -181,7 +184,9 @@ _ROW_EXCLUSIONS: Dict[str, List[str]] = {
     "other_assets": [r"liabilit"],
     "other_liabilities": [r"\bassets?\b"],
     "debt": [r"loans and advances", r"interest", r"\b(bad|doubtful)\b", r"\bcosts?\b", r"charges?\b", r"expens", r"\bfees?\b",
-             r"receivable", r"investment", r"reserve", r"\b(profit|loss|gain)\b", r"\b(opening|beginning|new|target)\b"],
+             r"receivable", r"investment", r"reserve", r"\b(profit|loss|gain)\b", r"\b(opening|beginning|new|target)\b",
+             r"\bpayments?\b.*\blease", r"\blease\b.*\b(payments?|paid)\b",
+             r"\boperating lease"],  # their rent is still among the costs
     "total_equity": [r"liabilit"],
     "net_change_in_cash": [r"operat", r"invest", r"financ"],
 }
@@ -248,7 +253,8 @@ def fields_named(label: str) -> FrozenSet[str]:
         return sales
     name = plain_name(label)
     possible = _ROW_PATTERNS.keys() - _BALANCES if _any(_MOVEMENTS, label.lower()) else _ROW_PATTERNS.keys()
-    return sales | {field for field in possible
+    bills = {"payables"} & possible if owed_to_small_firms(label) else set()
+    return sales | bills | {field for field in possible
                     if _any(_ROW_PATTERNS[field], name) and not _any(_ROW_EXCLUSIONS.get(field, []), name)}
 
 
@@ -382,13 +388,28 @@ def _balance_sheet(rows: List[Line]) -> List[Line]:
     return rows[:max(ends) + 1]
 
 
+def _payables_of(rows: List[Line]) -> Optional[Series]:
+    """The bills of small enterprises and those of the others added together. None when a line for all of them comes first."""
+    sheet = _balance_sheet(rows)
+    lines = [place for place, (label, _) in enumerate(sheet) if "payables" in fields_named(label)]
+    parts = [place for place in lines if is_part_of_the_bills(sheet[place][0])]
+    if not parts or lines[0] != parts[0]:
+        return None
+    whole = [place for place in lines if place not in parts and plain_name(sheet[place][0]).startswith("total")][:1]
+    others_named = any(owed_to_the_others(sheet[place][0]) for place in parts)
+    counted = whole or (parts if others_named else without_parts(lines, sheet))
+    return add_rows([sheet[place][1] for place in counted], 0)
+
+
 def _debt_of(rows: List[Line]) -> Optional[Series]:
-    """The line for all borrowings, or else the borrowings of every kind added together. None when there are none."""
+    """The line for all borrowings, or else the borrowings of every kind added together, and the leases. None when there are none."""
     sheet = _balance_sheet(rows)
     lines = [place for place, (label, _) in enumerate(sheet) if "debt" in fields_named(label)]
-    whole = [place for place in lines if _any(_DEBT_TOTAL, sheet[place][0])]
+    whole = [place for place in lines if _any(_DEBT_TOTAL, sheet[place][0])][:1]
+    if whole and "debt" not in sheet[whole[0]][0]:  # "Total borrowings" may leave the leases out
+        whole = without_parts([*whole, *(place for place in lines if _any(_LEASES, sheet[place][0]))], sheet)
     gross = [place for place in lines if "net debt" not in sheet[place][0]]
-    counted = whole[:1] or without_parts(gross or lines, sheet)
+    counted = whole or without_parts(gross or lines, sheet)
     return add_rows([sheet[place][1] for place in counted], 0) or None
 
 
@@ -495,7 +516,7 @@ class DataNormalizer:
         -------
         NormalizedFinancials
         """
-        raw_df = pivot_trial_balance(raw_df)
+        raw_df = with_named_suppliers(pivot_trial_balance(raw_df))
 
         standard      = detection_result.get("standard", "IND_AS")
         currency      = detection_result.get("currency", "INR")
@@ -531,6 +552,7 @@ class DataNormalizer:
             raw_series["cogs"] = _total_or_parts(rows, "cogs", _COGS_TOTAL, _COGS_PARTS) or raw_series["cogs"]
             raw_series["tax"] = _total_or_parts(rows, "tax", _TAX_TOTAL, _TAX_PARTS) or raw_series["tax"]
             raw_series["debt"] = _debt_of(rows) or raw_series["debt"]
+            raw_series["payables"] = _payables_of(rows) or raw_series["payables"]
             raw_series["cfo"] = _cash_from_operations(rows) or raw_series["cfo"]
             raw_series.update({field: _result_of(rows, field, width) for field in ("pbt", "pat")})
         # One row, one meaning: the label mapper only sees rows that are not placed yet.
