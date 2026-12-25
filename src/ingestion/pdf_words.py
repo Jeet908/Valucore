@@ -29,6 +29,7 @@ _BEFORE_AN_AMOUNT = re.compile(r"(?:rs\.?|inr|usd|eur|gbp|us\$|[$\u20b9\u20ac\u0
 _THOUSANDS, _HUNDREDS = re.compile(r"[(\u2212-]?\d{1,3}(?: \d{3})*"), re.compile(r"\d{3}(?:\.\d+)?\)?")
 _LARGE = re.compile(r"[(\u2212-]?(?:\d{1,3}(?:,\d{2,3})+|\d{4,})(?:\.\d+)?\)?")
 _MINUS = frozenset("-\u2212")
+_MARK = re.compile(r"\(?(?:[ivx]{1,5}|[a-z])[.):]+", re.IGNORECASE)  # "(a)", which belongs to the name behind it, however far that stands
 _BEGINS_A_NAME = re.compile(r"(?!(?:cr|dr)\b)[a-z]", re.IGNORECASE)
 
 
@@ -165,6 +166,8 @@ def _belongs_to(words: Sequence[Word], word: Word, spaces_in_amounts: bool) -> b
     before, text = words[-1], " ".join(each.text for each in words)
     gap, height = word.left - before.right, min(word.height, before.height)
     if begins_an_amount(text.replace(" ", "")) and (is_amount(word.text.rstrip(")")) or begins_an_amount(word.text)):
+        return True
+    if _MARK.fullmatch(text) and _BEGINS_A_NAME.match(word.text) and not _MARK.fullmatch(word.text):
         return True
     if gap > (_BLANK if word.run == before.run else _BLANK_BETWEEN_TEXTS) * height:
         return word.text == ")" and text.count("(") > text.count(")") and is_amount(f"{text})")

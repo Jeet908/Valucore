@@ -98,6 +98,10 @@ class NormalizedFinancials(BaseModel):
 _OF_THE_TRADE = (r"^(?!other|.*\b(?:tax|interest|dividends?|leases?|loans?|notes?|financ|salar|employee|statutory|gst|vat|provision|allowance"
                  r"|impairment|doubtful|bad|writ|turnover)).*")
 
+# "Loss after tax", "Profit/(Loss) for the period" and "XI (Loss) or profit for the year", but not "Exchange loss for the year".
+_RESULT_AFTER_TAX = (r"^(?:[ivx]+ )?(?:net )?(?:(?:profits?|loss(?:es)?|surplus|deficit)\W+(?:or |and )?){1,2}"
+                     r"(?:after (?:income )?tax|for the (?:year|period))")
+
 # Maps canonical field names → lists of regex patterns that match row labels. The names of sales are in sales.py.
 _ROW_PATTERNS: Dict[str, List[str]] = {
     # Income Statement
@@ -118,7 +122,7 @@ _ROW_PATTERNS: Dict[str, List[str]] = {
     "tax":            [r"tax expenses?", r"provision for (income )?tax", r"income tax( expense)?",
                        r"current tax", r"deferred tax", r"\btax\b"],
     "pat":            [r"profit for the (year|period)", r"profit / \(loss\) for the period",
-                       r"profit after tax", r"\bpat\b", r"net (profit|income|loss)", r"net earnings"],
+                       r"profit after tax", r"\bpat\b", r"net (profit|income|loss)", r"net earnings", _RESULT_AFTER_TAX],
 
     # Balance Sheet – Assets
     "cash":           [r"cash and bank balances?", r"cash and cash equiv", r"balances with banks",
@@ -145,17 +149,17 @@ _ROW_PATTERNS: Dict[str, List[str]] = {
                            r"profit and loss (account|reserve)", r"accumulated (profit|deficit|other)"],
     "total_equity":   [r"total equity", r"shareholders.? funds", r"shareholders.? equity",
                        r"stockholders.? equity", r"net worth"],
-    "total_liab_equity": [r"total (shareholders.? |stockholders.? )?equity (and|&) liabilities",
-                          r"total liabilities (and|&) (shareholders.? |stockholders.? )?equity"],
+    "total_liab_equity": [r"total (shareholders.? |stockholders.? )?equity (and|&) liabilit(y|ies)",
+                          r"total liabilit(y|ies) (and|&) (shareholders.? |stockholders.? )?equity"],
 
     # Cash Flow
     "cfo":            [r"(cash|net cash).*(operat)", r"operating activities"],
     "cfi":            [r"(cash|net cash).*(invest)", r"investing activities"],
     "cff":            [r"(cash|net cash).*(financ)", r"financing activities"],
-    "net_change_in_cash": [r"net (change|increase|decrease) in cash",
+    "net_change_in_cash": [r"\bnet\W+(?:(?:change|increase|decrease|and|or)\b\W*){1,3}in cash",
                             r"net cash (increase|decrease|generated|used)"],
     "opening_cash":   [r"opening (cash|balance)", r"cash\b.* at (the )?(beginning|start)"],
-    "closing_cash":   [r"closing (cash|balance)", r"cash at (end|close)"],
+    "closing_cash":   [r"closing (cash|balance)", r"cash\b.* at (the )?(end|close)"],
 
     # Other
     "dividends":      [r"dividend"],
@@ -179,6 +183,7 @@ _ROW_EXCLUSIONS: Dict[str, List[str]] = {
     "debt": [r"loans and advances", r"interest", r"\b(bad|doubtful)\b", r"\bcosts?\b", r"charges?\b", r"expens", r"\bfees?\b",
              r"receivable", r"investment", r"reserve", r"\b(profit|loss|gain)\b", r"\b(opening|beginning|new|target)\b"],
     "total_equity": [r"liabilit"],
+    "net_change_in_cash": [r"operat", r"invest", r"financ"],
 }
 
 # What changed in the year is not the balance at its end: "(Increase)/decrease in trade receivables", "Repayment of borrowings".
@@ -198,6 +203,10 @@ _COGS_TOTAL = [r"cost of (goods|revenue|sales)", r"\bcogs\b"]
 _COGS_PARTS = [r"materials? consumed", r"purchases? of (stock|traded|goods)", r"changes? in inventor"]
 _TAX_TOTAL = [r"^total\b.*\btax", r"\btax expenses?\b"]
 _TAX_PARTS = [r"^current (income )?tax", r"^deferred (income )?tax", r"\btax\b.*\b(earlier|prior) (year|period)"]
+# After the tax paid, and before it when only that is given.
+_CASH_FROM_OPERATIONS = [r"^(?!.*\bbefore\b).*\bnet\b.*\boperating activities", r"^(?!.*\bbefore\b).*\boperating activities", r"\bnet\b.*\boperat"]
+# A line for losses only. "Net income (loss)" is one for both.
+_LOSS, _PROFIT = r"\bloss(es)?\b", r"\b(profits?|income|earnings|surplus|gains?)\b"
 _DEBT_TOTAL = [r"\btotal (debt|borrowings?|loans?)\b"]
 
 # Costs between gross profit and EBITDA. A balance with a similar name is not a cost.
@@ -287,6 +296,25 @@ def _parse_financial_number(raw: Any) -> Optional[float]:
 def _extract_series(rows: List[Line], field: str, width: int) -> Series:
     """The amounts of the first line that gives this field."""
     return next(([*values] for label, values in rows if field in fields_named(label)), [None] * width)
+
+
+def _result_of(rows: List[Line], field: str, width: int) -> Series:
+    """The profits of the first line that gives them. "Loss before tax" may give its losses with or without a minus."""
+    label, values = next((line for line in rows if field in fields_named(line[0])), ("", [None] * width))
+    is_without_minus = _any([_LOSS], label) and not _any([_PROFIT], label) and all((value or 0) >= 0 for value in values)
+    return [-value if value else value for value in values] if is_without_minus else [*values]
+
+
+def _cash_from_operations(rows: List[Line]) -> Optional[Series]:
+    lines = [(label, values) for label, values in rows if "cfo" in fields_named(label)]
+    return next((values for pattern in _CASH_FROM_OPERATIONS for label, values in lines if re.search(pattern, label)), None)
+
+
+def _tax_charge(tax: Optional[float], before: Optional[float], after: Optional[float]) -> Optional[float]:
+    """The tax as a cost, and below zero as a credit, whichever sign the file gives its costs: the profits before and after it show that."""
+    if tax is None or before is None or after is None:
+        return None if tax is None else abs(tax)
+    return min(abs(tax), -abs(tax), key=lambda charge: abs(before - charge - after))
 
 
 def _row_values(row: Any, period_cols: List[str]) -> List[Optional[float]]:
@@ -503,6 +531,8 @@ class DataNormalizer:
             raw_series["cogs"] = _total_or_parts(rows, "cogs", _COGS_TOTAL, _COGS_PARTS) or raw_series["cogs"]
             raw_series["tax"] = _total_or_parts(rows, "tax", _TAX_TOTAL, _TAX_PARTS) or raw_series["tax"]
             raw_series["debt"] = _debt_of(rows) or raw_series["debt"]
+            raw_series["cfo"] = _cash_from_operations(rows) or raw_series["cfo"]
+            raw_series.update({field: _result_of(rows, field, width) for field in ("pbt", "pat")})
         # One row, one meaning: the label mapper only sees rows that are not placed yet.
         def is_placed(label: str) -> bool:
             return is_operating_cost(label) or _any([*_COGS_PARTS, *_CHANGES], label) or is_measure(label) or lowers_sales(
@@ -555,7 +585,7 @@ class DataNormalizer:
             cogs = [abs(v) if v is not None else None for v in cogs]
             depreciation = [abs(v) if v is not None else None for v in depreciation]
             interest = [abs(v) if v is not None else None for v in interest]
-            tax = [abs(v) if v is not None else None for v in tax]
+            tax = [_tax_charge(*year) for year in zip(tax, pbt, pat)]
 
         # Derive gross_profit if missing
         if all(v is None for v in gross_profit):

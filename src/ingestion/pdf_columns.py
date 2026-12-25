@@ -13,11 +13,10 @@ from itertools import takewhile
 from typing import Collection, FrozenSet, Iterable, List, Optional, Sequence, Tuple
 
 from src.ingestion.columns import is_amount, is_text
-from src.ingestion.headings import names_its_column
+from src.ingestion.headings import NOTE, names_its_column
 from src.ingestion.pdf_words import Cell, Line, begins_an_amount
 
 Span = Tuple[float, float]  # where a column begins and ends
-_NOTE = re.compile(r"(?:notes?|sch(?:edule)?|annex(?:ure)?|ref)\.?(?: ?nos?\.?)?", re.IGNORECASE)
 _IN_LINE_WITH = 0.4  # how far an amount may stand from the edge of its column, as a share of the height of a line
 
 
@@ -177,12 +176,12 @@ def _note_in(cell: Cell, columns: Columns) -> Optional[slice]:
     """Where "Note No." stands among other headings, with a column of its own below it."""
     beside_names = [span for place, span in enumerate(columns.spans) if place != columns.names]
     places = (slice(start, start + length) for length in (2, 1) for start in range(len(cell.words) - length + 1))
-    return next((place for place in places if _NOTE.fullmatch((note := Cell(cell.words[place])).text) and _below(note, beside_names)), None)
+    return next((place for place in places if NOTE.fullmatch((note := Cell(cell.words[place])).text) and _below(note, beside_names)), None)
 
 
 def _headings_apart(cell: Cell, columns: Columns) -> List[Cell]:
     """The cell in as many as it holds headings, such as "31 March 2025 31 March 2024"."""
-    note = None if _NOTE.fullmatch(cell.text) else _note_in(cell, columns)
+    note = None if NOTE.fullmatch(cell.text) else _note_in(cell, columns)
     if note is not None:
         before, after = cell.words[:note.start], cell.words[note.stop:]
         left, right = ([] if not words else _headings_apart(Cell(words), columns) for words in (before, after))

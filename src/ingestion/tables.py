@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from itertools import zip_longest
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import pandas as pd
 
 from financial_engine.core.fiscal_years import names_a_forecast, same_year
 from src.ingestion.columns import column_names, is_reference
-from src.ingestion.headings import LINES_READ, YEAR, amount_columns, heading_row, names_its_column, text_of
+from src.ingestion.headings import LINES_READ, NOTE, NUMBER, YEAR, amount_columns, heading_row, names_its_column, text_of
 from src.ingestion.normalizer import names_a_line
 
 # Nothing but what stands above the names of the lines, such as "Particulars" or "Account name (Rs in lakhs)".
@@ -92,13 +93,22 @@ def _first_headings(rows: Sequence[Sequence[Any]]) -> Optional[int]:
     return heading_row(rows[:end])
 
 
+def _titles(part: Part, rows: Sequence[Sequence[Any]]) -> List[str]:
+    """The texts above the headings of a table. "Note" is none where it is the upper line of the heading "Note No."."""
+    found = []
+    for place in part.titles:
+        cells = [str(cell).strip() for cell in rows[place]]
+        heads_columns = place == part.titles[-1] and sum(map(bool, cells)) > 1
+        for column, (text, below) in enumerate(zip_longest(cells, part.headings[:len(cells)], fillvalue="")):
+            heads_numbers = column and NOTE.fullmatch(text) and (NUMBER.fullmatch(below) or (heads_columns and not below))
+            found += [text] if text and not heads_numbers else []
+    return found
+
+
 def with_titles(table: pd.DataFrame, part: Part, first: Part, rows: Sequence[Sequence[Any]], sheet: str = "") -> pd.DataFrame:
     """The table with its titles, and with those at the top of the sheet or file as well, since they are for every table below."""
-    def texts(places: Sequence[int]) -> List[str]:
-        return [text for place in places for cell in rows[place] if (text := str(cell).strip())]
-
-    above = [] if part is first else texts(first.titles)
-    table.attrs = {"sheet": sheet, "titles": texts(part.titles), "banner_text": [*above, *texts(part.titles)]}
+    above, titles = [] if part is first else _titles(first, rows), _titles(part, rows)
+    table.attrs = {"sheet": sheet, "titles": titles, "banner_text": [*above, *titles]}
     return table
 
 

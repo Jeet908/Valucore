@@ -15,7 +15,7 @@ import pandas as pd
 
 from financial_engine.core.fiscal_years import names_a_forecast, names_this_or_last_year, time_order, year_end
 from src.ingestion.headings import names_its_column, text_of
-from src.ingestion.lines import Series
+from src.ingestion.lines import Series, is_mark
 from src.ingestion.normalizer import _parse_financial_number, fields_named, names_a_line
 from src.ingestion.tally_groups import looks_like_tally
 
@@ -120,6 +120,12 @@ def _column_of_names(left: Sequence[Sequence[str]], headings: Sequence[str]) -> 
     return max(range(len(left)), key=standing)
 
 
+def _name_in(cells: Sequence[str]) -> str:
+    """The name among the texts to the left of the amounts. A mark such as "(a)" or a number is better than no name."""
+    texts = [text for text in cells if is_text(text)]
+    return next((text for text in [*(text for text in texts if not is_mark(text)), *texts, *cells] if text), "")
+
+
 def _named_twice(table: pd.DataFrame) -> Optional[str]:
     """The name of a line that a set of accounts has only once, but this table has with other amounts further down."""
     found: Dict[str, Series] = {}
@@ -139,9 +145,9 @@ def names_first(df: pd.DataFrame) -> pd.DataFrame:
     headings = [str(heading) for heading in df.columns[:start]]
     left = [[text_of(cell) for cell in df.iloc[:, place]] for place in range(start)]
     best = _column_of_names(left, headings)
-    # A total may stand in the column before or after the names of the other lines. A number is better than no name.
+    # A total may stand in the column before or after the names of the other lines.
     beside = [*reversed(left[:best]), *left[best + 1:]]
-    names = [next(filter(is_text, row), next(filter(None, row), "")) for row in zip(left[best], *beside)]
+    names = [_name_in(row) for row in zip(left[best], *beside)]
     in_place = names == left[0]
     if in_place and not any(map(_YEAR_OF_THE_LINE.search, headings)):
         return df

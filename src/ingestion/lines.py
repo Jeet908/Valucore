@@ -11,6 +11,7 @@ Series = List[Optional[float]]
 Line = Tuple[str, Series]  # the name of a line in small letters, and its amount in each year
 
 _MARKER = re.compile(r"^\W*(?:(?:\d{1,2}|[ivx]{1,5}|[a-z])\s*[.):\]-]\s*)*")  # "1. ", "(a) ", "- "
+_ONLY_A_MARK = re.compile(r"\W*(?:(?:\d{1,2}|[ivx]{1,5}|[a-z])\W+)*(?:[ivx]{1,5}|[a-z])\W*", re.IGNORECASE)
 _ASIDE = re.compile(r"\W*\b(?:excl\w*|incl\w*|other than|net of)\b.*$")  # "Liabilities (excluding debt)"
 # A rate, a ratio or a count is not an amount, whatever line it is named after: "EBITDA margin", "Receivable days".
 _MEASURE = re.compile(
@@ -28,6 +29,11 @@ def plain_name(label: str) -> str:
     """The name in small letters, without its number and what is said beside it: "1. Sales (net of GST)" is "sales"."""
     name = _MARKER.sub("", label.lower().replace("_", " "), count=1).strip()
     return _ASIDE.sub("", name) or name
+
+
+def is_mark(text: str) -> bool:
+    """Whether a text only numbers a line: "(a)", "II." or "1 (b)"."""
+    return bool(_ONLY_A_MARK.fullmatch(text))
 
 
 @lru_cache(maxsize=4096)
