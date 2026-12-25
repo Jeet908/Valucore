@@ -10,7 +10,7 @@ from typing import Any, Dict, List
 
 import pandas as pd
 
-from financial_engine.core.fiscal_years import names_this_or_last_year, time_order, year_end
+from src.ingestion.columns import period_columns
 from src.ingestion.units import INDIAN_UNITS, MULTIPLIERS, stated_unit
 
 
@@ -96,9 +96,6 @@ _MONTH_MAP = {
     "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
     "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,
 }
-
-# Columns of numbers that are not amounts: "Note No.", "Sr. No.", "Schedule", "GL Code".
-_REFERENCE_COLUMN = re.compile(r"^\W*(?:notes?|sch(?:edule)?|ref(?:erence)?|s(?:e?r|l)?\.?\s*no|serial|(?:\w+\s+)?code)\b", re.IGNORECASE)
 
 
 def _texts(df: pd.DataFrame) -> List[str]:
@@ -299,20 +296,8 @@ class StandardDetector:
             if (currency is not None and currency != "INR") or is_non_indian_std or _has_non_indian_fiscal_or_unit_hints(text):
                 fy_end_month = 12
 
-        # Period columns: columns that look like years or FY labels or calendar dates
-        date_pattern = re.compile(
-            r"(fy\s*\d{2,4}|20\d{2}|19\d{2}|q[1-4]|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[-/\s]?\d{2,4}|\d{1,2}[-/](mar|dec|jun|sep|\d{1,2})[-/]\d{2,4})",
-            re.IGNORECASE
-        )
-        # The first column holds the labels, even when the title above them names a year.
-        period_cols = [c for c in columns[1:] if date_pattern.search(c) or year_end(c) is not None]
-        if not period_cols:
-            # No heading names a year. Note or serial numbers are not amounts.
-            figures = [c for c in columns[1:] if not _REFERENCE_COLUMN.search(c)]
-            period_cols = [c for c in figures if names_this_or_last_year(c)] or figures
-
         return {
             "fy_end_month": fy_end_month,
             "periodicity": periodicity,
-            "columns": [period_cols[i] for i in time_order(period_cols)],
+            "columns": period_columns(df),
         }

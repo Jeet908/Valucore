@@ -19,7 +19,7 @@ from src.cli import process_file
 from src.datalake import EntityType, ModelArchetype, entity_hydrator, institutional_catalog
 from src.engine.drivers import ProjectedDrivers
 from src.engine.model3s import ThreeStatementModel
-from src.ingestion.normalizer import DataNormalizer, _extract_series, _parse_financial_number
+from src.ingestion.normalizer import DataNormalizer, _extract_series, named_rows, _parse_financial_number
 
 
 def test_datalake_contains_big4_global_banks_and_fortune500():
@@ -149,9 +149,10 @@ def test_normalizer_formatted_numbers_and_regex_collisions():
             "FY24": ["$1,000.00", "250.00", "(62.50)", "(15.00)", "80.00", "25.00", "150.00"],
         }
     )
-    assert _extract_series(df, "tax", ["FY24"]) == [-62.50]
-    assert _extract_series(df, "inventory", ["FY24"]) == [80.00]
-    assert _extract_series(df, "debt", ["FY24"]) == [150.00]
+    rows = named_rows(df, ["FY24"])
+    assert _extract_series(rows, "tax", 1) == [-62.50]
+    assert _extract_series(rows, "inventory", 1) == [80.00]
+    assert _extract_series(rows, "debt", 1) == [150.00]
 
     norm = DataNormalizer().normalize(
         df,

@@ -38,9 +38,9 @@ def read_accounts(path: Path) -> UploadedAccounts:
     read = UniversalIngester().ingest_file(str(path))
     if all(value is None for value in [*read.revenue, *read.total_assets]):
         raise ValueError(
-            f"Could not detect Revenue or Total Assets in '{path.name}'. "
-            "Ensure Column A contains account labels (e.g. Revenue, Cash, Total Assets) "
-            "and subsequent columns contain numeric periods (or Debit/Credit Trial Balance columns)."
+            f"Could not detect Revenue or Total Assets in '{path.name}'. The accounts need a column with the names of the lines "
+            "(such as Revenue, Cash and Total assets) and a column of amounts for each year, or the Debit and Credit columns "
+            "of a trial balance."
         )
     metadata = {"name": path.stem, "standard": read.standard, "currency": read.currency, "unit": read.unit,
                 "fy_end_month": read.fiscal_year_end}

@@ -9,7 +9,9 @@ import openpyxl
 import pytest
 
 from financial_engine.core.config import ModelConfiguration
-from financial_engine.core.fiscal_years import forecast_labels, in_time_order, time_order, year_end, year_notes
+from financial_engine.core.fiscal_years import (
+    forecast_labels, in_time_order, names_a_forecast, names_part_of_a_year, same_year, time_order, year_end, year_notes,
+)
 from financial_engine.valuation.bank_model import FORECAST_YEARS
 from src.engine.orchestrator import ModelOrchestrator
 from src.erp import ERP_ADAPTERS
@@ -54,6 +56,44 @@ def test_a_heading_that_names_no_year_is_not_guessed(heading):
 
 def test_a_day_of_the_month_is_not_read_as_a_year_to_come():
     assert year_end(f"As at March {(date.today().year + 2) % 100}") is None
+
+
+@pytest.mark.parametrize("heading", ["FY26E", "2026E", "2026 (E)", "FY2025-26E", "Mar-26F", "FY26 B", "Q1 FY26E", "Budget 2026", "FY26 Projected", "2026 Projection",
+                                     "Forecast FY26", "Estimated 2026", "Planned 2026", "2026e", "Projected", "Est.", "Proj. 2025-26"])
+def test_a_heading_can_mark_its_year_as_a_forecast(heading):
+    assert names_a_forecast(heading)
+
+
+@pytest.mark.parametrize("heading", ["FY25A", "FY25", "31 March 2025", "2025 (Audited)", "FY25 P", "Year ended 31 March 2025", "Feb-25", "2025 Final", "FY25 EUR", "2025 Bank",
+                                     "Plant 2025", "Audited", "Provisional", "Established 2025"])
+def test_a_reported_year_is_not_taken_for_a_forecast(heading):
+    assert not names_a_forecast(heading)
+
+
+@pytest.mark.parametrize("heading", ["Q1 FY25", "Q1FY25", "1QFY25", "Quarter ended 31 March 2025", "Quarterly", "H1 FY25", "Half year ended 30-Sep-24", "9M FY25", "9MFY25",
+                                     "Nine months ended 31 December 2024", "3 months ended 30.06.2024", "Six Months 2024", "Month ended 31-Mar-25"])
+def test_a_heading_can_be_for_a_part_of_the_year(heading):
+    assert names_part_of_a_year(heading)
+
+
+@pytest.mark.parametrize("heading", ["FY25", "Mar-25", "Year ended 31 March 2025", "12 months ended 31 March 2025", "Twelve months 2025", "31.03.2025", "Amount", "HQ 2025", "As at 9 March 2025"])
+def test_a_whole_year_is_not_taken_for_a_part_of_it(heading):
+    assert not names_part_of_a_year(heading)
+
+
+@pytest.mark.parametrize("one, other", [
+    ("As at 31 March 2025", "For the year ended 31 March 2025"), ("FY25", "31-Mar-25"), ("2024-25", "31.03.2025"), ("2025-03-31", "Mar'25"), ("FY25A", "2025"),
+    ("1 April 2024 to 31 March 2025", "31/03/2025"), ("12/31/2024", "Dec 2024"), ("2024", "Year ended December 31, 2024"),
+    ("Current year", "Figures for the current reporting period"), ("Previous Year", "P.Y."),
+])
+def test_two_headings_for_the_same_year(one, other):
+    assert same_year(one, other) and same_year(other, one)
+
+
+@pytest.mark.parametrize("one, other", [("FY25", "FY24"), ("31 March 2025", "30 September 2025"), ("2024-12-31", "31.03.2024"), ("12/31/2024", "03/31/2024"), ("Amount", "Amount"),
+                                        ("FY25", "Current year"), ("Current year", "Previous year"), ("Current year", "Amount")])
+def test_two_headings_that_are_not_for_the_same_year(one, other):
+    assert not same_year(one, other) and not same_year(other, one)
 
 
 def test_forecast_years_are_counted_from_the_last_reported_one():
