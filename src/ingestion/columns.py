@@ -141,8 +141,8 @@ def names_first(df: pd.DataFrame) -> pd.DataFrame:
     best = _column_of_names(left, headings)
     # A total may stand in the column before or after the names of the other lines. A number is better than no name.
     beside = [*reversed(left[:best]), *left[best + 1:]]
-    names = [next(filter(is_text, row), next(filter(None, row), None)) for row in zip(left[best], *beside)]
-    in_place = [name or "" for name in names] == left[0]
+    names = [next(filter(is_text, row), next(filter(None, row), "")) for row in zip(left[best], *beside)]
+    in_place = names == left[0]
     if in_place and not any(map(_YEAR_OF_THE_LINE.search, headings)):
         return df
     table = df.iloc[:, start:].copy()
