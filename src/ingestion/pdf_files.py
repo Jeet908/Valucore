@@ -22,6 +22,7 @@ from src.ingestion.statements import titles_a_statement, titles_a_supporting_tab
 from src.ingestion.tables import tables_in
 
 _GOES_ON = re.compile(r"\b(?:contd|cont|continued)\b", re.IGNORECASE)
+_NAME_OF_THE_REPORT = re.compile(r"\bannual report\b", re.IGNORECASE)  # at the top of its pages, often with the year
 _MOST_PAGES = 1000  # a page number is not larger
 _MARGIN_LINES = 2  # at the top and at the bottom of a page, where its number may stand
 _FEWEST_LINES = 3  # with less, a page of amounts may be anything
@@ -145,12 +146,17 @@ def _goes_on(before: Sequence[Line], lines: Sequence[Line]) -> bool:
     return not any(map(names_its_column, cells)) and not any(map(titles_a_supporting_table, cells)) and stand_in_the_same_columns(lines, before)
 
 
+def _without_the_name_of_the_report(lines: Sequence[Line]) -> List[Line]:
+    return [line for line in lines if line.amounts or not any(_NAME_OF_THE_REPORT.search(cell.text) for cell in line.cells)]
+
+
 def _with_what_goes_on(pages: Sequence[_Page]) -> List[List[Line]]:
     """The lines of each page, with those of the pages after it that go on with its table."""
     whole: List[List[Line]] = []
     for page in pages:
-        if whole and _goes_on(whole[-1], page.lines):
-            whole[-1] = [*whole[-1], *page.lines]
+        lines = _without_the_name_of_the_report(page.lines)
+        if whole and _goes_on(whole[-1], lines):
+            whole[-1] = [*whole[-1], *lines]
         else:
             whole.append(list(page.lines))
     return whole

@@ -156,7 +156,7 @@ _ROW_PATTERNS: Dict[str, List[str]] = {
     "cfo":            [r"(cash|net cash).*(operat)", r"operating activities"],
     "cfi":            [r"(cash|net cash).*(invest)", r"investing activities"],
     "cff":            [r"(cash|net cash).*(financ)", r"financing activities"],
-    "net_change_in_cash": [r"\bnet\W+(?:(?:change|increase|decrease|and|or)\b\W*){1,3}in cash",
+    "net_change_in_cash": [r"\bnet\W+(?:(?:changes?|increase|decrease|and|or)\b\W*){1,3}in cash",
                             r"net cash (increase|decrease|generated|used)"],
     "opening_cash":   [r"opening (cash|balance)", r"cash\b.* at (the )?(beginning|start)"],
     "closing_cash":   [r"closing (cash|balance)", r"cash\b.* at (the )?(end|close)"],

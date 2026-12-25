@@ -225,7 +225,7 @@ FLOWS = [["Loss before tax", -194, -242], ["Operating loss before working capita
 
 
 @pytest.mark.parametrize("change", ["Net increase/ (decrease) in cash and cash equivalents (A+B+C)", "Net (decrease)/increase in cash and cash equivalents",
-                                    "Net increase / (decrease) in cash & cash equivalents", "Net increase or decrease in cash", "Net change in cash",
+                                    "Net increase / (decrease) in cash & cash equivalents", "Net increase or decrease in cash", "Net change in cash", "NET CHANGES IN CASH & CASH EQUIVALENTS(A+B+C)",
                                     "Net decrease in cash and cash equivalents"])
 def test_the_lines_of_a_cash_flow_statement_are_told_apart(tmp_path: Path, change: str) -> None:
     flows = [[change, *row[1:]] if row[0].startswith("Net increase") else row for row in FLOWS]
@@ -236,12 +236,25 @@ def test_the_lines_of_a_cash_flow_statement_are_told_apart(tmp_path: Path, chang
 
 
 @pytest.mark.parametrize("before, after", [
-    ("Net cash from operating activities before tax", "Net cash from operating activities"), ("Cash flow from operating activities before tax", "Cash flow from operating activities"),
+    ("Net cash from operating activities before tax", "Net cash from operating activities"),
+    ("Cash flow from operating activities before tax", "Cash flow from operating activities"),
     ("Cash generated from operating activities", "Net cash from operating activities"), ("Net cash generated from operations", "Net cash from operating activities"),
     ("Cash generated from operations", "Net cash from operations")])
 def test_the_cash_from_operations_is_that_after_tax(tmp_path: Path, before: str, after: str) -> None:
     rows = [["Particulars", *YEARS], *LOSS, [before, -240, -206], ["Income tax paid", -1, -2], [after, -241, -208]]
     assert read_file(workbook(tmp_path, rows)).cfo == [-208, -241]
+
+
+@pytest.mark.parametrize("head", [["", "", "", "Annual Report 2024-25"], ["Acme Limited", "", "", "Annual Report 2024-25"],
+                                  ["28th ANNUAL REPORT 2024-2025"]], ids=str)
+def test_a_statement_goes_on_below_the_name_of_the_report_on_the_next_page(tmp_path: Path, head: list[str]) -> None:
+    headings, title = ["Particulars", "Note", *YEARS], ["Cash flow statement for the year ended 31 March 2025"]
+    flows = [[row[0], None, *row[1:]] for row in [*FLOWS[:5], ["Printing of the annual report", -3, -4], *FLOWS[5:]]]
+    path = pdf(tmp_path, [["Statement of profit and loss"], headings, *INCOME], [head, ["Balance sheet"], headings, *BALANCES],
+               [title, headings, *flows[:5]], [head, *flows[5:]], look=Look(columns=REPORT, padding=5))
+    read, names = read_file(path), [name for table in read_pdf(path)[2:] for name in table.iloc[:, 0]]
+    assert (_figures(read), read.cfo, read.cfi, read.closing_cash) == (FIGURES, [-208, -241], [-100, 111], [9, 101])
+    assert names == [name for name, *_ in flows]
 
 
 def test_cash_generated_from_operations_counts_when_there_is_no_other_line(tmp_path: Path) -> None:
