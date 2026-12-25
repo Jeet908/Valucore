@@ -112,6 +112,14 @@ def test_a_total_without_a_name_or_a_number_changes_nothing(tmp_path, write, bes
 
 
 @pytest.mark.parametrize("write", FORMATS)
+@pytest.mark.parametrize("numbered", [False, True], ids=["names first", "numbers first"])
+def test_a_total_without_a_name_is_not_a_cost(tmp_path, write, numbered):
+    lines = _numbered(LINES)
+    rows = [["S.No", *HEAD], *lines[:3], ["", "", 850, 920], *lines[3:]]
+    assert _figures(read_file(write(tmp_path, rows if numbered else [row[1:] for row in rows]))) == FIGURES
+
+
+@pytest.mark.parametrize("write", FORMATS)
 def test_a_numbered_line_without_a_name_leaves_the_costs_open(tmp_path, write):
     rows = [["S.No", *HEAD], *_numbered([*LINES[:3], ["", 300, 400], *LINES[3:]])]
     read = read_file(write(tmp_path, rows))

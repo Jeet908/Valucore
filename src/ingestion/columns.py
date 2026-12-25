@@ -120,10 +120,10 @@ def _column_of_names(left: Sequence[Sequence[str]], headings: Sequence[str]) -> 
     return max(range(len(left)), key=standing)
 
 
-def _named_twice(table: pd.DataFrame) -> Optional[str]:
+def _named_twice(names: Sequence[str], table: pd.DataFrame) -> Optional[str]:
     """The name of a line that a set of accounts has only once, but this table has with other amounts further down."""
     found: Dict[str, Series] = {}
-    for name, *cells in table.itertuples(index=False):
+    for name, cells in zip(names, table.itertuples(index=False)):
         amounts = [_parse_financial_number(cell) for cell in cells]
         if name and any(amount is not None for amount in amounts) and _ONCE & fields_named(name.lower()):
             if found.setdefault(name.lower(), amounts) != amounts:
@@ -146,9 +146,10 @@ def names_first(df: pd.DataFrame) -> pd.DataFrame:
     if in_place and not any(map(_YEAR_OF_THE_LINE.search, headings)):
         return df
     table = df.iloc[:, start:].copy()
-    table.insert(0, headings[best], names, allow_duplicates=True)
-    if not looks_like_tally(table) and (name := _named_twice(table)):
-        raise SeveralAccounts(f"\"{name}\" comes twice with different amounts, so the file seems to hold several sets of accounts one below "
+    repeated = _named_twice(names, table)
+    table.insert(0, headings[best], [name or None for name in names], allow_duplicates=True)
+    if repeated and not looks_like_tally(table):
+        raise SeveralAccounts(f"\"{repeated}\" comes twice with different amounts, so the file seems to hold several sets of accounts one below "
                               "the other. Upload the accounts of one company, with a column for each year.")
     if in_place:
         return df
