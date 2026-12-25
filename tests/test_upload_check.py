@@ -54,7 +54,7 @@ def test_only_one_pdf_is_read_at_a_time(monkeypatch: pytest.MonkeyPatch, tmp_pat
     """PyMuPDF does not support threads: used by two at once it can give wrong figures or crash the site."""
     now, most, counting = 0, 0, threading.Lock()
 
-    def read(_: Path) -> pd.DataFrame:
+    def read(_: Path) -> list[pd.DataFrame]:
         nonlocal now, most
         with counting:
             now += 1
@@ -62,9 +62,9 @@ def test_only_one_pdf_is_read_at_a_time(monkeypatch: pytest.MonkeyPatch, tmp_pat
         time.sleep(0.05)
         with counting:
             now -= 1
-        return pd.DataFrame([["Sales", 1380, 1560]], columns=["Particulars", "FY24", "FY25"])
+        return [pd.DataFrame([["Sales", 1380, 1560]], columns=["Particulars", "FY24", "FY25"])]
 
-    monkeypatch.setattr(UniversalIngester, "_read_pdf", staticmethod(read))
+    monkeypatch.setattr("src.ingestion.ingester.read_pdf", read)
     path = tmp_path / "accounts.pdf"
     path.write_bytes(b"%PDF-1.7")
     with ThreadPoolExecutor(4) as several:

@@ -134,6 +134,7 @@ def test_normalizer_formatted_numbers_and_regex_collisions():
     assert _parse_financial_number("₹2,400") == 2400.0
     assert _parse_financial_number("—") is None
     assert _parse_financial_number("NIL") is None
+    assert _parse_financial_number("Infinity") is None  # Python reads this word as a number
 
     df = pd.DataFrame(
         {

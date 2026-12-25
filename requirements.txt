@@ -40,7 +40,7 @@ opentelemetry-exporter-otlp-proto-http>=1.22.0
 
 # Financial Data & Market Sources
 yfinance>=0.2.20
-PyMuPDF>=1.23.0
+PyMuPDF>=1.24.3
 
 # Testing & Verification
 pytest>=7.0.0

@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import pandas as pd
 
 from financial_engine.core.fiscal_years import names_a_forecast, same_year
-from src.ingestion.columns import is_reference
+from src.ingestion.columns import column_names, is_reference
 from src.ingestion.headings import LINES_READ, YEAR, amount_columns, heading_row, names_its_column, text_of
 from src.ingestion.normalizer import names_a_line
 
@@ -129,3 +129,15 @@ def parts_of(rows: Sequence[Sequence[Any]]) -> List[Part]:
             table = Part(page.titles, page.headings, (*page.lines, *table.titles, *table.lines))
         parts.append(table)
     return parts
+
+
+def _table(part: Part, first: Part, rows: Sequence[Sequence[str]], sheet: str) -> pd.DataFrame:
+    headings = part.headings or [""] * max(map(len, rows), default=0)
+    lines = [rows[place] for place in part.lines]
+    return with_titles(pd.DataFrame(lines, columns=column_names(headings)), part, first, rows, sheet)
+
+
+def tables_in(rows: Sequence[Sequence[str]], sheet: str) -> List[pd.DataFrame]:
+    """The tables on a sheet or a page with these rows, each from its headings on and with its titles in its `attrs`."""
+    parts = parts_of(rows)
+    return [_table(part, parts[0], rows, sheet) for part in parts]

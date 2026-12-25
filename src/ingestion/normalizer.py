@@ -222,6 +222,7 @@ _BALANCE_ROWS = [r"\baccount\b", r"\bloans?\b", r"equipment", r"furniture", r"fi
 _COST_WORDS = [r"expense", r"cost", r"\bhire", r"lease", r"rental", r"maintenance", r"\bfees?\b", r"charge", r"running", r"loss"]
 
 
+_A_DIGIT = re.compile(r"\d")
 # What a cell holds where there is no amount.
 NO_AMOUNT = frozenset({"-", "--", "---", "\u2013", "\u2014", "nan", "none", "null", "nil", "n/a", "na"})
 
@@ -251,9 +252,7 @@ def _parse_financial_number(raw: Any) -> Optional[float]:
         return None if math.isnan(float(raw)) else float(raw)
 
     s = str(raw).strip()
-    if not s:
-        return None
-    if s.lower() in NO_AMOUNT:
+    if not _A_DIGIT.search(s):
         return None
 
     neg = False

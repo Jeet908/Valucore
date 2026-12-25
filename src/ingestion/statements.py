@@ -38,6 +38,18 @@ _FEWEST_PAGES = 6  # fewer amounts may rise from line to line by chance
 # What is left of a sheet's name without these tells one set of accounts from another: "Standalone BS", "Consolidated BS".
 _STATEMENT_WORDS = frozenset("p l pl pnl profit loss bs balance sheet cf cash flow flows is income statement statements of and the to a c ac account "
                              "accounts trading financial position results operations fy".split())
+_KINDS_OF_ACCOUNTS = re.compile(r"\b(?:standalone|consolidated)\b")
+_TITLES_A_STATEMENT = re.compile(r"\b(?:balance sheet|profit (?:and|&) loss|p ?& ?l|(?:income|cash flow) statement|cash flows?$"
+                                 r"|statement of (?!accounts?\b|significant\b)\w+)", re.IGNORECASE)
+
+
+def titles_a_supporting_table(title: str) -> bool:
+    """Whether a table with this title repeats, explains or plans what the statements say, such as "Notes to the accounts"."""
+    return bool(_TITLES_A_SUPPORTING_TABLE.match(title))
+
+
+def titles_a_statement(title: str) -> bool:
+    return bool(_TITLES_A_STATEMENT.search(title))
 
 
 @dataclass(frozen=True, eq=False)
@@ -56,7 +68,7 @@ class _Table:
     @cached_property
     def is_supporting(self) -> bool:
         titles = self.frame.attrs.get("titles", [])
-        return bool(_NAMES_A_SUPPORTING_SHEET.search(self.sheet)) or any(map(_TITLES_A_SUPPORTING_TABLE.match, titles))
+        return bool(_NAMES_A_SUPPORTING_SHEET.search(self.sheet)) or any(map(titles_a_supporting_table, titles))
 
     @cached_property
     def is_for_part_of_a_year(self) -> bool:
@@ -79,7 +91,8 @@ class _Table:
 
     @cached_property
     def set_of_accounts(self) -> FrozenSet[str]:
-        return frozenset(re.findall("[a-z]+", self.sheet.lower())) - _STATEMENT_WORDS
+        said = {kind for title in self.frame.attrs.get("titles", []) for kind in _KINDS_OF_ACCOUNTS.findall(title.lower())}
+        return (frozenset(re.findall("[a-z]+", self.sheet.lower())) - _STATEMENT_WORDS) | said
 
 
 @dataclass(frozen=True)
