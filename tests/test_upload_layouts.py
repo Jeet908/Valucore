@@ -100,6 +100,26 @@ def test_what_stands_beside_the_names_still_says_what_the_amounts_are(tmp_path, 
 
 
 @pytest.mark.parametrize("write", FORMATS)
+@pytest.mark.parametrize("beside", [["S.No", "Particulars"], ["Particulars", "Note"]], ids=" ".join)
+def test_a_total_without_a_name_or_a_number_changes_nothing(tmp_path, write, beside):
+    lines = [["Revenue from operations", 14800, 13100], ["Other income", 120, 100], ["", 14920, 13200], ["Cost of materials consumed", 8600, 7700],
+             ["Profit before tax", 1120, 750], ["Total assets", 8750, 7840], ["", 8750, 7840]]
+    numbered = [(place if name else "", name, amounts) for place, (name, *amounts) in enumerate(lines, start=1)]
+    rows = [[number, name, *amounts] if beside[0] == "S.No" else [name, number, *amounts] for number, name, amounts in numbered]
+    read = read_file(write(tmp_path, [[*beside, "FY25", "FY24"], *rows]))
+    assert (read.periods, read.revenue, read.cogs, read.pbt, read.total_assets) == (
+        ["FY24", "FY25"], [13100, 14800], [7700, 8600], [750, 1120], [7840, 8750])
+
+
+@pytest.mark.parametrize("write", FORMATS)
+@pytest.mark.parametrize("numbered", [False, True], ids=["names first", "numbers first"])
+def test_a_total_without_a_name_is_not_a_cost(tmp_path, write, numbered):
+    lines = _numbered(LINES)
+    rows = [["S.No", *HEAD], *lines[:3], ["", "", 850, 920], *lines[3:]]
+    assert _figures(read_file(write(tmp_path, rows if numbered else [row[1:] for row in rows]))) == FIGURES
+
+
+@pytest.mark.parametrize("write", FORMATS)
 def test_a_numbered_line_without_a_name_leaves_the_costs_open(tmp_path, write):
     rows = [["S.No", *HEAD], *_numbered([*LINES[:3], ["", 300, 400], *LINES[3:]])]
     read = read_file(write(tmp_path, rows))
