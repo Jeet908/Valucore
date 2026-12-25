@@ -19,6 +19,9 @@ DEBIT_OR_CREDIT = re.compile(r"\b(?:debit|credit)\b|^\W*(?:dr|cr)\W*$", re.IGNOR
 # What stands above the names of the lines: "Particulars (Rs in lakhs)" or "Account Name", but not "Accounts receivable".
 _OVER_NAMES = re.compile(r"\W*(?:(?:particular|description|line item|ledger|metric|parameter)s?\b"
                          r"|(?:account|item)s?(?: (?:name|head|code))?\W*$)", re.IGNORECASE)
+# What stands above the numbers of the notes. On two lines, that is "Note" and "No.".
+NOTE = re.compile(r"(?:notes?|sch(?:edule)?|annex(?:ure)?|ref)\.?(?: ?nos?\.?)?", re.IGNORECASE)
+NUMBER = re.compile(r"nos?\.?", re.IGNORECASE)
 
 # How well a line heads the columns of amounts, compared from the left. The first number is 2 when it names two or more
 # of them, by year or as debit and credit, 1 when it has a text above each of them and 0 when only above some.

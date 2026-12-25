@@ -85,7 +85,7 @@ _CANONICAL_SYNONYMS: Dict[str, Tuple[str, ...]] = {
         "general reserve", "other equity",
     ),
     "total_equity": ("shareholders equity", "net worth", "owners equity", "total equity", "partners capital"),
-    "total_liab_equity": ("total liabilities and equity", "total equity and liabilities", "total liabilities"),
+    "total_liab_equity": ("total liabilities and equity", "total equity and liabilities"),
     "cfo": ("cash flow from operating activities", "operating cash flow", "net cash from operations"),
     "cfi": ("cash flow from investing activities", "investing cash flow", "net cash used in investing"),
     "cff": ("cash flow from financing activities", "financing cash flow", "net cash from financing"),

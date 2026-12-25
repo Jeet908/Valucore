@@ -13,7 +13,7 @@ from statistics import median
 from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Tuple
 
 from src.ingestion.columns import is_reference
-from src.ingestion.headings import names_its_column
+from src.ingestion.headings import NOTE, NUMBER, names_its_column
 from src.ingestion.normalizer import names_a_line
 from src.ingestion.pdf_columns import Columns, Span, blocks_of, columns_of, settled, with_amounts, with_empty_years
 from src.ingestion.pdf_words import Line, Word
@@ -57,6 +57,11 @@ class _Row:
         return frozenset(place for place, text in enumerate(self.texts) if text)
 
 
+def _heads_numbers(text: str) -> bool:
+    """Whether a text may be one line of the heading "Note No."."""
+    return bool(NOTE.fullmatch(text) or NUMBER.fullmatch(text))
+
+
 def _row(line: Line, columns: Columns) -> _Row:
     alone = len(line.cells) == 1 and not line.amounts
     texts = [""] * len(columns.spans)
@@ -65,7 +70,7 @@ def _row(line: Line, columns: Columns) -> _Row:
         if cell in line.amounts:
             place = columns.place_of_amount(cell)
         else:  # a title in the middle of the page stands above the amounts by chance
-            place = columns.names if alone and not _LABEL.match(cell.text) else columns.place(cell)
+            place = columns.names if alone and not (_LABEL.match(cell.text) or _heads_numbers(cell.text)) else columns.place(cell)
         texts[place] = f"{texts[place]} {cell.text}".strip()
         names += cell.words if place == columns.names else ()
     filled = {place for place, text in enumerate(texts) if text}
@@ -97,6 +102,13 @@ def _years_named(row: _Row, columns: Columns) -> bool:
     return bool(over) and all(map(names_its_column, over))
 
 
+def _is_part_of_note_no(row: _Row, heading: _Row, columns: Columns) -> bool:
+    """Whether a row beside a heading holds nothing but "Note" or "No.", and not above one of the years."""
+    places = row.filled - {columns.names}
+    return row.filled == places and len(places) == 1 and all(
+        _heads_numbers(row.texts[place]) and not names_its_column(heading.texts[place]) for place in places)
+
+
 def _heads_too(above: _Row, heading: _Row, columns: Columns) -> bool:
     """Whether a row is the upper part of the heading below it."""
     if above.stretches or above.is_of_accounts or (columns.names in above.filled and columns.names in heading.filled):
@@ -104,7 +116,7 @@ def _heads_too(above: _Row, heading: _Row, columns: Columns) -> bool:
     space = _space_between(above, heading)
     if space > _NEXT_HEADING:
         return False
-    if space < -_OVERLAP:
+    if space < -_OVERLAP or _is_part_of_note_no(above, heading, columns):
         return True
     if _years_named(heading, columns):
         return len(columns.amounts & above.filled) > 1

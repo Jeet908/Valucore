@@ -89,7 +89,8 @@ class DriverCalibrator:
         dpo_days = DAYS * _mean(_ratios(line["payables"], cogs), 0.0)
 
         # --- Effective tax rate ---
-        tax_rates = _ratios(line["tax"], line["pbt"], positive_only=True)[-MARGIN_YEARS:]
+        # A tax credit does not show what rate the company pays.
+        tax_rates = [rate for rate in _ratios(line["tax"], line["pbt"], positive_only=True) if rate >= 0][-MARGIN_YEARS:]
         effective_tax_rate = _mean(tax_rates, DEFAULT_TAX_RATE)
         if not tax_rates:
             notes.append(f"No tax rate can be measured from the accounts: {percent(DEFAULT_TAX_RATE)} is assumed.")
