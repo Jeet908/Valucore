@@ -31,7 +31,7 @@ The engine solves the three primary financial statements in an exact, non-circul
 * **Payable Days (DPO):** $\text{DPO} = \frac{\text{Accounts Payable}}{\text{COGS}} \times 365$
 * **Forecast Balances:**
   $$\text{AR}_t = \frac{\text{DSO}_t}{365} \times \text{Revenue}_t, \quad \text{Inv}_t = \frac{\text{DIO}_t}{365} \times \text{COGS}_t, \quad \text{AP}_t = \frac{\text{DPO}_t}{365} \times \text{COGS}_t$$
-* **What counts as payables:** supplier bills only, as reported. Everything else a listed company owes apart from debt (deferred revenue, tax due, accruals and so on) is a separate Other Liabilities line. It grows with revenue, because that is what reported accounts show: over the reported years of 30 large companies checked in December 2026, these amounts grew by a median of 32% while revenue grew by 34%. For insurers it stays at its latest balance, because it is mostly reserves held against claims. For uploaded accounts it also stays at its latest balance.
+* **What counts as payables:** supplier bills only, as reported. Everything else a listed company owes apart from debt (deferred revenue, tax due, accruals and so on) is a separate Other Liabilities line. It grows with revenue, because that is what reported accounts show: over the reported years of 30 large companies checked in December 2026, these amounts grew by a median of 32% while revenue grew by 34%. For insurers it stays at its latest balance, because it is mostly reserves held against claims. For uploaded accounts it also stays at its latest balance. Where uploaded accounts split supplier bills into those of small enterprises and those of others, as Indian accounts must, both are added.
 * **Effect on cash flow:** growth in Other Liabilities is cash the business keeps, so it is added to CFO and FCFF alongside $\Delta\text{NWC}$.
 * **Net Working Capital (NWC):**  
   $$\text{NWC}_t = \text{AR}_t + \text{Inv}_t - \text{AP}_t$$
@@ -52,6 +52,8 @@ For a listed company:
 * **Depr %:** depreciation over the average of opening and closing fixed assets, all years together, at most 100%. Depreciation those assets cannot explain is kept as an operating cost.
 
 ### C. Debt Schedule
+* **What counts as debt in uploaded accounts:** loans of every kind and lease liabilities, short-term and long-term. The rent for such leases is left out of operating profit, so the leases have to count as debt. "Operating lease liabilities" in American accounts do not count, because their rent is still among the costs.
+
 $$\text{Opening Debt}_t = \text{Closing Debt}_{t-1}$$
 $$\text{Closing Debt}_t = \max(0, \text{Opening Debt}_t - \text{Repayment}_t)$$
 $$\text{Average Debt}_t = \frac{\text{Opening Debt}_t + \text{Closing Debt}_t}{2}$$

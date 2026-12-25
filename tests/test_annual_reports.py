@@ -128,7 +128,7 @@ def test_names_set_in_step_by_step_behind_their_marks_are_read_in_a_pdf(tmp_path
     balances = [[*row[:3], *(row[3] if isinstance(row[3], tuple) else (row[3], "")), *row[4:]] if len(row) > 3 else row for row in MARKED]
     path = pdf(tmp_path, [["Statement of profit and loss"], headings, *income], [["Balance sheet"], headings, *balances], look=Look(columns=STEPS, padding=2))
     read, names = read_file(path), set(read_pdf(path)[1].iloc[:, 0])
-    assert (_figures(read), read.payables) == (FIGURES, [2763, 1414])
+    assert (_figures(read), read.payables) == (FIGURES, [2863, 1599])
     assert {"(b) Capital work-in-progress", "(B) total outstanding dues of creditors other than micro and small enterprises"} <= names
 
 
