@@ -72,10 +72,10 @@
       "default_spread": 0.005615,
       "economy": "China",
       "government_yield": {
-        "date": "2026-12-22",
+        "date": "2026-12-23",
         "source": "Asian Development Bank",
         "url": "https://asianbondsonline.adb.org/china",
-        "value": 0.01506
+        "value": 0.01515
       },
       "inflation": 0.02,
       "real_growth": 0.033
@@ -128,10 +128,10 @@
       "default_spread": 0.004772,
       "economy": "Hong Kong",
       "government_yield": {
-        "date": "2026-12-22",
+        "date": "2026-12-23",
         "source": "Asian Development Bank",
         "url": "https://asianbondsonline.adb.org/hongkong",
-        "value": 0.03898
+        "value": 0.03889
       },
       "inflation": 0.025,
       "real_growth": 0.022
@@ -207,10 +207,10 @@
       "default_spread": 0.0,
       "economy": "Singapore",
       "government_yield": {
-        "date": "2026-12-22",
+        "date": "2026-12-23",
         "source": "Asian Development Bank",
         "url": "https://asianbondsonline.adb.org/singapore",
-        "value": 0.02195
+        "value": 0.02221
       },
       "inflation": 0.02,
       "real_growth": 0.025
