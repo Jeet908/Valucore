@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
 from src.runtime_config import is_production
 import shutil
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -52,6 +54,9 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1", tags=["valuation"])
 MAX_UPLOAD_BYTES = int(os.environ.get("MAX_UPLOAD_BYTES", str(25 * 1024 * 1024)))
 JOB_RETENTION_HOURS = int(os.environ.get("JOB_RETENTION_HOURS", "24"))
+# Reading a long PDF takes many seconds. It has threads of its own, so that nobody else on the site waits for it, and only
+# two, so that many files sent at once cannot take up the whole server.
+_FILE_CHECKS = ThreadPoolExecutor(max_workers=2, thread_name_prefix="file-check")
 FILE_DETAILS = {
     "dashboard_html": ("text/html; charset=utf-8", False),
     "investment_memo_md": ("text/markdown; charset=utf-8", True),
@@ -307,7 +312,7 @@ async def inspect_upload(
     try:
         from src.ingestion.ingester import UniversalIngester
 
-        norm = UniversalIngester().ingest_file(str(tmp_path))
+        norm = await asyncio.get_running_loop().run_in_executor(_FILE_CHECKS, UniversalIngester().ingest_file, str(tmp_path))
         has_rev = any(v is not None for v in getattr(norm, "revenue", []))
         has_assets = any(v is not None for v in getattr(norm, "total_assets", []))
         if not has_rev and not has_assets:

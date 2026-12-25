@@ -6,12 +6,15 @@ NormalizedFinancials Pydantic model, regardless of accounting standard.
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List, Optional
+from functools import lru_cache
+from typing import Any, Dict, FrozenSet, List, Optional
 
 import pandas as pd
 from pydantic import BaseModel, Field
 
 from src.ingestion.coa_agent import CoAMappingAgent
+from src.ingestion.lines import Line, Series, add_rows, is_measure, plain_name, without_parts
+from src.ingestion.sales import lowers_sales, names_sales, sales_of
 from src.ingestion.tally_groups import looks_like_tally, map_tally_groups
 
 
@@ -84,19 +87,20 @@ class NormalizedFinancials(BaseModel):
     lease_adjustment_applied: bool = False
     revenue_adjustment_applied: bool = False
     coa_mapping_report: Optional[Dict[str, Any]] = None
-    history_notes: List[str] = Field(default_factory=list)  # how missing lines were worked out
+    history_notes: List[str] = Field(default_factory=list)  # what was left out and how missing lines were worked out
 
 
 # ---------------------------------------------------------------------------
 # Row-label matching helpers
 # ---------------------------------------------------------------------------
 
-# Maps canonical field names → lists of regex patterns that match row labels
+# "Trade and other payables", but not "Other payables", "Tax payables" or "Provision for doubtful receivables".
+_OF_THE_TRADE = (r"^(?!other|.*\b(?:tax|interest|dividends?|leases?|loans?|notes?|financ|salar|employee|statutory|gst|vat|provision|allowance"
+                 r"|impairment|doubtful|bad|writ|turnover)).*")
+
+# Maps canonical field names → lists of regex patterns that match row labels. The names of sales are in sales.py.
 _ROW_PATTERNS: Dict[str, List[str]] = {
     # Income Statement
-    "revenue":        [r"revenue from operations", r"gross turnover", r"total revenue",
-                       r"operating revenue", r"sales accounts", r"revenue", r"net sales",
-                       r"total income", r"net revenue", r"turnover", r"\bgmv\b", r"\barr\b", r"\bmrr\b"],
     "cogs":           [r"cost of materials consumed", r"purchase of stock-in-trade",
                        r"changes in inventories", r"cost of (goods|revenue|sales)",
                        r"material cost", r"cost of material", r"\bcogs\b", r"direct cost"],
@@ -104,10 +108,10 @@ _ROW_PATTERNS: Dict[str, List[str]] = {
     "ebitda":         [r"\bebitda\b", r"\bpbdit", r"before interest,? tax(es)?,? (and |& )?(depreciation|d&a)",
                        r"operating profit before depreciation"],
     "depreciation":   [r"depreciation (and|&) amortis", r"depreciation (and|&) amortiz",
-                       r"depreciation", r"amortis", r"amortiz", r"\bda\b"],
+                       r"depreciation", r"amortis", r"amortiz", r"\bda\b", r"^d ?& ?a$"],
     "ebit":           [r"\bebit\b", r"operating profit", r"profit from operations", r"operating income",
                        r"\bpbit\b", r"before interest (and|&) tax"],
-    "interest":       [r"finance costs?", r"interest (expense|cost|paid)", r"borrowing cost", r"interest on", r"^interest$"],
+    "interest":       [r"finance costs?", r"interest (expense|cost|paid)", r"borrowing cost", r"interest on", r"^interest$", r"^finance charges?$"],
     "other_income":   [r"other income", r"interest (income|received)", r"non-?operating income"],
     "pbt":            [r"profit before exceptional items (and|&) tax", r"profit before tax",
                        r"\bpbt\b", r"\bebt\b", r"(profit|loss|income|earnings|surplus)\b.*\bbefore\b.*\btax", r"pre-?tax (income|profit)"],
@@ -119,28 +123,30 @@ _ROW_PATTERNS: Dict[str, List[str]] = {
     # Balance Sheet – Assets
     "cash":           [r"cash and bank balances?", r"cash and cash equiv", r"balances with banks",
                        r"bank balance", r"\bcash\b", r"(checking|savings) account"],
-    "receivables":    [r"trade receivables?", r"accounts receiv", r"sundry debtors?", r"debtors"],
+    "receivables":    [r"trade receivables?", r"accounts receiv", r"sundry debtors?", r"debtors", rf"{_OF_THE_TRADE}\breceivables\b"],
     "inventory":      [r"^inventories$", r"inventories", r"\binventor", r"stock-in-trade", r"\bstock\b"],
     "net_fixed_assets": [r"property, plant and equipment", r"property plant", r"net (fixed asset|block|property)",
                           r"\bppe\b", r"net ppe", r"tangible asset", r"fixed assets?"],
     "other_assets":   [r"other.*asset", r"other non-current", r"other current",
-                       r"loans and advances", r"other financial asset", r"capital work-in-progress",
+                       r"loans and advances", r"other financial asset", r"capital work[- ]in[- ]progress",
                        r"cwip", r"intangible"],
     "total_assets":   [r"total (non-current and current )?assets?"],
 
     # Balance Sheet – L&E
-    "payables":       [r"trade payables?", r"accounts payable", r"sundry creditors?", r"creditors"],
+    "payables":       [r"trade payables?", r"accounts? payable", r"sundry creditors?", r"creditors", rf"{_OF_THE_TRADE}\bpayables\b"],
     "debt":           [r"borrowings?", r"long-term borrowings?", r"short-term borrowings?",
-                       r"long term debt", r"\bdebt\b", r"notes payable", r"secured loan", r"unsecured loan", r"term loan", r"bank loan",
-                       r"finance lease", r"debt obligations?"],
+                       r"long term debt", r"\bdebt\b", r"notes? payable", r"secured loan", r"unsecured loan", r"term loan", r"bank loan",
+                       r"loans? (from|payable|repayable)", r"mortgages? (loan|payable)", r"bonds? payable", r"debentures?", r"lines? of credit",
+                       r"cash credit", r"overdraft", r"finance lease", r"debt obligations?"],
     "other_liabilities": [r"other.*liabilit", r"other non-current", r"other current",
                            r"provisions", r"deferred liabilit", r"deferred tax liabilit"],
     "share_capital":  [r"equity share capital", r"share capital", r"common stock", r"paid.up capital"],
-    "retained_earnings": [r"other equity", r"reserves and surplus", r"retained earning",
+    "retained_earnings": [r"other equity", r"reserves (and|&) surplus", r"^reserves$", r"retained earning",
                            r"profit and loss (account|reserve)", r"accumulated (profit|deficit|other)"],
     "total_equity":   [r"total equity", r"shareholders.? funds", r"shareholders.? equity",
                        r"stockholders.? equity", r"net worth"],
-    "total_liab_equity": [r"total equity and liabilities", r"total liabilities and (shareholders.? |stockholders.? )?equity"],
+    "total_liab_equity": [r"total (shareholders.? |stockholders.? )?equity (and|&) liabilities",
+                          r"total liabilities (and|&) (shareholders.? |stockholders.? )?equity"],
 
     # Cash Flow
     "cfo":            [r"(cash|net cash).*(operat)", r"operating activities"],
@@ -148,7 +154,7 @@ _ROW_PATTERNS: Dict[str, List[str]] = {
     "cff":            [r"(cash|net cash).*(financ)", r"financing activities"],
     "net_change_in_cash": [r"net (change|increase|decrease) in cash",
                             r"net cash (increase|decrease|generated|used)"],
-    "opening_cash":   [r"opening (cash|balance)", r"cash at (beginning|start)"],
+    "opening_cash":   [r"opening (cash|balance)", r"cash\b.* at (the )?(beginning|start)"],
     "closing_cash":   [r"closing (cash|balance)", r"cash at (end|close)"],
 
     # Other
@@ -158,8 +164,7 @@ _ROW_PATTERNS: Dict[str, List[str]] = {
 
 
 _ROW_EXCLUSIONS: Dict[str, List[str]] = {
-    "revenue": [r"cost of", r"deferred", r"unearned", r"unbilled", r"other income"],
-    "ebit": [r"ebitda", r"deprec", r"other operating income"],
+    "ebit": [r"ebitda", r"deprec", r"other operating income", r"working capital"],
     "depreciation": [r"ebitda", r"before", r"accumulated", r"d&a\)"],
     "interest": [r"before", r"income", r"received", r"receivable", r"payable", r"accrued", r"controlling", r"minority"],
     "pbt": [r"interest", r"deprec"],
@@ -167,15 +172,33 @@ _ROW_EXCLUSIONS: Dict[str, List[str]] = {
     "tax": [r"before.*tax", r"after.*tax", r"net of tax", r"\bpbt\b", r"pre-?tax", r"\bebt\b", r"ebitda", r"\bebit\b",
             r"tax.*(asset|liabilit|payable|receivable)"],
     "inventory": [r"changes? in inventor", r"increase.*inventor", r"decrease.*inventor", r"purchase",
-                  r"(common|preferred|treasury|capital) stock"],
-    "debt": [r"loans and advances", r"interest"],
+                  r"(common|preferred|treasury|capital) stock", r"\b(opening|beginning)\b"],
+    "cash": [r"cash credit", r"overdraft", r"\b(opening|beginning|start)\b"],
+    "other_assets": [r"liabilit"],
+    "other_liabilities": [r"\bassets?\b"],
+    "debt": [r"loans and advances", r"interest", r"\b(bad|doubtful)\b", r"\bcosts?\b", r"charges?\b", r"expens", r"\bfees?\b",
+             r"receivable", r"investment", r"reserve", r"\b(profit|loss|gain)\b", r"\b(opening|beginning|new|target)\b"],
+    "total_equity": [r"liabilit"],
 }
 
-# Lines that together make up the cost of goods sold when no single line gives it.
+# What changed in the year is not the balance at its end: "(Increase)/decrease in trade receivables", "Repayment of borrowings".
+_CHANGES = [r"\b(increase|decrease|change)s?\b.*\bin\b", r"\brepa(yments?|id)\b", r"\bproceeds\b", r"\b(of|on) (sale|disposal)\b",
+            r"\b(depreciation|amorti[sz]ation|impairment)\b.* (of|on)\b"]
+_MOVEMENTS = [*_CHANGES, r"\b(purchases?|sales?|disposals?|additions?|issue) (of|to)\b", r"\bcash (flows?|generated|used|burn)", r"\bnet cash\b"]
+ASSETS = frozenset({"cash", "receivables", "inventory", "net_fixed_assets", "other_assets", "total_assets"})
+OWED = frozenset({"payables", "debt", "other_liabilities", "share_capital", "retained_earnings", "total_equity", "total_liab_equity"})
+_BALANCES = ASSETS | OWED
+
+# The totals of the balance sheet, each with a name it is known by.
+_SIDES = {"total_assets": "total assets", "total_liab_equity": "total equity and liabilities"}
+_JUST_TOTAL = re.compile(r"(?:grand )?total\W*(?:(?:rs|inr|usd)\W*)?")
+
+# Lines that together make up the cost of goods sold, or the tax, when no single line gives it.
 _COGS_TOTAL = [r"cost of (goods|revenue|sales)", r"\bcogs\b"]
-_TAX_TOTAL = [r"tax expense", r"provision for", r"^(income )?tax(es)?$", r"income tax"]
-_TAX_PARTS = [r"^current tax", r"^deferred tax"]
 _COGS_PARTS = [r"materials? consumed", r"purchases? of (stock|traded|goods)", r"changes? in inventor"]
+_TAX_TOTAL = [r"^total\b.*\btax", r"\btax expenses?\b"]
+_TAX_PARTS = [r"^current (income )?tax", r"^deferred (income )?tax", r"\btax\b.*\b(earlier|prior) (year|period)"]
+_DEBT_TOTAL = [r"\btotal (debt|borrowings?|loans?)\b"]
 
 # Costs between gross profit and EBITDA. A balance with a similar name is not a cost.
 _OPERATING_COST_PATTERNS = [
@@ -188,10 +211,10 @@ _OPERATING_COST_PATTERNS = [
     r"indirect expense", r"miscellaneous expense", r"general expense", r"overhead",
 ]
 _NOT_A_COST = [r"payable", r"receivable", r"prepaid", r"deposit", r"accrued", r"outstanding", r"liabilit", r"asset",
-               r"provision", r"equipment", r"income", r"profit", r"^total", r"reserve"]
+               r"provision", r"equipment", r"income", r"received", r"earned", r"profit", r"^total", r"reserve"]
 _COST_SUMMARY = [r"^(other )?operating (expense|cost)s?$", r"^overheads?$"]
 # Rows that are not income-statement lines, so they do not leave a cost unaccounted for.
-_NO_AMOUNT_ROWS = [r"^total", r"per share", r"\beps\b", r"\bshares\b", r"number of", r"headcount", r"margin", r"%", r"\bnote\b"]
+_NO_AMOUNT_ROWS = [r"^total", r"per share", r"\beps\b", r"\bshares\b", r"number of", r"headcount", r"margin", r"%", r"\bnotes?\b"]
 # Balances the model has no line for. They are not costs either.
 _BALANCE_ROWS = [r"\baccount\b", r"\bloans?\b", r"equipment", r"furniture", r"fixtures", r"vehicle", r"machinery", r"building",
                  r"\bland\b", r"goodwill", r"investments?\b", r"\b(gst|vat|tds)\b", r"capital", r"drawings", r"reserve",
@@ -203,12 +226,20 @@ _COST_WORDS = [r"expense", r"cost", r"\bhire", r"lease", r"rental", r"maintenanc
 NO_AMOUNT = frozenset({"-", "--", "---", "\u2013", "\u2014", "nan", "none", "null", "nil", "n/a", "na"})
 
 
-def _match_row(label: str, patterns: List[str], field: str = "") -> bool:
-    label_lower = label.lower().strip()
-    exclusions = _ROW_EXCLUSIONS.get(field, [])
-    if any(re.search(ex, label_lower) for ex in exclusions):
-        return False
-    return any(re.search(p, label_lower) for p in patterns)
+def _any(patterns: List[str], label: str) -> bool:
+    return bool(patterns) and re.search("|".join(patterns), label) is not None
+
+
+@lru_cache(maxsize=8192)
+def fields_named(label: str) -> FrozenSet[str]:
+    """The fields that a line with this name may give."""
+    sales = frozenset({"revenue"} if names_sales(label) else ())
+    if is_measure(label):
+        return sales
+    name = plain_name(label)
+    possible = _ROW_PATTERNS.keys() - _BALANCES if _any(_MOVEMENTS, label.lower()) else _ROW_PATTERNS.keys()
+    return sales | {field for field in possible
+                    if _any(_ROW_PATTERNS[field], name) and not _any(_ROW_EXCLUSIONS.get(field, []), name)}
 
 
 def _parse_financial_number(raw: Any) -> Optional[float]:
@@ -254,29 +285,9 @@ def _parse_financial_number(raw: Any) -> Optional[float]:
         return None
 
 
-def _extract_series(df: pd.DataFrame, field: str, period_cols: List[str]) -> List[Optional[float]]:
-    """
-    Scan DataFrame rows for the first row whose first-column label matches
-    the field's patterns and contains at least one numeric value.
-    """
-    patterns = _ROW_PATTERNS.get(field, [])
-    if not patterns:
-        return [None] * len(period_cols)
-
-    label_col = df.columns[0]
-    for _, row in df.iterrows():
-        label = str(row.get(label_col, ""))
-        if _match_row(label, patterns, field=field):
-            vals: List[Optional[float]] = []
-            for col in period_cols:
-                raw = row.get(col)
-                if isinstance(raw, pd.Series):
-                    raw = raw.iloc[0]
-                vals.append(_parse_financial_number(raw))
-            if any(v is not None for v in vals):
-                return vals
-
-    return [None] * len(period_cols)
+def _extract_series(rows: List[Line], field: str, width: int) -> Series:
+    """The amounts of the first line that gives this field."""
+    return next(([*values] for label, values in rows if field in fields_named(label)), [None] * width)
 
 
 def _row_values(row: Any, period_cols: List[str]) -> List[Optional[float]]:
@@ -284,44 +295,84 @@ def _row_values(row: Any, period_cols: List[str]) -> List[Optional[float]]:
     return [_parse_financial_number(c.iloc[0] if isinstance(c, pd.Series) else c) for c in cells]
 
 
-def _any(patterns: List[str], label: str) -> bool:
-    return any(re.search(p, label) for p in patterns)
+def _labels(df: pd.DataFrame) -> pd.Series:
+    return df[df.columns[0]].fillna("").astype(str) if len(df.columns) else pd.Series(dtype=str)
 
 
-def _is_operating_cost(label: str) -> bool:
-    return _any(_OPERATING_COST_PATTERNS, label) and not _any(_NOT_A_COST, label)
+def named_rows(df: pd.DataFrame, period_cols: List[str]) -> List[Line]:
+    """The lines with an amount. A row of amounts with no text at all is a subtotal of the rows above it."""
+    has_text = df.drop(columns=period_cols, errors="ignore").notna().any(axis=1)
+    amounts = [_row_values(row, period_cols) for _, row in df.iterrows()]
+    rows = [(label.lower().strip(), values) for label, named, values in zip(_labels(df), has_text, amounts)
+            if named and any(v is not None for v in values)]
+    # The total of a trial balance is not that of the assets.
+    return rows if df.attrs.get("_tb_pivoted") else _with_named_totals(rows)
+
+
+def is_operating_cost(label: str) -> bool:
+    return _any(_OPERATING_COST_PATTERNS, label) and not _any(_NOT_A_COST, label) and not is_measure(label)
 
 
 def names_a_line(text: str) -> bool:
     """Whether this is the name of a line of accounts, such as "Trade receivables" or "Salaries"."""
-    return _is_operating_cost(text.lower()) or any(_match_row(text, p, field=f) for f, p in _ROW_PATTERNS.items())
+    return is_operating_cost(text.lower()) or bool(fields_named(text))
 
 
-def _add_rows(rows: List[List[Optional[float]]], width: int) -> List[Optional[float]]:
-    """Year totals; a year none of the rows reports stays None."""
-    return [sum(v for v in year if v is not None) if any(v is not None for v in year) else None
-            for year in (zip(*rows) if rows else [()] * width)]
+def _total_or_parts(rows: List[Line], field: str, total: List[str], parts: List[str]) -> Optional[Series]:
+    """The line that gives the whole field, or else its parts added together. None when there are fewer than two parts."""
+    lines = [(plain_name(label), values) for label, values in rows if not is_measure(label)]
+    lines = [(name, values) for name, values in lines if not _any(_ROW_EXCLUSIONS.get(field, []), name)]
+    whole = next((values for name, values in lines if _any(total, name) and not _any(parts, name)), None)
+    found = [values for name, values in lines if _any(parts, name)]
+    return whole or (add_rows(found, 0) if len(found) > 1 else None)
 
 
-def _sum_of_parts(
-    rows: List[tuple[str, List[Optional[float]]]], total: List[str], parts: List[str], field: str, width: int,
-) -> Optional[List[Optional[float]]]:
-    """The parts of one line added together, or None when a single line already gives the total."""
-    if any(_any(total, label) for label, _ in rows):
-        return None
-    excluded = [] if field == "cogs" else _ROW_EXCLUSIONS.get(field, [])
-    found = [values for label, values in rows if _any(parts, label) and not _any(excluded, label)]
-    return _add_rows(found, width) if len(found) > 1 else None
+def _with_named_totals(rows: List[Line]) -> List[Line]:
+    """The lines, with a name for the totals of the balance sheet that are called just "Total": both its sides add up to the same."""
+    fields = [fields_named(label) for label, _ in rows]
+    named = [values for (_, values), found in zip(rows, fields) if not found.isdisjoint(_SIDES)]
+    missing = [name for field, name in _SIDES.items() if not any(field in found for found in fields)]
+    totals, below_a_balance = [], False
+    for place, ((label, _), found) in enumerate(zip(rows, fields)):
+        if below_a_balance and _JUST_TOTAL.fullmatch(plain_name(label)):
+            totals.append(place)
+        below_a_balance = not found.isdisjoint(_BALANCES) if found else below_a_balance
+    if not totals or not missing:
+        return rows
+    whole = named[0] if named else max((rows[place][1] for place in totals), key=lambda values: sum(filter(None, values)))
+    sides = [place for place in totals if rows[place][1] == whole]
+    balances = [values for (_, values), found in zip(rows, fields) if not found.isdisjoint(_BALANCES)]
+    if len(sides) < len(missing) or any((part or 0) > (total or 0) for values in balances for total, part in zip(whole, values)):
+        return rows
+    names = dict(zip(sides, missing))
+    return [(names.get(place, label), values) for place, (label, values) in enumerate(rows)]
 
 
-def _operating_cost_rows(rows: List[tuple[str, List[Optional[float]]]]) -> List[tuple[str, List[Optional[float]]]]:
+def _balance_sheet(rows: List[Line]) -> List[Line]:
+    """The lines down to both totals of the balance sheet. The notes below them repeat its lines in detail."""
+    ends = [next((place for place, (label, _) in enumerate(rows) if field in fields_named(label)), len(rows))
+            for field in _SIDES]
+    return rows[:max(ends) + 1]
+
+
+def _debt_of(rows: List[Line]) -> Optional[Series]:
+    """The line for all borrowings, or else the borrowings of every kind added together. None when there are none."""
+    sheet = _balance_sheet(rows)
+    lines = [place for place, (label, _) in enumerate(sheet) if "debt" in fields_named(label)]
+    whole = [place for place in lines if _any(_DEBT_TOTAL, sheet[place][0])]
+    gross = [place for place in lines if "net debt" not in sheet[place][0]]
+    counted = whole[:1] or without_parts(gross or lines, sheet)
+    return add_rows([sheet[place][1] for place in counted], 0) or None
+
+
+def _operating_cost_rows(rows: List[Line]) -> List[Line]:
     """The operating cost lines, without a summary line that repeats the ones beside it."""
-    found = [(label, values) for label, values in rows if _is_operating_cost(label)]
+    found = [(label, values) for label, values in rows if is_operating_cost(label)]
     detail = [(label, values) for label, values in found if not _any(_COST_SUMMARY, label)]
     return detail or found
 
 
-def _maybe_pivot_trial_balance(df: pd.DataFrame) -> pd.DataFrame:
+def pivot_trial_balance(df: pd.DataFrame) -> pd.DataFrame:
     """
     Detects Debit/Credit Trial Balance tables (e.g. Account Code, Account Name,
     Account Type, Debit, Credit) and pivots them into a canonical
@@ -417,7 +468,7 @@ class DataNormalizer:
         -------
         NormalizedFinancials
         """
-        raw_df = _maybe_pivot_trial_balance(raw_df)
+        raw_df = pivot_trial_balance(raw_df)
 
         standard      = detection_result.get("standard", "IND_AS")
         currency      = detection_result.get("currency", "INR")
@@ -435,9 +486,10 @@ class DataNormalizer:
             period_cols = [str(c) for c in raw_df.columns[1:]]
 
         # --- Extract all canonical series (regex first, then Agentic CoA fallback) ---
+        rows, width = named_rows(raw_df, period_cols), len(period_cols)
         raw_series: Dict[str, List[Optional[float]]] = {
-            field_name: _extract_series(raw_df, field_name, period_cols)
-            for field_name in _ROW_PATTERNS
+            "revenue": sales_of(rows) or [None] * width,
+            **{field_name: _extract_series(rows, field_name, width) for field_name in _ROW_PATTERNS},
         }
         tally_log: List[Dict[str, Any]] = []
         if looks_like_tally(raw_df):
@@ -446,21 +498,16 @@ class DataNormalizer:
         already_mapped = {
             f for f, vals in raw_series.items() if any(v is not None for v in vals)
         }
-        width = len(period_cols)
-        labels = raw_df[raw_df.columns[0]].fillna("").astype(str) if len(raw_df.columns) else pd.Series(dtype=str)
-        # A row of amounts with no text at all is a subtotal of the rows above it.
-        has_text = raw_df.drop(columns=period_cols, errors="ignore").notna().any(axis=1)
-        amounts = [_row_values(row, period_cols) for _, row in raw_df.iterrows()]
-        rows = [(label.lower().strip(), values) for label, named, values in zip(labels, has_text, amounts)
-                if named and any(v is not None for v in values)]
+        labels = _labels(raw_df)
         cost_rows = [] if tally_log else _operating_cost_rows(rows)
         if not tally_log:
-            raw_series["cogs"] = _sum_of_parts(rows, _COGS_TOTAL, _COGS_PARTS, "cogs", width) or raw_series["cogs"]
-            raw_series["tax"] = _sum_of_parts(rows, _TAX_TOTAL, _TAX_PARTS, "tax", width) or raw_series["tax"]
+            raw_series["cogs"] = _total_or_parts(rows, "cogs", _COGS_TOTAL, _COGS_PARTS) or raw_series["cogs"]
+            raw_series["tax"] = _total_or_parts(rows, "tax", _TAX_TOTAL, _TAX_PARTS) or raw_series["tax"]
+            raw_series["debt"] = _debt_of(rows) or raw_series["debt"]
         # One row, one meaning: the label mapper only sees rows that are not placed yet.
         def is_placed(label: str) -> bool:
-            return _is_operating_cost(label) or _any(_COGS_PARTS, label) or any(
-                _match_row(label, _ROW_PATTERNS[f], field=f) for f in already_mapped if f in _ROW_PATTERNS)
+            return is_operating_cost(label) or _any([*_COGS_PARTS, *_CHANGES], label) or is_measure(label) or lowers_sales(
+                label) or not already_mapped.isdisjoint(fields_named(label))
 
         is_open = ~labels.str.lower().str.strip().map(is_placed).astype(bool)
         agent_series, coa_report = CoAMappingAgent().map_unmatched_rows(
@@ -473,9 +520,9 @@ class DataNormalizer:
         placed = {str(m["raw_label"]).lower().strip() for m in coa_report.get("mappings", [])}
         unplaced = [label for label, _ in rows if label not in placed and not _any([*_NO_AMOUNT_ROWS, *_COGS_PARTS], label)
                     and not (_any(_BALANCE_ROWS, label) and not _any(_COST_WORDS, label))
-                    and not any(_match_row(label, p, field=f) for f, p in _ROW_PATTERNS.items())]
+                    and not (is_measure(label) or lowers_sales(label) or fields_named(label))]
         # An unrecognised line may be a cost, so the listed costs cannot be called complete.
-        operating_costs = [None] * width if unplaced else _add_rows([v for _, v in cost_rows], width)
+        operating_costs = [None] * width if unplaced else add_rows([v for _, v in cost_rows], width)
         operating_costs = [abs(v) if v is not None else None for v in operating_costs]
         for field_name, vals in agent_series.items():
             raw_series[field_name] = vals
@@ -614,4 +661,5 @@ class DataNormalizer:
             lease_adjustment_applied=False,    # pass-through flag
             revenue_adjustment_applied=False,  # pass-through flag
             coa_mapping_report=coa_report,
+            history_notes=list(raw_df.attrs.get("notes", [])),
         )

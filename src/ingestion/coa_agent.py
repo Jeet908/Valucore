@@ -139,6 +139,8 @@ def _score_label_similarity(norm_label: str, candidate: str) -> float:
         return 1.0
     tokens_a = set(norm_label.split())
     tokens_b = set(candidate.split())
+    if tokens_a.isdisjoint(tokens_b):
+        return 0.0  # a like spelling alone gives 0.45 at most, which is never enough, and comparing it takes long
     jaccard = len(tokens_a & tokens_b) / max(1, len(tokens_a | tokens_b))
     seq_ratio = difflib.SequenceMatcher(None, norm_label, candidate).ratio()
     return 0.55 * jaccard + 0.45 * seq_ratio

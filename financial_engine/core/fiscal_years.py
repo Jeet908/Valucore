@@ -24,6 +24,17 @@ _YEAR_BEFORE = re.compile(r"\b(?:previous|prior|preceding|last)\s+(?:\w+\s+)?(?:
                           re.IGNORECASE)
 
 
+# "FY26E", "2026 (F)", "Budget 2026". A P alone may stand for provisional, so it says nothing.
+_FORECAST = re.compile(r"\d\s*\(?[EFB]\)?(?![A-Z0-9])|\b(?:forecast|project(?:ed|ion)|estimate|budget|(?:est|proj|plan(?:ned)?)\b)", re.IGNORECASE)
+# "Q1 FY25", "1QFY25", "H1 FY25", "9M FY25", "Quarter ended 30 June 2024", "Nine months ended…"
+_PART_OF_A_YEAR = re.compile(r"\bq[1-4](?!\d)|\b[1-4]q|\bh[12](?!\d)|\b[369]\s?m(?=\b|fy)|\b(?:[369]|three|six|nine)\s+months?\b"
+                             r"|\bquarter|\bhalf[\s-]?year|\bmonth(?:ly|\s+ended)\b", re.IGNORECASE)
+_DAY_OF_A_MONTH = re.compile(rf"{_MONTH}\.?\s\d{{1,2}}$", re.IGNORECASE)
+_BEGINS_WITH_A_YEAR = re.compile(r"\s*(?:19|20)\d{2}(?!\d)")
+_YEAR_FIRST = re.compile(r"(?<!\d)\d{4}[-/.](\d{1,2})[-/.]\d{1,2}(?!\d)")  # 2025-03-31
+_YEAR_LAST = re.compile(r"(?<![\d.])(\d{1,2})[-/.](\d{1,2})[-/.](?:\d{4}|\d{2})(?!\d)")  # 31.03.2025 or 03/31/2025
+
+
 def _full_year(two_digits: int) -> int:
     return two_digits + (2000 if two_digits < 70 else 1900)
 
@@ -48,6 +59,42 @@ def year_end(heading: str) -> Optional[int]:
         year = _full_year(int(dated[1]))
         return year if year <= date.today().year + 1 else None  # "March 31" is a day, not the year 2031
     return None
+
+
+def _month(heading: str) -> Optional[str]:
+    """The last month a heading names, as "01" to "12", or None if it names none."""
+    if named := re.findall(_MONTH, heading, re.IGNORECASE):
+        return f"{'jan feb mar apr may jun jul aug sep oct nov dec'.split().index(named[-1][:3].lower()) + 1:02}"
+    if year_first := _YEAR_FIRST.findall(heading):
+        return year_first[-1].zfill(2)
+    if year_last := _YEAR_LAST.findall(heading):
+        day, month = year_last[-1]
+        return (month if int(month) <= 12 else day).zfill(2)
+    return None
+
+
+def same_year(heading: str, other: str) -> bool:
+    """Whether two headings are for the same year, by its number or by words. "31 March 2025" and "30 September 2025" are not."""
+    year, months = year_end(heading), {_month(heading), _month(other)} - {None}
+    if year is None:
+        by_words = year_end(other) is None and names_this_or_last_year(heading) and names_this_or_last_year(other)
+        return by_words and bool(_THIS_YEAR.search(heading)) == bool(_THIS_YEAR.search(other))
+    return year == year_end(other) and len(months) < 2
+
+
+def continues_a_date(text: str, following: str) -> bool:
+    """Whether a date was split at its comma: into "December 31" and " 2024"."""
+    return bool(_DAY_OF_A_MONTH.search(text) and _BEGINS_WITH_A_YEAR.match(following))
+
+
+def names_a_forecast(heading: str) -> bool:
+    """Whether a heading marks its year as a forecast, an estimate or a budget."""
+    return bool(_FORECAST.search(heading))
+
+
+def names_part_of_a_year(heading: str) -> bool:
+    """Whether a heading is for a quarter, a half year or some months."""
+    return bool(_PART_OF_A_YEAR.search(heading))
 
 
 def forecast_labels(last_reported: str, count: int) -> List[str]:
