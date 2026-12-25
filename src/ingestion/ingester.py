@@ -15,8 +15,8 @@ import pandas as pd
 from src.ingestion.csv_files import read_csv
 from src.ingestion.detector import StandardDetector
 from src.ingestion.normalizer import DataNormalizer, NormalizedFinancials
+from src.ingestion.pdf_files import read_pdf
 from src.ingestion.statements import accounts_table
-from src.ingestion.units import naming_a_unit
 from src.ingestion.workbooks import read_workbook
 
 # PyMuPDF does not support threads: used by two at once it can give wrong results or crash Python.
@@ -33,7 +33,7 @@ class UniversalIngester:
     .xlsx / .xls  — every sheet, with openpyxl or xlrd (workbooks.py)
     .csv          — any encoding and separator (csv_files.py)
     .json         — json.load → DataFrame
-    .pdf          — table extraction via PyMuPDF (fitz); install hint if missing
+    .pdf          — the words on every page, by where they stand (pdf_files.py)
     """
 
     def __init__(self) -> None:
@@ -72,7 +72,7 @@ class UniversalIngester:
             tables = [self._read_json(path)]
         elif suffix == ".pdf":
             with _ONE_PDF_AT_A_TIME:
-                tables = [self._read_pdf(path)]
+                tables = read_pdf(path)
         else:
             raise ValueError(
                 f"Unsupported file format '{suffix}'. "
@@ -107,71 +107,6 @@ class UniversalIngester:
                 return pd.DataFrame([data])
         else:
             raise ValueError(f"Cannot parse JSON structure: {type(data)}")
-
-    @staticmethod
-    def _read_pdf(path: Path) -> pd.DataFrame:
-        """Extract tables from a PDF using PyMuPDF."""
-        try:
-            import fitz  # PyMuPDF  # noqa: PLC0415
-        except ImportError as exc:
-            raise ImportError(
-                "PyMuPDF is required for PDF ingestion.\n"
-                "Install it with: pip install PyMuPDF\n"
-                "(Restart the Python interpreter after installation.)"
-            ) from exc
-
-        all_rows: list = []
-        beside_tables: list[str] = []
-        raw_text_len = 0
-        with fitz.open(str(path)) as doc:
-            if getattr(doc, "is_encrypted", False):
-                raise ValueError("PDF is password-protected/encrypted. Please upload an unlocked text-based PDF.")
-
-            for page in doc:
-                text = page.get_text("text") or ""
-                raw_text_len += len(text.strip())
-                page_rows: list = []
-                if hasattr(page, "find_tables"):
-                    tables = page.find_tables()
-                    for table in tables.tables:
-                        page_rows.extend(table.extract())
-
-                if page_rows:
-                    all_rows.extend(page_rows)
-                    # "(Rs in lakhs)" usually stands above the table, sometimes over two lines.
-                    blocks = [block[4] for block in page.get_text("blocks")]
-                    beside_tables.extend(naming_a_unit([*text.splitlines(), *blocks]))
-                else:
-                    import re
-                    for line in text.split("\n"):
-                        stripped = line.strip()
-                        if not stripped:
-                            continue
-                        cols = [c.strip() for c in re.split(r"\s{2,}|\t+", stripped) if c.strip()]
-                        all_rows.append(cols if len(cols) >= 2 else [stripped])
-
-        if raw_text_len == 0 and not all_rows:
-            raise ValueError(
-                "Scanned or image-only PDF detected (no selectable text). "
-                "Please export a text-based PDF, Excel (.xlsx), or CSV from your accounting software."
-            )
-
-        if not all_rows:
-            raise ValueError(f"No financial tables found in PDF: {path.name}")
-
-        # Determine header from first row
-        headers = [str(h) if h else f"col_{i}" for i, h in enumerate(all_rows[0])]
-        rows    = all_rows[1:]
-
-        # Pad/truncate rows to match header length
-        n = len(headers)
-        padded = [
-            (row + [""] * n)[:n] for row in rows
-        ]
-        df = pd.DataFrame(padded, columns=headers)
-        if beside_tables:
-            df.attrs["banner_text"] = beside_tables
-        return df
 
     # ------------------------------------------------------------------
     # Detection + normalization
