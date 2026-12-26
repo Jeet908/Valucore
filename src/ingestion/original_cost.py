@@ -1,5 +1,5 @@
 """
-original_cost.py - Equipment and intangibles at their net figure, where a file also gives their original cost and the depreciation so far.
+original_cost.py - Equipment, intangibles and leased assets at their net figure, where a file also gives their original cost and the depreciation so far.
 
 "Equipment 500, less accumulated depreciation 300, net 200" is one asset of 200. The net figure is taken as stated, or worked out when it is missing.
 """
@@ -9,10 +9,11 @@ import re
 from itertools import groupby
 from typing import List, NamedTuple, Optional
 
+from src.ingestion.leased import names_leased_assets
 from src.ingestion.lines import Line, Series, add_rows, adds_up, plain_name
 
 _COST, _WEAR, _NET = "cost", "wear", "net"
-_EQUIPMENT, _RIGHTS = "property, plant and equipment", "intangible assets"
+_EQUIPMENT, _RIGHTS, _LEASED = "property, plant and equipment", "intangible assets", "right-of-use assets"
 
 _SO_FAR = r"\b(?:acc(?:um(?:ulated)?)?|cumulative|(?:provision|reserve|allowance) for)\b"
 _WORN = r"\b(?:depreciation|depr?n|amorti[sz]ation|depletion|impairment)\b"
@@ -26,7 +27,7 @@ _INTANGIBLE = re.compile(r"\bintangibles?\b")
 _NOT_OWNED = re.compile(
     r"goodwill|\bunder (?:development|construction)\b|\bprogress\b|\bliabilit|\btax|\bexpen|\brepairs?\b|\bmaintenance\b|\brent|\bhire\b|\binsurance\b|\bloans?\b|payable|\bcosts? of\b"
     r"|\b(?:purchases?|additions?|acquisitions?|proceeds|sales?|disposals?|investments?|advances?|deposits?|income|gain|loss|turnover|held for sale)\b"
-    r"|\bright\W?of\W?use\b|\bother (?:(?:non-?)?current )?assets?\b")
+    r"|\bright\W{1,3}of\W{1,3}use\b|\bother (?:(?:non-?)?current )?assets?\b")
 _ORIGINAL = re.compile(r"\bgross\b|\bcost\b")
 _LEFT = re.compile(r"\bnet\b|\bless\b|\bafter\b|\bwritten.down\b|\bwdv\b|(?<!gross )\b(?:book value|carrying)\b")
 # The name of a sum that does not say of what.
@@ -62,16 +63,23 @@ def _is_of_intangibles(label: str) -> bool:
     return bool(_INTANGIBLE.search(label)) or ("amorti" in label and "depreciation" not in label)
 
 
+def _asset_of(label: str) -> str:
+    """Which of the three assets a line is about."""
+    if names_leased_assets(without_what_was_taken_off(label)):
+        return _LEASED
+    return _RIGHTS if _INTANGIBLE.search(label) else _EQUIPMENT
+
+
 def _is_original_cost(label: str) -> bool:
     return bool(_ORIGINAL.search(label.lower())) and not _LEFT.search(label.lower())
 
 
 def _kind_of(label: str) -> Optional[str]:
-    """What a line says of equipment or intangibles. None when it is about something else."""
+    """What a line says of equipment, intangibles or leased assets. None when it is about something else."""
     if names_wear(label):
         return _WEAR
     name = without_what_was_taken_off(label).lower()
-    if _NOT_OWNED.search(name) or not any(names.search(name) for names in (_WHOLE, _PART, _INTANGIBLE)):
+    if not names_leased_assets(name) and (_NOT_OWNED.search(name) or not any(names.search(name) for names in (_WHOLE, _PART, _INTANGIBLE))):
         return None
     return _NET if _LEFT.search(label.lower()) else _COST
 
@@ -79,8 +87,11 @@ def _kind_of(label: str) -> Optional[str]:
 def _name_for(entries: List[_Entry]) -> str:
     """A name for the sum of these lines."""
     found = [entry.label for entry in entries if entry.kind != _WEAR]
-    if all(_INTANGIBLE.search(label) for label in found):
-        return _RIGHTS
+    if not found:
+        return entries[0].label
+    assets = {_asset_of(label) for label in found}
+    if _EQUIPMENT not in assets:
+        return min(assets)
     return _EQUIPMENT if any(_WHOLE.search(label) for label in found) else "equipment"
 
 
@@ -94,12 +105,13 @@ def _with_sum(left: List[_Entry], label: str, amounts: Series) -> Optional[List[
         added = added if {entry.kind for entry in added} == {_COST, _WEAR} else []
     if not added:
         return None
-    kind = _COST if {entry.kind for entry in added} in ({_COST}, {_COST, _NET}) else _NET
+    kinds = {entry.kind for entry in added}
+    kind = _WEAR if kinds == {_WEAR} else _COST if kinds in ({_COST}, {_COST, _NET}) else _NET
     return [*left[:len(left) - len(added)], _Entry(_name_for(added) if _is_just_a_sum(label) else label, amounts, kind)]
 
 
 def _is_same_kind(label: str, other: str) -> bool:
-    return _is_just_a_sum(other) or bool(_INTANGIBLE.search(label)) == bool(_INTANGIBLE.search(other))
+    return _is_just_a_sum(other) or _asset_of(label) == _asset_of(other)
 
 
 def _worked_out(entries: List[_Entry]) -> Optional[List[_Entry]]:
@@ -109,14 +121,14 @@ def _worked_out(entries: List[_Entry]) -> Optional[List[_Entry]]:
         return entries
     if not (all(_UP_TO_NOW.search(entry.label) for entry in worn) or _is_original_cost(costs[-1].label)):
         return None  # "Depreciation" may be the charge for the year
-    if any(_is_of_intangibles(entry.label) for entry in worn) and not any(_INTANGIBLE.search(entry.label) for entry in costs):
+    if any(_is_of_intangibles(entry.label) for entry in worn) and all(_asset_of(entry.label) == _EQUIPMENT for entry in costs):
         return None
     left = [None if cost is None else cost + (taken or 0.0) for cost, taken in zip(_add(costs), _add(worn))]
     return None if any((amount or 0) < 0 for amount in left) else [_Entry(_name_for(costs), left, _NET)]
 
 
 def _net_lines(block: List[Line]) -> List[Line]:
-    """The lines of one block of equipment and intangibles, with the net figures alone. The same lines when they do not give them."""
+    """The lines of one block of such assets, with the net figures alone. The same lines when they do not give them."""
     if not any(names_wear(label) for label, _ in block):
         return block
     left: List[_Entry] = []
@@ -136,14 +148,14 @@ def _net_lines(block: List[Line]) -> List[Line]:
 def _as_lines(entries: List[_Entry]) -> List[Line]:
     """The entries as lines. Kinds of equipment, such as vehicles and machinery, are added up where no line gives them all."""
     owned = [entry for entry in entries if entry.kind != _WEAR]
-    kinds = [entry for entry in owned if not _WHOLE.search(entry.label) and not _INTANGIBLE.search(entry.label)]
+    kinds = [entry for entry in owned if not _WHOLE.search(entry.label) and _asset_of(entry.label) == _EQUIPMENT]
     if not kinds or any(_WHOLE.search(entry.label) for entry in owned):
         return [(entry.label, entry.amounts) for entry in entries]
     return [(_EQUIPMENT, _add(kinds)), *((entry.label, entry.amounts) for entry in entries if entry not in kinds)]
 
 
 def at_net_figures(rows: List[Line]) -> List[Line]:
-    """The lines, with equipment and intangibles at their net figure wherever the depreciation so far is given as well."""
+    """The lines, with equipment, intangibles and leased assets at their net figure wherever the depreciation so far is given as well."""
     done: List[Line] = []
     block: List[Line] = []
     for line in [*rows, ("", [])]:
@@ -158,7 +170,7 @@ def at_net_figures(rows: List[Line]) -> List[Line]:
 
 def _without_repeated_costs(rows: List[Line]) -> List[Line]:
     """The lines, without an original cost where another line gives the net figure."""
-    named = [(label, bool(_INTANGIBLE.search(label))) for label, _ in rows if _kind_of(label) in (_COST, _NET) and (_WHOLE.search(label) or _INTANGIBLE.search(label))]
-    given = {rights for label, rights in named if not _is_original_cost(label)}
-    repeated = {label for label, rights in named if _is_original_cost(label) and rights in given}
+    named = [(label, _asset_of(label)) for label, _ in rows if _kind_of(label) in (_COST, _NET) and (_WHOLE.search(label) or _asset_of(label) != _EQUIPMENT)]
+    given = {asset for label, asset in named if not _is_original_cost(label)}
+    repeated = {label for label, asset in named if _is_original_cost(label) and asset in given}
     return [line for line in rows if line[0] not in repeated]
