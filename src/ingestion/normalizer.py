@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from src.ingestion.coa_agent import CoAMappingAgent
 from src.ingestion.intangibles import mentions_intangibles, names_equipment, names_intangibles
 from src.ingestion.lines import Line, Series, add_rows, is_measure, plain_name, without_parts
+from src.ingestion.original_cost import at_net_figures, without_what_was_taken_off
 from src.ingestion.sales import lowers_sales, names_sales, sales_of
 from src.ingestion.suppliers import is_part_of_the_bills, owed_to_small_firms, owed_to_the_others, with_named_suppliers
 from src.ingestion.tally_groups import looks_like_tally, map_tally_groups
@@ -133,7 +134,7 @@ _ROW_PATTERNS: Dict[str, List[str]] = {
                        r"bank balance", r"\bcash\b", r"(checking|savings) account"],
     "receivables":    [r"trade receivables?", r"accounts receiv", r"sundry debtors?", r"debtors", rf"{_OF_THE_TRADE}\breceivables\b"],
     "inventory":      [r"^inventories$", r"inventories", r"\binventor", r"stock-in-trade", r"\bstock\b"],
-    "net_fixed_assets": [r"property, plant and equipment", r"property plant", r"net (fixed asset|block|property)",
+    "net_fixed_assets": [r"\bproperty,?(?: plant,?)? (?:and|&) equipment\b", r"property plant", r"net (fixed asset|block|property)",
                           r"\bppe\b", r"net ppe", r"\btangible\b.*\bassets?\b", r"fixed assets?"],
     "other_assets":   [r"other.*asset", r"other non-current", r"other current",
                        r"loans and advances", r"other financial asset", r"capital work[- ]in[- ]progress",
@@ -182,6 +183,7 @@ _ROW_EXCLUSIONS: Dict[str, List[str]] = {
     "inventory": [r"changes? in inventor", r"increase.*inventor", r"decrease.*inventor", r"purchase",
                   r"(common|preferred|treasury|capital) stock", r"\b(opening|beginning)\b"],
     "cash": [r"cash credit", r"overdraft", r"\b(opening|beginning|start)\b"],
+    "net_fixed_assets": [r"\b(repairs?|maintenance|rent(al)?s?|insurance|expenses?|taxes)\b"],
     "other_assets": [r"liabilit"],
     "other_liabilities": [r"\bassets?\b"],
     "debt": [r"loans and advances", r"interest", r"\b(bad|doubtful)\b", r"\bcosts?\b", r"charges?\b", r"expens", r"\bfees?\b",
@@ -252,6 +254,7 @@ def fields_named(label: str) -> FrozenSet[str]:
     sales = frozenset({"revenue"} if names_sales(label) else ())
     if is_measure(label):
         return sales
+    label = without_what_was_taken_off(label)
     name = plain_name(label)
     possible = _ROW_PATTERNS.keys() - _BALANCES if _any(_MOVEMENTS, label.lower()) else _ROW_PATTERNS.keys()
     bills = {"payables"} & possible if owed_to_small_firms(label) else set()
@@ -553,7 +556,9 @@ class DataNormalizer:
             period_cols = [str(c) for c in raw_df.columns[1:]]
 
         # --- Extract all canonical series (regex first, then Agentic CoA fallback) ---
-        rows, width = named_rows(raw_df, period_cols), len(period_cols)
+        given, width = named_rows(raw_df, period_cols), len(period_cols)
+        rows = at_net_figures(given)
+        replaced = {label for label, _ in given} - {label for label, _ in rows}
         raw_series: Dict[str, List[Optional[float]]] = {
             "revenue": sales_of(rows) or [None] * width,
             **{field_name: _extract_series(rows, field_name, width) for field_name in _ROW_PATTERNS},
@@ -577,7 +582,7 @@ class DataNormalizer:
             raw_series.update({field: _result_of(rows, field, width) for field in ("pbt", "pat")})
         # One row, one meaning: the label mapper only sees rows that are not placed yet.
         def is_placed(label: str) -> bool:
-            return is_operating_cost(label) or _any([*_COGS_PARTS, *_CHANGES], label) or is_measure(label) or lowers_sales(
+            return label in replaced or is_operating_cost(label) or _any([*_COGS_PARTS, *_CHANGES], label) or is_measure(label) or lowers_sales(
                 label) or not already_mapped.isdisjoint(fields_named(label))
 
         is_open = ~labels.str.lower().str.strip().map(is_placed).astype(bool)
