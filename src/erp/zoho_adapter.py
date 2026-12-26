@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from src.erp.base import SAMPLE_YEARS, BaseERPAdapter
-from src.runtime_config import credential
+from src.runtime_config import credential, public_app_url
 
 
 class ZohoBooksAdapter(BaseERPAdapter):
@@ -33,7 +33,7 @@ class ZohoBooksAdapter(BaseERPAdapter):
         self.scopes = "ZohoBooks.reports.READ ZohoBooks.accountants.READ"
 
     def get_authorize_url(self, state: str) -> str:
-        redirect_uri = os.environ.get("ZOHO_REDIRECT_URI", "https://app.marketlens.analytics/api/v1/erp/zoho/callback")
+        redirect_uri = os.environ.get("ZOHO_REDIRECT_URI") or f"{public_app_url()}/api/v1/erp/zoho/callback"
         params = {
             "scope": self.scopes,
             "client_id": self.client_id,

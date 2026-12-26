@@ -17,6 +17,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from src.runtime_config import public_app_url
+
 logger = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -332,7 +334,7 @@ def run_gtm_pipeline(
     sent_log_path: Path = DEFAULT_SENT_LOG_PATH,
     suppression_path: Optional[Path] = DEFAULT_SUPPRESSION_PATH,
     suppressed_emails: Optional[set[str]] = None,
-    app_url: str = "https://valucore.onrender.com",
+    app_url: Optional[str] = None,
     dry_run: bool = True,
 ) -> Dict[str, Any]:
     """Execute the 4-agent GTM pipeline end-to-end."""
@@ -353,7 +355,7 @@ def run_gtm_pipeline(
                 "aborted_reason": "proof_failed",
             },
         }
-    messages = OutreachComposerAgent().compose(firms, proof, app_url=app_url)
+    messages = OutreachComposerAgent().compose(firms, proof, app_url=app_url or public_app_url())
 
     queue_out_path.parent.mkdir(parents=True, exist_ok=True)
     queue_out_path.write_text(

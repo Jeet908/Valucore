@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from src.erp.base import SAMPLE_YEARS, BaseERPAdapter
-from src.runtime_config import credential
+from src.runtime_config import credential, public_app_url
 
 
 class NetSuiteAdapter(BaseERPAdapter):
@@ -30,7 +30,7 @@ class NetSuiteAdapter(BaseERPAdapter):
         self.scopes = "rest_webservices"
 
     def get_authorize_url(self, state: str) -> str:
-        redirect_uri = os.environ.get("NETSUITE_REDIRECT_URI", "https://app.marketlens.analytics/api/v1/erp/netsuite/callback")
+        redirect_uri = os.environ.get("NETSUITE_REDIRECT_URI") or f"{public_app_url()}/api/v1/erp/netsuite/callback"
         params = {
             "response_type": "code",
             "client_id": self.client_id,
