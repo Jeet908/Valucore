@@ -156,7 +156,7 @@ Uploaded files often have no line labelled EBITDA. A missing line is never read 
 
 A missing interest or depreciation line counts as nil only when the file shows no debt or no fixed assets. If the latest year has no operating profit after these steps, the file is refused and the run is not charged, unless the valuer has given an EBITDA margin.
 
-Capital spending that is not reported is taken as the change in net fixed assets plus depreciation. With one year of accounts it is set to replace each year's depreciation.
+Capital spending that is not reported is taken as the change in net fixed assets plus depreciation. A balance sheet with only zeros counts as missing, so the assets of the next year are not taken as bought in it. With one year of accounts it is set to replace each year's depreciation.
 
 Gross profit, profit before tax and profit after tax are worked out in the same way for every year that has the lines they need. A file with no cost-of-sales line in any year is taken to have no such cost.
 

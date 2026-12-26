@@ -11,6 +11,9 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 Series = List[Optional[float]]
 
+_BALANCES = ("cash", "receivables", "inventory", "net_fixed_assets", "other_assets", "total_assets", "payables", "debt", "other_liabilities",
+             "share_capital", "retained_earnings", "total_equity", "total_liab_equity")
+
 
 class AccountsIncomplete(ValueError):
     """The accounts lack something without which no value can be given."""
@@ -123,7 +126,7 @@ def complete_history(hist: Dict[str, Any]) -> Dict[str, Any]:
             for e, p, d in zip(line["ebit"], ebitda, charged["depreciation"])]
     pbt = [t if t is not None else _all_or_none(e, -n if n is not None else None)
            for t, e, n in zip(line["pbt"], ebit, charged["interest"])]
-    capex, capex_worked_out = _capital_spending(line)
+    capex, capex_worked_out = _capital_spending(line, _years_with_balances(hist, width))
 
     notes = list(hist.get("history_notes") or [])
     if used:
@@ -134,10 +137,17 @@ def complete_history(hist: Dict[str, Any]) -> Dict[str, Any]:
             "pat": _net_profit(hist, pbt, line["tax"]), "capex": capex, "history_notes": notes}
 
 
-def _capital_spending(line: Dict[str, Series]) -> tuple[Series, bool]:
+def _years_with_balances(hist: Dict[str, Any], width: int) -> List[bool]:
+    """Whether each year has a balance sheet. Some files fill a year they lack with zeros, which say nothing about what the company owned."""
+    lines = [numbers(hist.get(name), width) for name in _BALANCES]
+    return [any(line[year] for line in lines) for year in range(width)]
+
+
+def _capital_spending(line: Dict[str, Series], has_balances: List[bool]) -> tuple[Series, bool]:
     if last_reported(line["capex"]) is not None:
         return line["capex"], False
-    assets, depreciation = line["net_fixed_assets"], line["depreciation"]
+    assets = [owned if known else None for owned, known in zip(line["net_fixed_assets"], has_balances)]
+    depreciation = line["depreciation"]
     spending: Series = [None] * len(assets)
     for i in range(1, len(assets)):
         change = _all_or_none(assets[i], depreciation[i])

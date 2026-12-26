@@ -91,6 +91,34 @@ def test_the_average_gross_margin_leaves_out_a_year_without_cost_of_sales():
     assert drivers.avg_gross_margin == pytest.approx((480 + 540) / (1000 + 1100))
 
 
+BALANCE_LINES = ["cash", "receivables", "inventory", "other_assets", "total_assets", "payables", "debt", "other_liabilities", "share_capital",
+                 "retained_earnings", "total_equity", "total_liab_equity"]
+
+
+@pytest.mark.parametrize("sales", [[0, 1000, 1100], [900, 1000, 1100]], ids=["empty year", "only the balance sheet is empty"])
+@pytest.mark.parametrize("assets, total, spending", [
+    ([0, 300, 320], [0, 800, 850], [None, None, 50]),
+    ([300, 320, 0], [800, 850, 0], [None, 48, None]),
+    ([300, 0, 320], [800, 0, 850], [None, None, None]),
+    ([0, 0, 320], [0, 0, 850], [None, None, None]),
+], ids=["first year", "last year", "middle year", "two years"])
+def test_a_balance_sheet_of_zeros_does_not_show_what_the_company_owned(sales, assets, total, spending):
+    """Some files fill a year they lack with zeros. The assets of the next year were not all bought in it."""
+    completed = _completed(revenue=sales, net_fixed_assets=assets, total_assets=total, depreciation=[26, 28, 30], ebitda=[195, 230, 270])
+    assert completed["capex"] == spending
+
+
+@pytest.mark.parametrize("line", BALANCE_LINES)
+def test_a_company_that_owned_no_fixed_assets_yet_did_buy_them(line):
+    completed = _completed(net_fixed_assets=[0, 300, 320], depreciation=[0, 28, 30], ebitda=[195, 230, 270], **{line: [-5, 10, 10]})
+    assert completed["capex"] == [None, 328, 50]
+
+
+def test_reported_spending_is_kept_whatever_the_balance_sheet_shows():
+    completed = _completed(net_fixed_assets=[0, 300, 320], total_assets=[0, 800, 850], depreciation=[0, 28, 30], capex=[0, 40, 41])
+    assert completed["capex"] == [0, 40, 41]
+
+
 def test_spending_listed_as_an_outflow_is_shown_as_spending():
     assert completed_accounts({"revenue": [900, 1000, 1100], "capex": [-40.0, -41.0, 42.0]})["capex"] == [40.0, 41.0, 42.0]
 
