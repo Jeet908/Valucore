@@ -172,6 +172,8 @@ def test_a_part_of_the_depreciation_listed_again_is_not_added(name: str) -> None
 
 def test_the_profit_shows_whether_the_first_line_is_the_whole_depreciation() -> None:
     both, more = ["Depreciation and amortisation", 28, 30], ["Depreciation on right-of-use assets", 22, 22]
+    small = ["Depreciation and amortisation", 10, 11]  # it cannot hold the next line
+    assert _table([["Revenue", 1000, 1100], ["Zakat", 3, 4], small, more, ["Profit before tax", 100, 110]]).depreciation == [32, 33]
     assert _read(EQUIPMENT, LEASED, income=[*SALES, EBITDA, both, more, *PROFIT]).depreciation == [50, 52]
     ebit, one_off = ["EBIT", 150, 168], [["Finance costs", 15, 16], ["Exceptional items", 30, 40], ["Profit before tax", 105, 112], ["Tax expense", 26, 28]]
     assert _read(EQUIPMENT, LEASED, income=[*SALES, EBITDA, both, more, ebit, *one_off]).depreciation == [50, 52]
