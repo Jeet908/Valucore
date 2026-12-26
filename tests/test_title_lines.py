@@ -109,7 +109,7 @@ def test_what_the_title_lines_say_about_the_amounts_is_kept(tmp_path, write):
 @pytest.mark.parametrize("write", FORMATS)
 def test_title_lines_do_not_change_the_value(tmp_path, write):
     def valued(titles: list[list]) -> tuple[list[str], float]:
-        base = ModelOrchestrator().run(read_file(write(tmp_path, [*titles, HEADINGS[0], *LINES])), scenarios=["Base"])["Base"]
+        base = ModelOrchestrator().run(read_file(write(tmp_path, [*titles, HEADINGS[0], *LINES, ["Borrowings", 4000, 3500]])), scenarios=["Base"])["Base"]
         return base["model_output"].periods, base["dcf_results"]["price_per_share"]
 
     years, value = valued(TITLES["the name"])

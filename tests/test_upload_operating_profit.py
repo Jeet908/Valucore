@@ -124,7 +124,7 @@ def test_missing_capital_spending_is_not_read_as_none(tmp_path):
     lines = {**SALES, "EBITDA": (200, 220), **CHARGES, **BALANCES}
     history = _read(tmp_path, lines)
     assert history["capex"] == [None, 62.0]  # fixed assets rose by 20 after 42 of depreciation
-    single = {k: v[-1:] for k, v in history.items() if k in ("revenue", "cogs", "ebitda", "net_fixed_assets")}
+    single = {k: v[-1:] for k, v in history.items() if k in ("revenue", "cogs", "ebitda", "net_fixed_assets", "debt")}
     base = ModelOrchestrator().run({**single, "periods": ["FY25A"]})["Base"]
     first = base["model_output"]
     assert -first.cf_cfi[0] == pytest.approx(first.is_depreciation[0] * 1.10)  # replaced, growing with sales

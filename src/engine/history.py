@@ -7,12 +7,15 @@ lines are not enough, it stays missing and the caller decides.
 """
 from __future__ import annotations
 
+from math import isclose
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 Series = List[Optional[float]]
 
-_BALANCES = ("cash", "receivables", "inventory", "net_fixed_assets", "other_assets", "total_assets", "payables", "debt", "other_liabilities",
-             "share_capital", "retained_earnings", "total_equity", "total_liab_equity")
+_OWNED = ("cash", "receivables", "inventory", "net_fixed_assets", "other_assets")
+_OWED = ("payables", "debt", "other_liabilities", "total_liab_equity")
+_BALANCES = (*_OWNED, "total_assets", *_OWED, "share_capital", "retained_earnings", "total_equity")
+_ROUNDING = 0.01  # the share by which rounded lines may miss their total
 
 
 class AccountsIncomplete(ValueError):
@@ -26,6 +29,12 @@ class OperatingProfitNotFound(AccountsIncomplete):
     """No operating profit is reported, and the reported lines are not enough to work it out."""
 
     code = "no_operating_profit"
+
+
+class BalanceSheetNotFound(AccountsIncomplete):
+    """The accounts show what the company earns, but not what it owns and owes."""
+
+    code = "no_balance_sheet"
 
 
 class UnitNotStated(AccountsIncomplete):
@@ -141,6 +150,31 @@ def years_with_balances(hist: Dict[str, Any], width: int) -> List[bool]:
     """Whether each year has a balance sheet. Some files fill a year they lack with zeros, which say nothing about what the company owned."""
     lines = [numbers(hist.get(name), width) for name in _BALANCES]
     return [any(line[year] for line in lines) for year in range(width)]
+
+
+def _shows_what_is_owed(year: Mapping[str, Optional[float]]) -> bool:
+    """Whether a year's lines show what the company owns and what it owes. It owes nothing if the owners' money pays for all it owns."""
+    owned = sum(year[name] or 0.0 for name in _OWNED)
+    if not owned:
+        return False
+    owners = year["total_equity"] or (year["share_capital"] or 0.0) + (year["retained_earnings"] or 0.0)
+    return any(year[name] is not None for name in _OWED) or isclose(owned, owners, rel_tol=_ROUNDING)
+
+
+def require_balance_sheet(hist: Dict[str, Any]) -> None:
+    """Refuse accounts without a balance sheet. The debt, equipment and new spending would count as nil, and the value would be far too high.
+
+    One in any year is enough. Closing stock, share capital or the cash of a cash flow statement can stand beside a profit and loss
+    account, so none of them shows that there is one.
+    """
+    width = len(hist.get("revenue") or [])
+    line = {name: numbers(hist.get(name), width) for name in _BALANCES}
+    if any(_shows_what_is_owed({name: values[year] for name, values in line.items()}) for year in range(width)):
+        return
+    raise BalanceSheetNotFound(
+        "The accounts do not show what the company owns and what it owes, so the company cannot be valued. "
+        "Add its balance sheet to the same file as the profit and loss account."
+    )
 
 
 def _capital_spending(line: Dict[str, Series], has_balances: List[bool]) -> tuple[Series, bool]:

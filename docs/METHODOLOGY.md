@@ -160,6 +160,8 @@ Other income is what a company earns beside its own business: interest, dividend
 
 A missing interest or depreciation line counts as nil only when the file shows no debt or no fixed assets. If the latest year has no operating profit after these steps, the file is refused and the run is not charged, unless the valuer has given an EBITDA margin.
 
+A file must also show what the company owns and what it owes, in at least one year. A profit and loss account alone is refused and the run is not charged, because the missing debt, equipment and capital spending would count as nil. For 25 sets of accounts (December 2026), leaving out the balance sheet and the reported capital spending raised the value by 8% to 248%, and an estimate from the remaining lines was still off by 14% in the middle case. If there is a balance sheet but it lists no fixed assets, the depreciation in the accounts is taken off the operating margin, as what it costs each year to replace what wears out.
+
 Capital spending that is not reported is taken as the change in net fixed assets plus depreciation. A balance sheet with only zeros counts as missing, so the assets of the next year are not taken as bought in it. With one year of accounts it is set to replace each year's depreciation.
 
 Gross profit, profit before tax and profit after tax are worked out in the same way for every year that has the lines they need. A file with no cost-of-sales line in any year is taken to have no such cost.

@@ -81,6 +81,11 @@ def _interest_rate(interest: Sequence[Optional[float]], debt: Sequence[Optional[
 
 def _depreciation(charged: Sequence[Optional[float]], assets: Sequence[Optional[float]], sales: Sequence[Optional[float]]) -> Tuple[float, float, List[str]]:
     """The rate by the rule for listed companies, the share of sales those assets cannot explain, and what a reader should know about both."""
+    if last_reported(assets) is None:
+        cost = _share(charged, sales, 0.0, MARGIN_YEARS)
+        note = (f"The accounts list no fixed assets. The depreciation they charge, {cost:.1%} of sales, is therefore taken off the measured "
+                "operating margin, as what it costs each year to replace what wears out.")
+        return DEFAULT_DEPRECIATION_RATE, cost, [note] if cost else []
     measured, unexplained = yearly_wear(charged, assets, sales)
     notes = []
     if measured is None and any(assets):
