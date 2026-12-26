@@ -34,7 +34,7 @@ def put_reported(ws: Worksheet, row: int, column: int, value: Optional[float], s
     if start is not None and value != start:
         value = start
         ws.cell(row, column).comment = Comment("Not reported for this year. As in the valuation, the last reported "
-                                               "figure is used, or nil if there is none.", "ValuCore")
+                                               "figure is used, or nil if there is none.", "Parvouch")
     if value is not None:
         put(ws, row, column, float(value))
 

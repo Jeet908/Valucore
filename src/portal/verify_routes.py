@@ -1,4 +1,4 @@
-"""Public report verification: anyone holding a ValuCore report can check it, no account needed."""
+"""Public report verification: anyone holding a Parvouch report can check it, no account needed."""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request

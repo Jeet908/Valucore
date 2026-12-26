@@ -54,13 +54,13 @@ def test_brevo_counts_as_configured_without_smtp(monkeypatch):
     assert not mailer.email_delivery_configured()
     monkeypatch.setenv("BREVO_API_KEY", "test-key")
     assert not mailer.email_delivery_configured()  # no sender yet
-    monkeypatch.setenv("EMAIL_FROM", "ValuCore <hello@example.com>")
+    monkeypatch.setenv("EMAIL_FROM", "Parvouch <hello@example.com>")
     assert mailer.email_delivery_configured()
 
 
 def test_brevo_posts_the_message(monkeypatch):
     monkeypatch.setenv("BREVO_API_KEY", "test-key")
-    monkeypatch.setenv("EMAIL_FROM", "ValuCore <hello@example.com>")
+    monkeypatch.setenv("EMAIL_FROM", "Parvouch <hello@example.com>")
     calls = []
     monkeypatch.setattr(mailer.httpx, "post", lambda url, **kw: calls.append((url, kw)) or _Response(201))
 
@@ -70,7 +70,7 @@ def test_brevo_posts_the_message(monkeypatch):
     assert url == mailer.BREVO_SEND_URL
     assert kwargs["headers"]["api-key"] == "test-key"
     assert kwargs["json"] == {
-        "sender": {"email": "hello@example.com", "name": "ValuCore"},
+        "sender": {"email": "hello@example.com", "name": "Parvouch"},
         "to": [{"email": "client@example.com"}],
         "subject": "Verify your email",
         "textContent": "Click the link.",

@@ -131,7 +131,7 @@ export function renderPlans() {
         } else if (plan.key === 'enterprise') {
             tagline.textContent = 'For large firms that need single sign-on and their own branding.';
         } else {
-            tagline.textContent = 'Try ValuCore on a real engagement.';
+            tagline.textContent = 'Try Parvouch on a real engagement.';
         }
         cardHeader.appendChild(tagline);
         card.appendChild(cardHeader);

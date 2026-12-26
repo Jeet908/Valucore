@@ -88,7 +88,7 @@ class ExecutiveMemoGenerator:
         md = f"""# INVESTMENT COMMITTEE MEMORANDUM
 
 **TO:** Investment Committee & Senior Leadership  
-**FROM:** ValuCore automated valuation software  
+**FROM:** Parvouch automated valuation software  
 **DATE:** Automated Valuation Engine Run  
 **SUBJECT:** Valuation & 3-Statement Model: **{meta.name} ({meta.ticker})**  
 

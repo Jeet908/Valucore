@@ -13,7 +13,7 @@ from src.engine.balance_check import BALANCE_TOLERANCE
 
 BALANCE_CHECK = "Balance sheet balances in every year"
 FORMULA_CHECK = "Excel formulas scanned for errors"
-NOT_AN_AUDIT = "These are automatic checks run by the ValuCore software. This is not an audit."
+NOT_AN_AUDIT = "These are automatic checks run by the Parvouch software. This is not an audit."
 IN_A_SENTENCE = {  # when the check did not run, passed, failed
     BALANCE_CHECK: {None: "balance sheet not checked", True: "balance sheet balances in every year",
                     False: "balance sheet does not balance in every year"},

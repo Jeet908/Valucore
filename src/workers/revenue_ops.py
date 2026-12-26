@@ -65,13 +65,13 @@ def run_trial_expiry_and_dunning_cycle(
         period_end = _normalize_utc(sub.current_period_end)
         if sub.status == "past_due":
             notice_kind = "past_due"
-            subject = "Action required: Update payment method for ValuCore"
+            subject = "Action required: Update payment method for Parvouch"
             body = (
                 f"Hello,\n\n"
-                f"Your ValuCore ({sub.plan_key.title()}) subscription payment is currently past due.\n"
+                f"Your Parvouch ({sub.plan_key.title()}) subscription payment is currently past due.\n"
                 f"Please update your billing details at {app_url} to keep uninterrupted access to "
                 f"valuations and API keys.\n\n"
-                f"Regards,\nValuCore Billing"
+                f"Regards,\nParvouch Billing"
             )
         elif (
             sub.status in ("active", "trialing")
@@ -81,13 +81,13 @@ def run_trial_expiry_and_dunning_cycle(
         ):
             days_left = max(1, int((period_end - ref_now).total_seconds() // 86400) + 1)
             notice_kind = "trial_expiring"
-            subject = f"Your ValuCore trial ends in {days_left} day(s)"
+            subject = f"Your Parvouch trial ends in {days_left} day(s)"
             body = (
                 f"Hello,\n\n"
-                f"Your ValuCore trial ({sub.plan_key.title()}) expires in {days_left} day(s) "
+                f"Your Parvouch trial ({sub.plan_key.title()}) expires in {days_left} day(s) "
                 f"on {period_end.strftime('%Y-%m-%d')}.\n"
                 f"Upgrade at {app_url} to retain 8-tab Excel, Vector PDF, PPTX board packs, and API access.\n\n"
-                f"Regards,\nValuCore Team"
+                f"Regards,\nParvouch Team"
             )
 
         if not notice_kind:

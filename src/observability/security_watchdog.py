@@ -87,7 +87,7 @@ class SecurityAndDebugWatchdog:
             try:
                 body = json.dumps(
                     {
-                        "text": f"[{severity}] ValuCore ({env_label}) — {title}: {detail[:240]}",
+                        "text": f"[{severity}] Parvouch ({env_label}) — {title}: {detail[:240]}",
                         "alert_key": alert_key,
                         "severity": severity,
                         "environment": env_label,
@@ -110,7 +110,7 @@ class SecurityAndDebugWatchdog:
                 if email_delivery_configured():
                     send_email(
                         alert_email,
-                        f"[{severity}] ValuCore Watchdog ({env_label}): {title}",
+                        f"[{severity}] Parvouch Watchdog ({env_label}): {title}",
                         f"Severity: {severity}\nEnvironment: {env_label}\nAlert Key: {alert_key}\n\n{detail[:500]}\n",
                     )
                     dispatched = True

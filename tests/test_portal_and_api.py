@@ -25,7 +25,7 @@ def test_portal_routes():
     r1 = client.get("/app")
     assert r1.status_code == 200
     assert "text/html" in r1.headers.get("content-type", "")
-    assert "ValuCore" in r1.text
+    assert "Parvouch" in r1.text
     assert "/api/v1/model/generate-pack" in r1.text
 
     # GET /portal
@@ -114,7 +114,7 @@ def test_wordpress_embed_html():
     embed_path = Path("src/portal/wordpress_saaslauncher_embed.html")
     assert embed_path.exists()
     content = embed_path.read_text(encoding="utf-8")
-    assert "ValuCore" in content
+    assert "Parvouch" in content
     assert "/api/v1/model/generate-pack" in content
     assert "valucore.onrender.com" in content
     assert "valucore.onrender.com" in content

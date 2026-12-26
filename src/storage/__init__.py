@@ -1,1 +1,1 @@
-"""Storage package for ValuCore."""
+"""Storage package for Parvouch."""

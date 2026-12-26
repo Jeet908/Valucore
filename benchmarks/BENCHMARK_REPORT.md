@@ -10,7 +10,7 @@
 
 The benchmark builds a model for one sample company under each of **India Ind AS / Schedule III**, **US GAAP** and **UK / EU IFRS**, and runs the six accounting checks on it. The LLM column holds example figures typed into the script: no LLM was run.
 
-| Measure | ValuCore Engine | Generic LLM (example figures, not measured) |
+| Measure | Parvouch Engine | Generic LLM (example figures, not measured) |
 | :--- | :---: | :---: |
 | **Balance Sheet Max Discrepancy** | `0.000000e+00` | `~0.185` |
 | **Accounting checks passed** | 18 of 18 | 5 of 18 |
@@ -93,4 +93,4 @@ python benchmarks/run_benchmark.py
 The report and raw data are output to `benchmarks/BENCHMARK_REPORT.md` and `benchmarks/benchmark_results.json`.
 
 ---
-ValuCore &middot; Quantitative Financial Engineering & Sovereign Financial Intelligence
+Parvouch &middot; Quantitative Financial Engineering & Sovereign Financial Intelligence

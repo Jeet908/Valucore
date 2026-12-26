@@ -40,7 +40,7 @@ def outbox(monkeypatch) -> list[dict]:
     """Email is set up, and every message is caught here instead of being sent."""
     messages: list[dict] = []
     monkeypatch.setenv("BREVO_API_KEY", "test-key")
-    monkeypatch.setenv("EMAIL_FROM", "ValuCore <site@valucore.example>")
+    monkeypatch.setenv("EMAIL_FROM", "Parvouch <site@valucore.example>")
     monkeypatch.setenv("PUBLIC_SUPPORT_EMAIL", "owner@valucore.example")
     monkeypatch.setattr(mailer.httpx, "post", lambda _url, **sent: messages.append(sent["json"]) or _Answer(201))
     monkeypatch.setattr(mailer, "sleep", lambda _seconds: None)

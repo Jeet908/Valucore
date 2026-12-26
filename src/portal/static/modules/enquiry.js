@@ -10,7 +10,7 @@ const WORDS = Object.freeze({
         badge: '14-day pilot',
         terms: 'No commitment',
         title: 'Book a pilot for your firm',
-        intro: 'Try ValuCore on your own engagements for 14 days. Tell us about your firm and we will reply by email to set it up.',
+        intro: 'Try Parvouch on your own engagements for 14 days. Tell us about your firm and we will reply by email to set it up.',
         next: 'to set up your pilot',
     }),
     quote: Object.freeze({

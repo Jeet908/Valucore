@@ -162,8 +162,8 @@ def invite_member(
         try:
             send_email(
                 email,
-                "You've been invited to a firm on ValuCore",
-                f"{auth.user.email} invited you to join their firm on ValuCore.\n\n"
+                "You've been invited to a firm on Parvouch",
+                f"{auth.user.email} invited you to join their firm on Parvouch.\n\n"
                 f"Sign in or create an account with this email, then open this link. It expires in 7 days:\n\n{link}\n",
             )
             emailed = True

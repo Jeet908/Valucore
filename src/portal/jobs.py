@@ -907,7 +907,7 @@ def verify_audit_ledger_by_hash(
         return {
             "verified": False,
             "query_hash": target_hash,
-            "message": "No record has this fingerprint. The file may have been changed, or it was not made by ValuCore.",
+            "message": "No record has this fingerprint. The file may have been changed, or it was not made by Parvouch (formerly ValuCore).",
         }
 
     manifest = json.loads(entry.lineage_manifest_json or "{}")

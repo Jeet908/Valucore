@@ -33,7 +33,7 @@ def test_dcf_page_is_served_and_listed():
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is not installed")
 def test_dcf_calculator_matches_the_engine():
-    """The browser calculator must give the same answer as ValuCore's own DCF engine."""
+    """The browser calculator must give the same answer as Parvouch's own DCF engine."""
     from src.engine.dcf import DCFEngine
 
     out = subprocess.run(  # nosec B603 - fixed arguments, no user input

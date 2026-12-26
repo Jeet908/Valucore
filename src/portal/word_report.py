@@ -31,7 +31,7 @@ LIMITING_CONDITIONS = (
     "certificate and was not audited by the preparer of this report.",
     "Projections are estimates of future performance; actual results will differ and the differences may be material.",
     "The value is stated as at the valuation date and for the stated purpose only, and should not be used for any other purpose.",
-    "This draft was generated with ValuCore. The registered valuer is responsible for reviewing the assumptions, "
+    "This draft was generated with Parvouch. The registered valuer is responsible for reviewing the assumptions, "
     "applying professional judgement and issuing the final report.",
 )
 
@@ -99,8 +99,8 @@ def _table(doc: Document, rows: list[tuple[str, str]], header: tuple[str, str] |
 
 
 def _heading(doc: Document, text: str) -> None:
-    number = getattr(doc, "_valucore_section", 0) + 1
-    doc._valucore_section = number
+    number = getattr(doc, "_section_number", 0) + 1
+    doc._section_number = number
     heading = doc.add_heading(f"{number}. {text}", level=1)
     for run in heading.runs:
         run.font.color.rgb = BRAND_GREEN
@@ -115,7 +115,7 @@ def _cover(doc: Document, company: Mapping[str, Any], generated: str, purpose: R
     run.font.size = Pt(18)
     note = doc.add_paragraph()
     note_run = note.add_run(
-        f"Draft prepared with ValuCore on {generated}. For review, completion and signature by the registered valuer."
+        f"Draft prepared with Parvouch on {generated}. For review, completion and signature by the registered valuer."
     )
     note_run.font.color.rgb = MUTED
     note_run.italic = True

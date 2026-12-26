@@ -1,5 +1,5 @@
 /**
- * Simple five-year FCFF DCF for a private company, matching ValuCore's engine
+ * Simple five-year FCFF DCF for a private company, matching Parvouch's engine
  * conventions: end-of-year discounting, CAPM cost of equity, after-tax cost of
  * debt, Gordon-growth terminal value. Pure functions; no DOM.
  *

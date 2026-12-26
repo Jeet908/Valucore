@@ -1,5 +1,5 @@
 """
-src/portal/datalake_routes.py — FastAPI Router for the ValuCore Institutional Data Lake.
+src/portal/datalake_routes.py — FastAPI Router for the Parvouch Institutional Data Lake.
 Exposes paginated search & filtering across Global Banks, Fortune/Global 500, Top 100,
 and Big-4 Private Advisory Benchmarks, plus on-demand entity hydration.
 """

@@ -84,7 +84,7 @@ class DataLakeCatalog:
                     sub_industry=str(item.get("sub_industry", "")),
                     universe_tags=tags,
                     market_cap_usd=float(item.get("market_cap_usd") or 0.0) or None,
-                    data_source="ValuCore Top 100 Champions",
+                    data_source="Parvouch Top 100 Champions",
                 )
                 entities[entity_id] = ent
                 ticker_index[ticker.upper()] = entity_id
