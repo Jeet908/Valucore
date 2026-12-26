@@ -10,8 +10,7 @@ from src.ingestion import market_universe as universe_module
 from src.ingestion import yahoo_quote
 from src.ingestion.live_web_scraper import LiveWebScraper
 from src.ingestion.yahoo_quote import fetch_quote_info
-
-REAL_SYNC_IN_BACKGROUND = universe_module.MarketUniverseManager.sync_in_background
+from tests.conftest import REAL_SYNC_IN_BACKGROUND
 
 
 class RefusedStock:

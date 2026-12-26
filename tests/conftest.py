@@ -12,6 +12,7 @@ import os
 import shutil
 import tempfile
 from pathlib import Path
+from typing import Iterator
 
 import pytest
 
@@ -38,12 +39,29 @@ for _email_var in ("BREVO_API_KEY", "EMAIL_FROM", "SMTP_HOST", "SMTP_FROM", "SMT
 
 atexit.register(shutil.rmtree, _RUN_DIR, ignore_errors=True)
 
+from src.ingestion.market_universe import MarketUniverseManager  # noqa: E402  (reads the folders set above)
 
-@pytest.fixture(autouse=True)
-def _offline_filings(request, monkeypatch):
-    """Serve fixed fixture filings and bank quotes in place of Yahoo Finance; any other ticker is offline."""
+# app.py starts the daily refresh of market values in the background as soon as a test file imports it. It would
+# ask Yahoo Finance for one company after another while other tests run, so it is off for the whole run.
+REAL_SYNC_IN_BACKGROUND = MarketUniverseManager.sync_in_background
+MarketUniverseManager.sync_in_background = lambda self: False
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _offline_filings(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Serve fixed fixture filings and bank quotes in place of Yahoo Finance; any other ticker is offline.
+
+    It covers a whole test file, so that the fixtures its tests share are offline as well.
+    """
     if request.module.__name__.endswith("test_live_web_scraper"):
-        return  # exercises the real extractor against its own fake yfinance
+        yield  # exercises the real extractor against its own fake yfinance
+        return
+    with pytest.MonkeyPatch.context() as patch:
+        _serve_fixtures(patch)
+        yield
+
+
+def _serve_fixtures(patch: pytest.MonkeyPatch) -> None:
     import json
 
     from src.ingestion.live_web_scraper import LiveWebScraper
@@ -56,19 +74,15 @@ def _offline_filings(request, monkeypatch):
         company = LiveWebScraper._synthesize_canonical_company({**candidate, **fixtures[candidate["ticker"]]})
         return {**company, "data_source": "Test fixture"}
 
-    monkeypatch.setattr(LiveWebScraper, "_extract_live_company", staticmethod(fake_extract))
+    patch.setattr(LiveWebScraper, "_extract_live_company", staticmethod(fake_extract))
 
     from src.datalake.hydrator import EntityHydrator
     from src.ingestion import market_beta
-    from src.ingestion.market_universe import MarketUniverseManager
 
-    monkeypatch.setattr(market_beta, "measure_beta", lambda symbol, stock=None: None)
-
-    monkeypatch.setattr(MarketUniverseManager, "sync_in_background", lambda self: False)
-
-    monkeypatch.setattr(EntityHydrator, "_fetch_quote_info",
-                        staticmethod(lambda ticker: {"currentPrice": 40.0, "sharesOutstanding": 5e9}))
+    patch.setattr(market_beta, "measure_beta", lambda symbol, stock=None: None)
+    patch.setattr(EntityHydrator, "_fetch_quote_info",
+                  staticmethod(lambda ticker: {"currentPrice": 40.0, "sharesOutstanding": 5e9}))
     # A made-up bank earning about 12% on equity, in the shape read_bank_accounts returns.
     bank_accounts = (PROJECT_ROOT / "tests" / "fixtures" / "bank_accounts.json").read_text(encoding="utf-8")
-    monkeypatch.setattr(EntityHydrator, "_fetch_bank_accounts",
-                        staticmethod(lambda ticker, scale: json.loads(bank_accounts)))
+    patch.setattr(EntityHydrator, "_fetch_bank_accounts",
+                  staticmethod(lambda ticker, scale: json.loads(bank_accounts)))
