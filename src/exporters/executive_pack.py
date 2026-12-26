@@ -675,7 +675,7 @@ class ExecutivePackCompiler:
         )
         header_right = Paragraph(
             f"<div align='right'><font size='8' color='#64748B'>Valuation Date: <b>{_xml_escape(val_date)}</b></font><br/>"
-            f"<font size='10' color='#059669'><b>ValuCore Analytics</b></font><br/>"
+            f"<font size='10' color='#059669'><b>Parvouch Analytics</b></font><br/>"
             f"<font size='7.5' color='#64748B'>Institutional Valuation Platform</font></div>",
             subtitle_style,
         )
@@ -1232,7 +1232,7 @@ class ExecutivePackCompiler:
         bg.line.fill.background()
         return slide
 
-    def _add_slide_header(self, slide, title: str, category: str = "VALUCORE VALUATION PLATFORM", subtitle: Optional[str] = None):
+    def _add_slide_header(self, slide, title: str, category: str = "PARVOUCH VALUATION PLATFORM", subtitle: Optional[str] = None):
         # Category pill text
         cat_box = slide.shapes.add_textbox(Inches(0.8), Inches(0.4), Inches(11.7), Inches(0.3))
         tf_cat = cat_box.text_frame
@@ -1343,7 +1343,7 @@ class ExecutivePackCompiler:
         # Top Badge
         badge = slide.shapes.add_textbox(Inches(1.0), Inches(1.0), Inches(11.3), Inches(0.4))
         p_b = badge.text_frame.paragraphs[0]
-        p_b.text = "VALUCORE ANALYTICS  |  INSTITUTIONAL VALUATION PLATFORM"
+        p_b.text = "PARVOUCH ANALYTICS  |  INSTITUTIONAL VALUATION PLATFORM"
         p_b.font.size = Pt(9.5)
         p_b.font.bold = True
         p_b.font.color.rgb = PPTX_BLUE
@@ -1893,7 +1893,7 @@ class ExecutivePackCompiler:
             ("The Excel model, the PDF report and these slides are built from the same results.", 11, False, PPTX_TEXT_MUTED),
             ("The certificate ID is a fingerprint (SHA-256) of the source figures and the results. If either changes, "
              "so does the ID.", 11, False, PPTX_TEXT_MUTED),
-            (f"Checked by the ValuCore software on {checked_at}. No auditor has examined these figures.", 11, False,
+            (f"Checked by the Parvouch software on {checked_at}. No auditor has examined these figures.", 11, False,
              PPTX_TEXT_MUTED),
             (f"Certificate ID: {issued}  |  Points to review: {flagged}  |  Verify a copy: {verify_address()}", 10, False,
              PPTX_TEXT_MUTED),

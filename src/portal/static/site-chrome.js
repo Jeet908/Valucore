@@ -1,4 +1,4 @@
-// ValuCore public pages: the small-screen menu, and a calculator answer that
+// Parvouch public pages: the small-screen menu, and a calculator answer that
 // reacts to edits and follows you down the form. No dependencies. Without
 // scripting the footer still carries every link.
 

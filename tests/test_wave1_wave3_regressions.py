@@ -153,12 +153,12 @@ def test_wave2_formula_injection_formula_checker_and_audit_authenticity(tmp_path
 
 
 def test_wave3_security_cors_csp_legal_and_csrf(monkeypatch: pytest.MonkeyPatch):
-    """Verify ValuCore health/legal pages, CSP unpkg style-src, CORS Vary/403, and CSRF hardening."""
+    """Verify Parvouch health/legal pages, CSP unpkg style-src, CORS Vary/403, and CSRF hardening."""
     client = TestClient(app)
 
     health = client.get("/api/v1/health")
     assert health.status_code == 200
-    assert health.json()["service"] == "ValuCore Analytics"
+    assert health.json()["service"] == "Parvouch Analytics"
     assert "https://unpkg.com" in health.headers.get("content-security-policy", "")
     assert "form-action 'self'" in health.headers.get("content-security-policy", "")
 

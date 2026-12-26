@@ -282,7 +282,7 @@ async def create_checkout(
             return {
                 "key_id": key_id,
                 "subscription_id": current_subscription.provider_subscription_id,
-                "name": "ValuCore",
+                "name": "Parvouch",
                 "description": f"{plan['name']} monthly subscription",
                 "plan_key": payload.plan_key,
                 "amount_paise": plan["price_paise"],
@@ -332,7 +332,7 @@ async def create_checkout(
     return {
         "key_id": os.environ["RAZORPAY_KEY_ID"],
         "subscription_id": provider_id,
-        "name": "ValuCore",
+        "name": "Parvouch",
         "description": f"{plan['name']} monthly subscription",
         "plan_key": payload.plan_key,
         "amount_paise": plan["price_paise"],

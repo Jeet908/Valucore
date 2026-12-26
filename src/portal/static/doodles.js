@@ -1,4 +1,4 @@
-// ValuCore doodles for every page except the home page (which runs landing.js):
+// Parvouch doodles for every page except the home page (which runs landing.js):
 // measure each hand-drawn stroke, draw it in when it scrolls into view, and
 // mark the top bar once the page has scrolled. No dependencies. Without
 // scripting the strokes simply show; reduced motion is handled in CSS.

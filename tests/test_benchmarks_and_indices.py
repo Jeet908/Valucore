@@ -124,7 +124,7 @@ def test_old_index_pages_redirect_to_the_app():
     portal_resp = client.get("/indices", follow_redirects=True)
     assert portal_resp.status_code == 200
     assert "Value any company in under a minute." in re.sub(r"<[^>]+>", "", portal_resp.text)
-    assert "ValuCore" in portal_resp.text
+    assert "Parvouch" in portal_resp.text
 
 
 def test_private_api_gives_no_cross_site_access():

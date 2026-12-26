@@ -1,4 +1,4 @@
-// ValuCore landing: the hero "machine" (trial balance in, balanced valuation out),
+// Parvouch landing: the hero "machine" (trial balance in, balanced valuation out),
 // drawn doodle strokes, scroll reveals. No dependencies; respects prefers-reduced-motion.
 
 const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

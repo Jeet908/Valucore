@@ -164,7 +164,7 @@ DOWNLOADS:
 These are automatic checks run by the software, not an audit of the accounts.
 
 Sincerely,
-ValuCore
+Parvouch
 """
     try:
         send_email(recipient, subject, body)

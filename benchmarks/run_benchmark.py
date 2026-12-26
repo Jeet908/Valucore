@@ -227,7 +227,7 @@ def _generate_markdown_report(data: Dict[str, Any]) -> str:
         "",
         "The benchmark builds a model for one sample company under each of **India Ind AS / Schedule III**, **US GAAP** and **UK / EU IFRS**, and runs the six accounting checks on it. The LLM column holds example figures typed into the script: no LLM was run.",
         "",
-        "| Measure | ValuCore Engine | Generic LLM (example figures, not measured) |",
+        "| Measure | Parvouch Engine | Generic LLM (example figures, not measured) |",
         "| :--- | :---: | :---: |",
         f"| **Balance Sheet Max Discrepancy** | `{det['max_balance_sheet_error']:.6e}` | `~{llm['max_balance_sheet_error']:.3f}` |",
         f"| **Accounting checks passed** | {det['invariants_passed']} of {det['total_invariants']} | {llm['invariants_passed']} of {llm['total_invariants']} |",
@@ -288,7 +288,7 @@ def _generate_markdown_report(data: Dict[str, Any]) -> str:
         "The report and raw data are output to `benchmarks/BENCHMARK_REPORT.md` and `benchmarks/benchmark_results.json`.",
         "",
         "---",
-        "ValuCore &middot; Quantitative Financial Engineering & Sovereign Financial Intelligence",
+        "Parvouch &middot; Quantitative Financial Engineering & Sovereign Financial Intelligence",
     ])
 
     return "\n".join(lines)
@@ -305,7 +305,7 @@ def print_cli_summary(data: Dict[str, Any]) -> None:
     print(f" Timestamp (UTC) : {data['benchmark_timestamp_utc']}")
     print(f" Regimes Tested  : {summary['regimes_tested_count']} (Ind AS, US GAAP, UK/EU IFRS)")
     print("-" * 76)
-    print(f" {'METRIC':<36} | {'VALUCORE':<20} | {'GENERIC LLM (EXAMPLE)'}")
+    print(f" {'METRIC':<36} | {'PARVOUCH':<20} | {'GENERIC LLM (EXAMPLE)'}")
     print("-" * 76)
     print(f" {'Balance Sheet Max Error':<36} | {det['max_balance_sheet_error']:<20.6e} | ~{llm['max_balance_sheet_error']:.3f}")
     print(f" {'Accounting Checks Passed':<36} | {det['accounting_invariant_pass_rate_pct']:<19.1f}% | {llm['accounting_invariant_pass_rate_pct']:.1f}%")

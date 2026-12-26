@@ -1,6 +1,6 @@
 """
 Regression tests for:
-1. ValuCore Institutional Data Lake (Big-4 private advisory benchmarks, Global Banks, Fortune/Global 500)
+1. Parvouch Institutional Data Lake (Big-4 private advisory benchmarks, Global Banks, Fortune/Global 500)
 2. Zero-COGS / Debt-free 3-statement & executive memo invariants
 3. Upload Pipeline Hardening (formatted numbers, regex collision fixes, Trial Balance CSV,
    multi-sheet Excel, JSON array routing, and 0-byte empty file rejection)

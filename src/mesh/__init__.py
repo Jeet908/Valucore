@@ -1,5 +1,5 @@
 """
-Mesh package for ValuCore financial engine.
+Mesh package for Parvouch financial engine.
 """
 
 from src.mesh.regulatory_mesh import (

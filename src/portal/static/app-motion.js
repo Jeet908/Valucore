@@ -1,4 +1,4 @@
-// ValuCore app: scroll progress, panel reveals and hand-drawn doodles.
+// Parvouch app: scroll progress, panel reveals and hand-drawn doodles.
 // Purely decorative; no dependencies; respects prefers-reduced-motion.
 
 const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

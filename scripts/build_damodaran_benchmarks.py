@@ -35,7 +35,7 @@ TIMEOUT_SECONDS = 60
 DAYS_PER_YEAR = 365.0
 KINDS = ("margin", "EVA", "wcdata", "vebitda", "ps")
 
-# ValuCore region -> (file suffix, Damodaran's own name for the sample).
+# Parvouch region -> (file suffix, Damodaran's own name for the sample).
 REGIONS: Dict[str, tuple[str, str]] = {
     "US": ("", "US companies"),
     "INDIA": ("India", "India"),
@@ -162,7 +162,7 @@ def build_region(folder: Path, suffix: str) -> Dict[str, Any]:
         cogs = mrow.get("cogs_to_sales")
         dso = _days(wrow.get("ar_to_sales"))
         # Inventory and payables are reported against sales; restate them on COGS,
-        # the basis ValuCore uses for the client's own DIO and DPO.
+        # the basis Parvouch uses for the client's own DIO and DPO.
         dio = _days(wrow.get("inventory_to_sales"), cogs)
         dpo = _days(wrow.get("ap_to_sales"), cogs)
         ccc = round(dso + dio - dpo, 1) if None not in (dso, dio, dpo) else None

@@ -1,4 +1,4 @@
-// ValuCore app: one view at a time (Value, Integrations, API, Plans).
+// Parvouch app: one view at a time (Value, Integrations, API, Plans).
 // Sections keep their ids and wiring; this only decides which ones are shown.
 // The view follows the URL hash, so /app#pricing and existing links still land.
 

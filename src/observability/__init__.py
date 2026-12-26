@@ -1,5 +1,5 @@
 """
-Observability package for ValuCore financial engine.
+Observability package for Parvouch financial engine.
 """
 
 from src.observability.telemetry import (

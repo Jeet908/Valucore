@@ -22,7 +22,7 @@ SCOPE_NOTE = (
 
 def verify_address() -> str:
     base = (os.environ.get("PUBLIC_APP_URL") or "").strip().rstrip("/")
-    return f"{base}/verify" if base else "the /verify page on the ValuCore site"
+    return f"{base}/verify" if base else "the /verify page on the Parvouch site"
 
 
 def source_label_for(company: Mapping[str, Any]) -> str:

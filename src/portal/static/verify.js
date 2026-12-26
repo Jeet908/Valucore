@@ -1,13 +1,13 @@
-// ValuCore public verify page. The chosen file is hashed in the browser with
+// Parvouch public verify page. The chosen file is hashed in the browser with
 // Web Crypto; only its SHA-256 is sent. Results are written with textContent.
 
 const MAX_FILE_BYTES = 200 * 1024 * 1024;
 const SHA256 = /^[0-9a-f]{64}$/;
 const RESULT_TEXT = {
-    file: { title: "Genuine and unchanged", sub: "This exact file was issued by ValuCore." },
+    file: { title: "Genuine and unchanged", sub: "This exact file was issued by Parvouch (formerly ValuCore)." },
     certificate: {
         title: "Certificate recognised",
-        sub: "ValuCore issued a report with this certificate ID. No file was checked: to confirm a copy is unchanged, drop the file itself above.",
+        sub: "Parvouch (formerly ValuCore) issued a report with this certificate ID. No file was checked: to confirm a copy is unchanged, drop the file itself above.",
     },
 };
 const NOTE_TEXT = {
@@ -29,7 +29,7 @@ function toHex(buffer) {
 }
 
 async function fingerprint(file) {
-    if (file.size > MAX_FILE_BYTES) throw new Error("That file is larger than 200 MB, which no ValuCore report is.");
+    if (file.size > MAX_FILE_BYTES) throw new Error("That file is larger than 200 MB, which no Parvouch report is.");
     if (!window.crypto?.subtle) throw new Error("This browser can’t work out a fingerprint here. Enter the certificate ID instead.");
     return toHex(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()));
 }
@@ -78,8 +78,8 @@ function render(data, checked, fileName) {
     } else {
         document.getElementById("result-title").textContent = "No match";
         document.getElementById("result-sub").textContent = fileName
-            ? "ValuCore has no record of this exact file. If it was edited, even re-saved, its fingerprint changes. Ask for the original, or check the certificate ID from its annexure."
-            : "ValuCore has no record of this certificate ID. Check it was copied in full.";
+            ? "Parvouch has no record of this exact file. If it was edited, even re-saved, its fingerprint changes. Ask for the original, or check the certificate ID from its annexure."
+            : "Parvouch has no record of this certificate ID. Check it was copied in full.";
     }
     row(rows, fileName ? "Fingerprint of your file" : "ID checked", checked, true);
     result.hidden = false;

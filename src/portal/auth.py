@@ -112,11 +112,11 @@ def _token_is_expired(token: EmailToken) -> bool:
 
 def _send_token_email(request: Request, user: User, token: str, purpose: str) -> None:
     if purpose == "verify_email":
-        subject = "Verify your ValuCore email"
+        subject = "Verify your Parvouch email"
         link = f"{_public_base_url(request)}/app?verify_email={token}"
         body = f"Confirm your email address using this link. It expires in 24 hours:\n\n{link}\n"
     else:
-        subject = "Reset your ValuCore password"
+        subject = "Reset your Parvouch password"
         link = f"{_public_base_url(request)}/app?reset_password={token}"
         body = f"Reset your password using this link. It expires in 24 hours:\n\n{link}\n"
     send_email(user.email, subject, body)
@@ -165,7 +165,7 @@ def register(
         summary = account_summary(db, user)
         summary["csrf_token"] = request.session["csrf_token"]
         summary["status"] = "accepted"
-        summary["message"] = "Account created and signed in successfully. Welcome to ValuCore!"
+        summary["message"] = "Account created and signed in successfully. Welcome to Parvouch!"
         return summary
 
     _public_base_url(request)

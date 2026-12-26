@@ -1,5 +1,5 @@
 """
-src/datalake/schemas.py — Canonical Pydantic v2 contracts for the ValuCore Institutional Data Lake.
+src/datalake/schemas.py — Canonical Pydantic v2 contracts for the Parvouch Institutional Data Lake.
 Covers Public Equities (Top 100 / Fortune 500 / Global 500), Global Banks (G-SIBs & Regional Majors),
 and Private Advisory Benchmarks (Big-4 Partnerships with ticker=None, is_public=False).
 """
@@ -54,7 +54,7 @@ class UniverseEntity(BaseModel):
     advisory_profile: Optional[Dict[str, Any]] = None
     hydration_status: str = "seeded"
     last_hydrated_at: Optional[datetime] = None
-    data_source: str = "ValuCore Institutional Data Lake"
+    data_source: str = "Parvouch Institutional Data Lake"
 
     @model_validator(mode="after")
     def _enforce_private_partnership_invariants(self) -> "UniverseEntity":

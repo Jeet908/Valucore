@@ -1,1 +1,1 @@
-"""Celery workers package for ValuCore."""
+"""Celery workers package for Parvouch."""

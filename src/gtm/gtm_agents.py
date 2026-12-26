@@ -145,7 +145,7 @@ class OutreachComposerAgent:
             subject = f"Balance check on one anonymized {firm.name} trial balance"
             body = (
                 f"Hi {firm.decision_maker_title} team at {firm.name},\n\n"
-                f"For {firm.segment} mandates ({firm.pain_angle}), ValuCore converts raw "
+                f"For {firm.segment} mandates ({firm.pain_angle}), Parvouch converts raw "
                 f"TallyPrime, Zoho Books, QBO, Xero, or NetSuite trial balances into a synchronized "
                 f"8-tab live-formula Excel (.xlsx), PDF report, PPTX deck, and IC Memo in <30s.\n\n"
                 f"What a run on our sample company gives:\n"
@@ -155,7 +155,7 @@ class OutreachComposerAgent:
                 f"Complimentary Benchmark Offer: Reply with one anonymized .xlsx trial balance (company name removed) "
                 f"and we will return the full 4-file pack within 24 hours—or test 1 free run at {app_url}.\n\n"
                 f"To opt out of future notes, simply reply with 'unsubscribe'.\n\n"
-                f"Regards,\nValuCore Team"
+                f"Regards,\nParvouch Team"
             )
             messages.append(
                 {

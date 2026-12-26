@@ -314,7 +314,7 @@ export async function submitCredentials(event) {
                 if (typeof window._renderPlans === 'function') {
                     window._renderPlans();
                 }
-                showToast('Account created and verified! Welcome to ValuCore.', 'success');
+                showToast('Account created and verified! Welcome to Parvouch.', 'success');
             } else {
                 setAuthFeedback(res.message || 'Account created. Check your email to verify the address, then sign in.');
                 setAuthMode('login');
