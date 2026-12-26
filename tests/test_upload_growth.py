@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Dict, List, Sequence
+from typing import Any, Dict, List, Optional, Sequence
 
 import pytest
 
+from src.engine.drivers import DEFAULT_GROWTH, DriverCalibrator
 from src.engine.orchestrator import ModelOrchestrator
 from src.ingestion.sales_forecast import MAX_START
 from tests.made_files import read_file, workbook
@@ -41,6 +42,31 @@ def test_growth_within_the_limit_is_used_as_measured(tmp_path: Path, sales: tupl
     result = _run(tmp_path, sales)
     assert result["Base"]["drivers"].revenue_growth == pytest.approx(growth)
     assert _growth_notes(result) == []
+
+
+@pytest.mark.parametrize("sales, growth", [((0, 100, 120), 0.2), ((0, 0, 100, 120), 0.2), ((0, 100, 90, 81), -0.1), ((0, 100, 0, 144), 0.2)])
+def test_growth_is_measured_from_the_first_year_with_sales(tmp_path: Path, sales: tuple, growth: float) -> None:
+    result = _run(tmp_path, sales)
+    assert result["Base"]["drivers"].revenue_growth == result["Base"]["drivers"].revenue_cagr == pytest.approx(growth)
+    assert not any("measured" in note and "growth" in note for note in result["Base"]["model_notes"])
+
+
+def test_the_limit_applies_after_a_year_without_sales_too(tmp_path: Path) -> None:
+    result = _run(tmp_path, (0, 7, 182))
+    assert result["Base"]["drivers"].revenue_growth == MAX_START
+    assert _growth_notes(result)[0].startswith("Sales grew 2,500.0% a year in the accounts.")
+
+
+@pytest.mark.parametrize("sales", [[None, 0, 100, 120], [-5, 100, 120], [0, 100, None, 144]], ids=["blank, then nil", "returns only", "a gap"])
+def test_years_without_figures_do_not_count_as_the_first_year(sales: List[Optional[float]]) -> None:
+    assert DriverCalibrator().calibrate({"revenue": sales}).revenue_growth == pytest.approx(0.2)
+
+
+@pytest.mark.parametrize("sales", [[182], [0, 182], [182, 0], [0, 0], [None, None]])
+def test_with_sales_in_one_year_at_most_the_assumed_growth_is_named(sales: List[Optional[float]]) -> None:
+    drivers = DriverCalibrator().calibrate({"revenue": sales})
+    assert drivers.revenue_growth == DEFAULT_GROWTH
+    assert "Revenue growth cannot be measured from the accounts: 10% a year is assumed." in drivers.notes
 
 
 def test_the_reports_say_what_was_measured_and_what_is_used(tmp_path: Path) -> None:
