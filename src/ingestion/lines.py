@@ -59,6 +59,11 @@ def adds_up(total: Series, parts: Series) -> bool:
     return any(total) and all(map(close, total, parts))
 
 
+def is_given_above(amounts: Series, above: Sequence[Series]) -> bool:
+    """Whether a line above gives the same amounts in several years. In a single year two amounts may be the same by chance."""
+    return sum(bool(amount) for amount in amounts) > 1 and amounts in above
+
+
 def _parts_beside(place: int, rows: Sequence[Line], lines: Collection[int]) -> range:
     """The lines directly below or above this one that add up to it. Empty when none do."""
     total = rows[place][1]

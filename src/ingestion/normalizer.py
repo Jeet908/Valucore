@@ -7,14 +7,16 @@ from __future__ import annotations
 
 import re
 from functools import lru_cache
-from typing import Any, Dict, FrozenSet, List, Optional
+from typing import Any, Dict, FrozenSet, List, Mapping, Optional
 
 import pandas as pd
 from pydantic import BaseModel, Field
 
 from src.ingestion.cash import cash_held, names_cash_held
 from src.ingestion.coa_agent import CoAMappingAgent
+from src.ingestion.depreciation import charge_for_the_year
 from src.ingestion.intangibles import mentions_intangibles, names_equipment, names_intangibles
+from src.ingestion.leased import includes_leased_assets, names_leased_assets, names_rented_assets, starts_with_leased_assets, with_operating_leases_named
 from src.ingestion.lines import Line, Series, add_rows, is_measure, plain_name, without_parts
 from src.ingestion.original_cost import at_net_figures, without_what_was_taken_off
 from src.ingestion.sales import lowers_sales, names_sales, sales_of
@@ -261,7 +263,9 @@ def fields_named(label: str) -> FrozenSet[str]:
     bills = {"payables"} & possible if owed_to_small_firms(label) else set()
     held = {"cash"} & possible if names_cash_held(label) else set()
     found = {field for field in possible if _any(_ROW_PATTERNS[field], name) and not _any(_ROW_EXCLUSIONS.get(field, []), name)}
-    if "net_fixed_assets" in possible and names_intangibles(label):
+    if starts_with_leased_assets(label):
+        found = found - {"debt"} | ({"other_assets"} & possible if names_rented_assets(label) else set())
+    if "net_fixed_assets" in possible and (names_intangibles(label) or names_leased_assets(label)):
         found = found - {"other_assets"} | {"net_fixed_assets"}
     return sales | bills | held | found
 
@@ -410,19 +414,30 @@ def _payables_of(rows: List[Line]) -> Optional[Series]:
 
 
 def _fixed_assets_of(rows: List[Line]) -> Optional[Series]:
-    """Equipment and bought intangibles added together, or else the line that gives both. None when there are neither."""
+    """Equipment, bought intangibles and leased assets added together, whether a file gives them on one line or on several. None when there are none."""
     sheet = _balance_sheet(rows)
     lines = [place for place, (label, _) in enumerate(sheet) if "net_fixed_assets" in fields_named(label)]
     bought = [place for place in lines if names_intangibles(sheet[place][0])]
-    intangibles = add_rows([sheet[place][1] for place in without_parts(bought, sheet)], 0)
-    others = [sheet[place] for place in lines if place not in bought]
-    equipment = [(label, values) for label, values in others if not mentions_intangibles(label)]
-    if intangibles and equipment:
-        # "Fixed assets" may be the total of the equipment and the intangibles beside it.
-        owned = next((values for label, values in equipment if names_equipment(label)), equipment[0][1])
-        return [None if amount is None else amount + (added or 0.0) for amount, added in zip(owned, intangibles)]
-    both = next((values for label, values in others if mentions_intangibles(label)), None)
-    return both or (equipment[0][1] if equipment else intangibles or None)
+    leased = [place for place in lines if place not in bought and names_leased_assets(without_what_was_taken_off(sheet[place][0]))]
+    others = [place for place in lines if place not in [*bought, *leased]]
+    equipment = [place for place in others if not mentions_intangibles(sheet[place][0])]
+    both = [place for place in others if place not in equipment]
+    beside = [*(bought if equipment or not both else []), *leased]
+    owned = both if both and not (bought and equipment) else equipment
+    if beside:  # "Fixed assets" may be the total of the equipment and the other assets beside it
+        owned = [place for place in owned if names_equipment(sheet[place][0])] or owned
+    if owned and includes_leased_assets(sheet[owned[0]][0]):
+        beside = [place for place in beside if place not in leased]
+    counted = without_parts(sorted([*owned[:1], *beside]), sheet)
+    added = add_rows([sheet[place][1] for place in counted if place not in owned], 0)
+    if not owned or not added:
+        return sheet[owned[0]][1] if owned else added or None
+    return [None if amount is None else amount + (more or 0.0) for amount, more in zip(sheet[owned[0]][1], added)]
+
+
+def _depreciation_of(rows: List[Line], results: Mapping[str, Series]) -> Optional[Series]:
+    first = next((place for place, (label, _) in enumerate(rows) if "depreciation" in fields_named(label)), None)
+    return None if first is None else charge_for_the_year(rows, first, results)
 
 
 def _debt_of(rows: List[Line]) -> Optional[Series]:
@@ -559,7 +574,7 @@ class DataNormalizer:
 
         # --- Extract all canonical series (regex first, then Agentic CoA fallback) ---
         given, width = named_rows(raw_df, period_cols), len(period_cols)
-        rows = at_net_figures(given)
+        rows = at_net_figures(with_operating_leases_named(given))
         replaced = {label for label, _ in given} - {label for label, _ in rows}
         raw_series: Dict[str, List[Optional[float]]] = {
             "revenue": sales_of(rows) or [None] * width,
@@ -583,6 +598,7 @@ class DataNormalizer:
             raw_series["payables"] = _payables_of(rows) or raw_series["payables"]
             raw_series["cfo"] = _cash_from_operations(rows) or raw_series["cfo"]
             raw_series.update({field: _result_of(rows, field, width) for field in ("pbt", "pat")})
+            raw_series["depreciation"] = _depreciation_of(rows, raw_series) or raw_series["depreciation"]
         # One row, one meaning: the label mapper only sees rows that are not placed yet.
         def is_placed(label: str) -> bool:
             return label in replaced or is_operating_cost(label) or _any([*_COGS_PARTS, *_CHANGES], label) or is_measure(label) or lowers_sales(

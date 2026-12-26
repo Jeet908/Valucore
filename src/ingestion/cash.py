@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from typing import List, Optional
 
-from src.ingestion.lines import Line, Series, add_rows, plain_name, without_parts
+from src.ingestion.lines import Line, Series, add_rows, is_given_above, plain_name, without_parts
 
 # The main line: "Cash and cash equivalents", "Cash & bank balances", "Cash and short-term investments".
 _MAIN_LINE = re.compile(r"^(?:total )?cash(?:,| and| &)? (?:cash )?(?:equiv\w*|banks?|balances?|short.term|marketable|liquid|investments?|securities|deposits?)\b")
@@ -60,6 +60,4 @@ def cash_held(sheet: List[Line]) -> Optional[Series]:
 
 def _is_repeated(place: int, sheet: List[Line]) -> bool:
     """Whether a line of cash above gives the same amounts in several years: a summary may call them by another name."""
-    amounts = sheet[place][1]
-    several = sum(bool(amount) for amount in amounts) > 1
-    return several and any(above == amounts and names_cash_held(label) for label, above in sheet[:place])
+    return is_given_above(sheet[place][1], [amounts for label, amounts in sheet[:place] if names_cash_held(label)])
