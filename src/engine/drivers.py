@@ -8,6 +8,7 @@ import math
 from dataclasses import dataclass, field, replace
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from financial_engine.schedules.fixed_assets import yearly_wear
 from src.engine.history import gross_profit, last_reported, numbers, years_with_balances
 from src.ingestion.sales_forecast import MAX_START
 
@@ -78,6 +79,18 @@ def _interest_rate(interest: Sequence[Optional[float]], debt: Sequence[Optional[
     return None
 
 
+def _depreciation(charged: Sequence[Optional[float]], assets: Sequence[Optional[float]], sales: Sequence[Optional[float]]) -> Tuple[float, float, List[str]]:
+    """The rate by the rule for listed companies, the share of sales those assets cannot explain, and what a reader should know about both."""
+    measured, unexplained = yearly_wear(charged, assets, sales)
+    notes = []
+    if measured is None and any(assets):
+        notes.append(f"No depreciation rate can be measured from the accounts: {_percent(DEFAULT_DEPRECIATION_RATE)} is assumed.")
+    if unexplained:
+        notes.append(f"The fixed assets in the accounts do not explain all depreciation. The rest, {unexplained:.1%} of sales, "
+                     "is taken off the measured operating margin.")
+    return DEFAULT_DEPRECIATION_RATE if measured is None else measured, unexplained, notes
+
+
 def _percent(value: float) -> str:
     return f"{value * 100:g}%"
 
@@ -113,7 +126,8 @@ class DriverCalibrator:
             "revenue", "cogs", "gross_profit", "ebitda", "depreciation", "interest", "tax", "pbt",
             "receivables", "inventory", "payables", "capex", "debt", "net_fixed_assets")}
         rev, cogs, assets = line["revenue"], line["cogs"], line["net_fixed_assets"]
-        debt = [owed if known else None for owed, known in zip(line["debt"], years_with_balances(hist, width))]
+        has_balances = years_with_balances(hist, width)
+        debt = [owed if known else None for owed, known in zip(line["debt"], has_balances)]
         last = last_reported(rev)
         revenue_cagr, notes = _sales_growth(rev)
 
@@ -145,11 +159,11 @@ class DriverCalibrator:
         debt_repayment_annual = _mean(
             [max(a - b, 0.0) for a, b in zip(debt, debt[1:]) if a is not None and b is not None], 0.0)
 
-        # --- Depreciation rate on opening net fixed assets ---
-        dep_rates = _ratios(line["depreciation"][1:], assets[:-1], positive_only=True)
-        dep_rate = _mean(dep_rates, DEFAULT_DEPRECIATION_RATE)
-        if not dep_rates and any(assets):
-            notes.append(f"No depreciation rate can be measured from the accounts: {_percent(DEFAULT_DEPRECIATION_RATE)} is assumed.")
+        # --- Depreciation ---
+        owned = [amount if known else None for amount, known in zip(assets, has_balances)]
+        dep_rate, unexplained, wear_notes = _depreciation(line["depreciation"], owned, rev)
+        avg_ebitda_margin -= unexplained
+        notes.extend(wear_notes)
 
         # --- Capital spending ---
         latest_assets = last_reported(assets)

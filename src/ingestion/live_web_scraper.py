@@ -32,6 +32,7 @@ from openpyxl.utils import get_column_letter
 import time
 from financial_engine.benchmarks.market_inputs import NoPublishedRates, market_inputs
 from financial_engine.core.fiscal_years import forecast_labels
+from financial_engine.schedules.fixed_assets import yearly_wear
 from src.ingestion import market_beta
 from src.ingestion.sales_forecast import forecast_sales_growth
 from src.ingestion.statement_lines import is_financial_company, total_sales
@@ -287,18 +288,6 @@ def split_fixed_assets(histories: Dict[str, List[float]]) -> Dict[str, List[floa
 
 def split_filing(histories: Dict[str, List[float]]) -> Dict[str, List[float]]:
     return split_fixed_assets(split_payables(histories))
-
-
-def yearly_wear(depreciation: List[float], fixed_assets: List[float]) -> Tuple[float, float]:
-    """Share of fixed assets that wears out in a year, and depreciation those assets cannot explain.
-
-    All years count together against the average of opening and closing balances, because one large
-    purchase makes a single year's rate meaningless.
-    """
-    worn = sum(depreciation[1:])
-    held = sum((opening + closing) / 2.0 for opening, closing in zip(fixed_assets, fixed_assets[1:]))
-    rate = min(1.0, worn / held) if held > 0 else 0.0
-    return rate, worn - rate * held
 
 
 class LiveWebScraper:
@@ -1056,9 +1045,10 @@ class LiveWebScraper:
 
         # The company's own share of sales, however high or low: chip makers spend 40% and software firms 1%.
         capex_pct = sum(hist["capex"]) / sum(revs)
-        depr_pct, unexplained = yearly_wear(hist["depreciation"], hist["net_fixed_assets"])
+        wear, unexplained = yearly_wear(hist["depreciation"], hist["net_fixed_assets"], revs)
+        depr_pct = wear or 0.0
         # Depreciation of assets the accounts do not show is still a cost.
-        avg_oth += unexplained / sum(revs[1:])
+        avg_oth += unexplained
 
         # Tax rate
         tax_rate = max(0.18, min(0.30, hist["tax"][-1] / max(1.0, (hist["revenue"][-1] - hist["cogs"][-1] - hist["employee_costs"][-1] - hist["other_expenses"][-1] - hist["depreciation"][-1] - hist["interest"][-1]))))
