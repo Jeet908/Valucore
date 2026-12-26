@@ -44,11 +44,13 @@ GitHub Actions free cron → pings /api/v1/health every 10 min (no cold starts)
 
    Canonical links, CORS, SEO tags, email links and SAML URLs all follow automatically.
 
+   **Forward the old address (optional).** Once the new address works, add `OLD_APP_HOSTS=valucore.onrender.com`. Pages opened at the old address then forward to the same page at `PUBLIC_APP_URL`, so links in reports and emails already sent keep working. API calls and payment notifications are not forwarded; they keep working at the old address.
+
 7a. **Lock the origin to Cloudflare.** Without this, anyone who finds `valucore.onrender.com` can skip Cloudflare and send a forged `CF-Connecting-IP`, which `TRUST_CLOUDFLARE=1` would believe.
    - Make a long random value yourself (for example `py -c "import secrets; print(secrets.token_urlsafe(48))"`). Keep it out of the repository.
    - In Cloudflare, go to Rules → Transform Rules → Modify Request Header, create a rule for all incoming requests, and **Set static** header `X-Origin-Auth` to that value.
    - In Render, add the environment variable `ORIGIN_AUTH_SECRET` with the same value, then redeploy.
-   - Check: `https://valucore.dpdns.org` still loads, and `https://valucore.onrender.com` now answers 404. Render's health check (`/api/v1/health`) is exempt, so deploys keep working.
+   - Check: `https://valucore.dpdns.org` still loads, and `https://valucore.onrender.com` now answers 404 (or forwards pages, if `OLD_APP_HOSTS` names it). Render's health check (`/api/v1/health`) is exempt, so deploys keep working.
    - To change the value, update Cloudflare first, then Render. To turn the lock off, delete `ORIGIN_AUTH_SECRET`.
 8. **Keep it warm:** in GitHub, go to Settings → Secrets and variables → Actions → Variables and add `PUBLIC_APP_URL=https://valucore.dpdns.org`. The `keep-warm` workflow then pings it every 10 minutes. One free service gets 750 hours a month, which covers running 24/7.
 

@@ -10,7 +10,6 @@ so restarts or retries never double-notify a user.
 from __future__ import annotations
 
 import logging
-import os
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
@@ -19,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from src.portal.database import Subscription, User, WebhookEvent, utc_now
 from src.portal.mailer import email_delivery_configured, send_email
+from src.runtime_config import public_app_url
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +44,7 @@ def run_trial_expiry_and_dunning_cycle(
     ref_now = _normalize_utc(now) or utc_now()
     date_key = ref_now.strftime("%Y-%m-%d")
     trial_cutoff = ref_now + timedelta(days=3)
-    app_url = (os.environ.get("PUBLIC_APP_URL") or "https://valucore.onrender.com").rstrip("/")
+    app_url = public_app_url()
     smtp_ready = email_delivery_configured()
 
     rows = db.execute(select(Subscription, User).join(User, Subscription.user_id == User.id)).all()

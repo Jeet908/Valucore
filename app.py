@@ -35,8 +35,10 @@ from src.portal import (
 )
 from src.portal.database import database_ready, get_storage_backend, init_database, utc_now
 from src.portal.mailer import email_delivery_configured
+from src.portal.moved_address import new_address_for
 from src.runtime_config import (
     DEFAULT_PUBLIC_URL,
+    host_names,
     is_production as runtime_is_production,
     on_managed_platform,
     public_app_url,
@@ -60,15 +62,7 @@ app = FastAPI(
     openapi_url=None if is_production else "/openapi.json",
 )
 
-raw_allowed = os.environ.get("ALLOWED_HOSTS", "*")
-allowed_hosts: list[str] = []
-for h in raw_allowed.split(","):
-    clean = h.strip().lower()
-    if "://" in clean:
-        clean = clean.split("://", 1)[1]
-    clean = clean.split("/")[0].split(":")[0]
-    if clean:
-        allowed_hosts.append(clean)
+allowed_hosts = host_names(os.environ.get("ALLOWED_HOSTS", "*"))
 
 # On a managed host (Railway, Render, ...) or with a wildcard, the platform edge router handles host routing
 if "*" in allowed_hosts or not allowed_hosts or on_managed_platform():
@@ -211,6 +205,16 @@ async def origin_lock_middleware(request: Request, call_next):
     secret = os.environ.get("ORIGIN_AUTH_SECRET", "").strip()
     if not origin_lock_allows(request.url.path, request.headers.get(ORIGIN_AUTH_HEADER), secret):
         return Response("Not found", status_code=404, media_type="text/plain")
+    return await call_next(request)
+
+
+@app.middleware("http")
+async def moved_address_middleware(request: Request, call_next):
+    """Outside the origin lock, so links in reports already sent still open with the lock on."""
+    moved_to = new_address_for(request)
+    if moved_to:
+        # Temporary, so browsers do not remember it if the move has to be undone.
+        return RedirectResponse(url=moved_to, status_code=307)
     return await call_next(request)
 
 

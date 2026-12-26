@@ -35,6 +35,12 @@ def public_app_url() -> str:
     return (os.environ.get("PUBLIC_APP_URL", "").strip() or DEFAULT_PUBLIC_URL).rstrip("/")
 
 
+def host_names(written: str) -> list[str]:
+    """Host names from a comma-separated setting, also when written as full addresses."""
+    bare = (item.strip().lower().split("://", 1)[-1].split("/")[0].split(":")[0] for item in written.split(","))
+    return [host for host in bare if host]
+
+
 def client_ip(headers, fallback: str) -> str:
     """Visitor IP for rate limiting, from an address the visitor cannot choose.
 
