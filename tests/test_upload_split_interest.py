@@ -19,6 +19,7 @@ SHEET = [["Property, plant and equipment", 100, 110], ["Right-of-use assets", 15
          ["Borrowings", 50, 50], ["Lease liabilities", 160, 165], ["Total equity and liabilities", 500, 520]]
 ALL, COSTS, LEASES = ["Finance costs", 15, 16], ["Finance costs", 5, 5], ["Interest on lease liabilities", 10, 11]
 LOANS = ["Interest on bank loans", 5, 5]
+LARGE_FIRST = [["Finance costs", 10, 11], ["Interest on lease liabilities", 5, 5]]  # the first could hold the second, so only the profit shows that it does not
 
 
 def _rows(*interest: List[Any], ebitda: bool = False) -> List[List[Any]]:
@@ -98,9 +99,36 @@ def test_without_a_profit_to_check_the_general_line_is_the_whole() -> None:
         assert _unchecked([name, 15, 16], LEASES) == [15, 16]
 
 
+@pytest.mark.parametrize("name", ["Finance costs", "Interest expense", "Interest", "(a) Finance costs", "Financial expenses"])
+def test_a_general_line_smaller_than_the_next_is_not_the_whole(name: str) -> None:
+    assert _unchecked([name, 5, 5], LEASES) == [15, 16]
+    assert _unchecked([name, -5, -5], ["Interest on lease liabilities", -10, -11]) == [15, 16]
+    assert _unchecked([name, 12, 5], LEASES) == _unchecked([name, None, 5], ["Interest on lease liabilities", 22, 11]) == [22, 16]
+    assert _unchecked([name, 8, 8], LOANS, ["Interest on vehicle loan", 4, 5]) == [17, 18]  # smaller than both together
+
+
+def test_the_value_does_not_depend_on_a_cost_the_reader_does_not_know() -> None:
+    sales = [SALES[0], SALES[1], ["Employee costs", 180, 200], ["Zakat", 20, 20]]
+    values = [ModelOrchestrator().run(_table([*sales, WEAR, *lines, BEFORE_TAX, *AFTER_TAX, *SHEET]).model_dump())["Base"]["dcf_results"]["price_per_share"]
+              for lines in ([ALL], [COSTS, LEASES], [LEASES, COSTS], [ALL, LEASES])]
+    assert values == pytest.approx([values[0]] * 4)
+
+
+def test_a_general_line_as_large_as_the_others_is_the_whole() -> None:
+    assert _unchecked(["Finance costs", 10, 11], LEASES) == [10, 11]
+    assert _unchecked(["Finance costs", 15.2, 16.1], LOANS, ["Interest on lease liabilities", 10.21, 11.11]) == [15.2, 16.1]
+    assert _unchecked(["Finance costs", 12, 12], LEASES) == [12, 12]
+    assert _unchecked(["Finance costs", 20, 10.2], ["Interest on lease liabilities", 5, 10.21]) == [20, 10.2]  # rounding in one year
+
+
+@pytest.mark.parametrize("name", ["Net finance costs", "Finance costs (net)", "Interest expense, net"])
+def test_a_net_line_may_be_smaller_than_a_part_of_it(name: str) -> None:
+    assert _unchecked([name, 5, 5], LEASES) == [5, 5]
+
+
 def test_the_operating_profit_shows_which_reading_is_right() -> None:
     one_off, ebit = ["Exceptional items", 7, 9], ["EBIT", 150, 168]
-    for lines in ([COSTS, LEASES], [ALL, LEASES]):
+    for lines in ([COSTS, LEASES], LARGE_FIRST, [ALL, LEASES]):
         rows = [["Revenue from operations", 1000, 1100], one_off, ebit, *lines, BEFORE_TAX, *AFTER_TAX, *SHEET]
         assert _table(rows).interest == [15, 16]
 
@@ -108,19 +136,19 @@ def test_the_operating_profit_shows_which_reading_is_right() -> None:
 def test_the_costs_show_which_reading_is_right() -> None:
     for sign in (1, -1):
         costs = [[name, sign * before, sign * now] for name, before, now in [["Cost of goods sold", 600, 660], ["Employee costs", 212, 233], WEAR]]
-        for lines in ([COSTS, LEASES], [ALL, LEASES]):
+        for lines in ([COSTS, LEASES], LARGE_FIRST, [ALL, LEASES]):
             assert _table([SALES[0], ["Other income", 12, 13], *costs, *lines, BEFORE_TAX, *AFTER_TAX, *SHEET]).interest == [15, 16]
 
 
 def test_a_profit_of_nothing_shows_it_as_well() -> None:
-    rows = [["Revenue from operations", 1000, 1100], ["Cost of goods sold", 600, 660], ["Employee costs", 335, 372], WEAR, COSTS, LEASES, ["Profit before tax", 0, 0], *SHEET]
+    rows = [["Revenue from operations", 1000, 1100], ["Cost of goods sold", 600, 660], ["Employee costs", 335, 372], WEAR, *LARGE_FIRST, ["Profit before tax", 0, 0], *SHEET]
     assert _table(rows).interest == [15, 16]
 
 
 @pytest.mark.parametrize("ebitda", [True, False])
 def test_depreciation_and_interest_may_both_be_split(ebitda: bool) -> None:
     wear = [["Depreciation and amortisation", 28, 30], ["Depreciation on right-of-use assets", 22, 22]]
-    for lines in ([COSTS, LEASES], [ALL, LEASES], [ALL]):
+    for lines in ([COSTS, LEASES], LARGE_FIRST, [ALL, LEASES], [ALL]):
         read = _table([*SALES, *([EBITDA] if ebitda else []), *wear, *lines, BEFORE_TAX, *AFTER_TAX, *SHEET])
         assert (read.depreciation, read.interest) == ([50, 52], [15, 16])
 
@@ -145,7 +173,7 @@ def test_other_lines_with_interest_are_not_added(name: str) -> None:
 def test_interest_that_a_company_earns_is_not_a_cost(name: str) -> None:
     earned = [name, 8, 8]
     assert "interest" not in fields_named(name)
-    assert _table([SALES[0], earned, *SALES[1:], WEAR, COSTS, LEASES, *AFTER_TAX, *SHEET]).interest == [5, 5]
+    assert _table([SALES[0], earned, *SALES[1:], WEAR, ALL, LEASES, *AFTER_TAX, *SHEET]).interest == [15, 16]
     assert _table([SALES[0], earned, *SALES[1:], WEAR, LOANS, LEASES, *AFTER_TAX, *SHEET]).interest == [15, 16]
     assert _table([SALES[0], earned, *SALES[1:], WEAR, *AFTER_TAX, *SHEET]).interest == [None, None]
 

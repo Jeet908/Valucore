@@ -22,6 +22,8 @@ END = [BEFORE_TAX, *AFTER_TAX, *SHEET]
 ALL, REST = ["Other income", 20, 22], ["Other income", 7, 8]
 INTEREST, DIVIDENDS, SUNDRY = ["Interest income", 8, 9], ["Dividend income", 5, 5], ["Miscellaneous income", 7, 8]
 PARTS = [INTEREST, DIVIDENDS, SUNDRY]
+# The first line could hold the second, so only the profit or the total income shows that it does not.
+LARGE_FIRST, LARGE_COST_FIRST = [["Other income", 12, 13], INTEREST], [["Finance costs", 10, 11], ["Interest on lease liabilities", 5, 5]]
 TOTAL_INCOME = ["Total income", 1020, 1122]
 UNKNOWN_COST = ["Zakat", 3, 4]  # not known to the reader, so the costs it knows do not lead to the profit
 
@@ -90,21 +92,19 @@ def test_a_total_with_parts_that_are_not_known_counts_once() -> None:
 
 def test_the_total_income_shows_which_reading_is_right() -> None:
     assert _unchecked(REST, INTEREST, DIVIDENDS, TOTAL_INCOME) == [20, 22]
-    assert _unchecked(ALL, INTEREST, TOTAL_INCOME) == [20, 22]
+    assert _unchecked(*LARGE_FIRST, TOTAL_INCOME) == _unchecked(ALL, INTEREST, TOTAL_INCOME) == [20, 22]
     assert _unchecked(["Interest income", 1.25, 1.5], ["Dividend income", 0.5, 0.5], ["Total income", 1001.75, 1102]) == [1.75, 2]
 
 
 def test_the_total_income_helps_to_find_the_interest() -> None:
-    # Other income of 20 with interest of 15 gives the same profit as 10 with 5.
-    beside, paid = [["Other income", 10, 11], ["Dividend income", 10, 11]], [["Finance costs", 5, 5], ["Interest on lease liabilities", 10, 11]]
-    read = _table([SALES, *beside, TOTAL_INCOME, *SPENT, WEAR, *paid, *END])
+    # Other income of 20 with interest of 15 gives the same profit as 15 with 10.
+    read = _table([SALES, ["Other income", 15, 17], ["Dividend income", 5, 5], TOTAL_INCOME, *SPENT, WEAR, *LARGE_COST_FIRST, *END])
     assert (read.other_income, read.interest) == ([20, 22], [15, 16])
 
 
 def test_a_profit_or_sales_that_hold_the_other_income_show_the_interest() -> None:
-    paid = [["Finance costs", 5, 5], ["Interest on lease liabilities", 10, 11]]
-    assert _table([SALES, ALL, UNKNOWN_COST, ["EBITDA", 220, 242], WEAR, *paid, *END]).interest == [15, 16]
-    assert _table([["Revenue", 1020, 1122], ["Of which other income", 20, 22], *SPENT, WEAR, *paid, *END]).interest == [15, 16]
+    assert _table([SALES, ALL, UNKNOWN_COST, ["EBITDA", 220, 242], WEAR, *LARGE_COST_FIRST, *END]).interest == [15, 16]
+    assert _table([["Revenue", 1020, 1122], ["Of which other income", 20, 22], *SPENT, WEAR, *LARGE_COST_FIRST, *END]).interest == [15, 16]
 
 
 def test_an_operating_profit_that_is_not_given_shows_nothing() -> None:
@@ -121,13 +121,13 @@ def test_sales_that_name_rent_are_not_other_income() -> None:
 def test_the_costs_show_which_reading_is_right() -> None:
     minus = [[name, -before, -now] for name, before, now in COSTS]
     for costs in (COSTS, minus):
-        for lines in ([REST, INTEREST, DIVIDENDS], [ALL, INTEREST]):
+        for lines in ([REST, INTEREST, DIVIDENDS], LARGE_FIRST, [ALL, INTEREST]):
             assert _table([SALES, *lines, *costs, *END]).other_income == [20, 22]
 
 
 def test_the_operating_profit_shows_which_reading_is_right() -> None:
     for profit in (["EBITDA", 200, 220], ["EBIT", 150, 168]):
-        for lines in ([REST, INTEREST, DIVIDENDS], [ALL, INTEREST]):
+        for lines in ([REST, INTEREST, DIVIDENDS], LARGE_FIRST, [ALL, INTEREST]):
             costs = [WEAR, PAID] if profit[0] == "EBITDA" else [PAID]
             assert _table([SALES, UNKNOWN_COST, profit, *lines, *costs, *END]).other_income == [20, 22]
 
@@ -145,6 +145,19 @@ def test_kinds_of_other_income_are_added() -> None:
     assert _unchecked(["Other income (refer note 27)", 20, 22], INTEREST) == [20, 22]
 
 
+def test_a_general_line_smaller_than_the_next_is_not_the_whole() -> None:
+    for name in ("Other income", "Other incomes", "Non-operating income", "Indirect income"):
+        assert _unchecked([name, 7, 8], INTEREST, DIVIDENDS) == _unchecked([name, 7, 8], ["Interest income", 13, 14]) == [20, 22]
+    for name in ("Other income (net)", "Other income (expense), net", "Other income/(loss)", "Other income/(expense)"):
+        assert _unchecked([name, 7, 8], ["Interest income", 13, 14]) == [7, 8]
+
+
+def test_a_loss_among_the_parts_does_not_show_that_a_line_is_extra() -> None:
+    # Other income of 7 may well be 16 of one kind less a loss of 9.
+    assert _unchecked(["Other income", 7, 8], ["Foreign exchange gain/(loss)", -9, -10]) == [7, 8]
+    assert _unchecked(["Other income", 7, 8], ["Interest income", 12, 13], ["Foreign exchange gain/(loss)", -9, -10]) == [7, 8]
+
+
 @pytest.mark.parametrize("name", ["Of which interest income", "Thereof dividend income", "Including interest income", "Interest income included above"])
 def test_a_line_named_as_a_part_is_not_added(name: str) -> None:
     assert _unchecked(["Interest income", 20, 22], [name, 8, 9]) == [20, 22]
@@ -153,7 +166,7 @@ def test_a_line_named_as_a_part_is_not_added(name: str) -> None:
 @pytest.mark.parametrize("profit", [["EBITDA", 200, 220], ["EBIT", 150, 168], None])
 def test_with_other_income_the_profit_still_shows_the_interest(profit: Any) -> None:
     more = ["Interest on lease liabilities", 10, 11]
-    for paid in ([["Finance costs", 5, 5], more], [PAID, more]):
+    for paid in ([["Finance costs", 5, 5], more], LARGE_COST_FIRST, [PAID, more]):
         above = [*SPENT, WEAR] if profit is None else [UNKNOWN_COST, *([profit, WEAR] if profit[0] == "EBITDA" else [profit])]
         read = _table([SALES, *above, *PARTS, *paid, *END])
         assert (read.other_income, read.interest) == ([20, 22], [15, 16])
@@ -172,8 +185,9 @@ def test_other_income_as_large_as_a_line_of_interest_hides_nothing(profit: Any) 
 def test_all_three_may_be_split() -> None:
     wear = [["Depreciation and amortisation", 28, 30], ["Depreciation on right-of-use assets", 22, 22]]
     paid = [["Finance costs", 5, 5], ["Interest on lease liabilities", 10, 11]]
-    read = _table([SALES, REST, INTEREST, DIVIDENDS, *SPENT, *wear, *paid, *END])
-    assert (read.other_income, read.depreciation, read.interest) == ([20, 22], [50, 52], [15, 16])
+    for beside, charged in (([REST, INTEREST, DIVIDENDS], paid), (LARGE_FIRST, LARGE_COST_FIRST)):
+        read = _table([SALES, *beside, *SPENT, *wear, *charged, *END])
+        assert (read.other_income, read.depreciation, read.interest) == ([20, 22], [50, 52], [15, 16])
 
 
 def test_income_that_is_taken_off_the_costs_is_still_income() -> None:

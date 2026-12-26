@@ -20,7 +20,9 @@ _IN_BRACKETS = re.compile(r"\([^)]*\)")
 _FINANCING = re.compile(r"\binterest\b|\bfinanc|\bborrowing|\bbank charges?\b")
 _NOT_ONE_MORE = re.compile(r"\bnet\b|\bwhich\b|\bthereof\b|\bincl|\bcapitali[sz]ed\b")
 # "Finance costs" may be all the interest. "Interest on bank loans" is that of the loans alone.
-_ALL_INTEREST = re.compile(r"(?:total |net )*(?:financ\w+ (?:costs?|charges?|expenses?)|borrowing costs?|interest(?: (?:expenses?|costs?|charges?|paid))?)(?:\W+net)?")
+_ALL_INTEREST = re.compile(r"(?:total |net )*(?:financ\w+ (?:costs?|charges?|expenses?)|borrowing costs?|interest(?: (?:expenses?|costs?|charges?|paid))?)(?:\W+net\W*)?")
+# "Net finance costs" may be smaller than a line of interest that is part of them, and so may "Other income (expense)".
+_MAY_BE_NET = re.compile(r"\bnet\b|\bincome\b.*\b(?:loss|expense)")
 
 
 class Reading(NamedTuple):
@@ -38,14 +40,22 @@ def _names_all_wear(label: str) -> bool:
     return len({word[:5] for word in _WEAR.findall(label)}) > 1
 
 
+def _holds(line: Line, others: Series) -> bool:
+    """Whether a line for the whole may hold the others. A total is not smaller than its parts in any year, unless they are of opposite signs."""
+    label, amounts = line
+    years = [(whole or 0, part or 0) for whole, part in zip(amounts, others)]
+    return bool(_MAY_BE_NET.search(label)) or all(whole * part < 0 or abs(part) <= abs(whole) or adds_up([whole], [part]) for whole, part in years)
+
+
 def reading_of(run: List[Line], is_one_more: Callable[[str], bool], names_all: Callable[[str], bool], may_repeat: Callable[[str], bool] = lambda label: True) -> Reading:
     """The first line alone, a line for the whole, or the first line and those that give more, without one that repeats another or is their total."""
     counted = [place for place, (label, _) in enumerate(run) if place == 0 or is_one_more(label)]
     given_once = [place for place in counted if not (may_repeat(run[place][0]) and is_given_above(run[place][1], [run[above][1] for above in counted if above < place]))]
-    together = add_rows([run[place][1] for place in without_parts(given_once, run)], 0)
+    added = without_parts(given_once, run)
+    together, others = (add_rows([run[place][1] for place in places], 0) for places in (added, [place for place in added if place > 0]))
     (first, alone), whole = run[0], [line for line in run if names_all(line[0])]
     total = next((amounts for label, amounts in whole if plain_name(label).startswith("total")), None)
-    return Reading([alone, *(amounts for _, amounts in whole), together], total or (alone if names_all(first) else together))
+    return Reading([alone, *(amounts for _, amounts in whole), together], total or (alone if names_all(first) and _holds(run[0], others) else together))
 
 
 def depreciation_given(rows: List[Line], first: int) -> Reading:
