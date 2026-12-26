@@ -43,14 +43,27 @@ def _sources() -> list[Path]:
     return found
 
 
-def test_the_old_name_is_left_only_where_it_must_be() -> None:
-    left = [
+def _guides() -> list[Path]:
+    dated_record = "LAUNCH_HARDENING_REVIEW.md"  # says what was found on a given day
+    return [path for folder in (ROOT, ROOT / "docs") for path in folder.glob("*.md") if path.name not in (dated_record, "CLAUDE.md")]
+
+
+def _old_names(paths: list[Path]) -> list[str]:
+    return [
         f"{path.relative_to(ROOT).as_posix()}:{number}"
-        for path in _sources()
+        for path in paths
         for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1)
         if "valucore" in STILL_ALLOWED.sub("", line).lower()
     ]
-    assert left == []
+
+
+def test_the_old_name_is_left_only_where_it_must_be() -> None:
+    assert _old_names(_sources()) == []
+
+
+def test_the_readme_and_guides_carry_the_new_name() -> None:
+    assert _old_names(_guides()) == []
+    assert (ROOT / "README.md").read_text(encoding="utf-8").startswith("# Parvouch")
 
 
 @pytest.mark.parametrize("path", PAGES)

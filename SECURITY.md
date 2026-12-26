@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Security updates and patches are applied to the `main` branch and the current production deployment of **ValuCore**.
+Security updates and patches are applied to the `main` branch and the current production deployment of **Parvouch**.
 
 ## Reporting a Vulnerability
 

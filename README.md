@@ -1,4 +1,4 @@
-# ValuCore — Automated Financial Modeling & Valuation Engine
+# Parvouch — Automated Financial Modeling & Valuation Engine
 
 [![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -6,7 +6,7 @@
 [![Balance Sheet Plug: 0.00](https://img.shields.io/badge/Balance%20Sheet%20Plug-0.000-brightgreen.svg)]()
 [![Model Quality: Institutional Grade](https://img.shields.io/badge/Model%20Quality-Wall%20Street%20Standard-blue.svg)]()
 
-> **Live Portal:** `https://valucore.onrender.com`
+> **Live Portal:** `https://valucore.onrender.com` (Parvouch, formerly ValuCore, keeps this address for now)
 >
 > **An autonomous, production-ready quantitative financial engineering platform that builds, stress-tests, checks, and packages full 3-statement financial models, multi-method valuations (DCF, Trading Comps, LBO), 2D sensitivity heatmaps, 5-Way DuPont ROE waterfalls, C-Suite operational diagnostics, and 10,000-iteration Monte Carlo simulations with zero manual plugs.**
 
@@ -14,7 +14,7 @@
 
 ## 1. Executive Summary & Core Capabilities
 
-ValuCore eliminates manual spreadsheet errors and modeling drift by programmatically constructing institutional models across **US GAAP (ASC 606 / 842)**, **India Ind AS / Schedule III**, and **UK / EU IFRS**.
+Parvouch eliminates manual spreadsheet errors and modeling drift by programmatically constructing institutional models across **US GAAP (ASC 606 / 842)**, **India Ind AS / Schedule III**, and **UK / EU IFRS**.
 
 * **Self-Balancing 3-Statement Architecture:** Fully coupled Income Statement, Balance Sheet, and Cash Flow Statement. Total Assets identically equal Total Liabilities & Equity ($Assets - L\&E = 0.00$) across all historical and projected periods with **zero plug figures**, including zero-COGS service firms, global banks (`bank_fi`), and debt-free companies.
 * **Institutional Data Lake (`src/datalake/`):** Unified catalog spanning **Fortune 500 & Global 500** corporations, **Global Banks & G-SIBs** (US, UK, EU, India, APAC), **Top-100 Global Champions** across 11 GICS sectors, and **Big-4 Advisory Benchmarks** (Deloitte, PwC, EY, KPMG — explicitly tagged as private partnerships with `is_public=false`, `ticker=null`, and Enterprise-Value-only valuation). Exposed via `/api/v1/datalake/stats`, `/api/v1/datalake/entities`, `/api/v1/datalake/benchmarks/advisory`, and `/api/v1/datalake/hydrate/{entity_id}` alongside backward-compatible `/api/v1/market/top100` and `/api/v1/market/search`.
@@ -141,7 +141,7 @@ automated-financial-engine/
 
 ## 5. Production SaaS, Security & Railway Deployment
 
-ValuCore supports multi-tenant SaaS operations, recurring billing, and horizontal scaling:
+Parvouch supports multi-tenant SaaS operations, recurring billing, and horizontal scaling:
 
 * **Authentication & Enterprise SSO:** Email/password with verification, Google OAuth, 1-run frictionless guest mode, and tenant-isolated **SAML 2.0 SSO** (`cryptography` XML signature verification).
 * **Recurring Billing & Self-Serve Upgrades:** Multi-currency (`USD`, `INR`, `EUR`, `GBP`) dual-rail checkout via **Stripe** and **Razorpay** across `Free` (`$0`), `Pro` (`$499/mo`), `Business` (`$1,499/mo`), and `Enterprise` (`$4,999/mo`), with self-serve plan upgrades (`/api/v1/billing/upgrade`), Stripe Billing Portal (`/api/v1/billing/stripe/portal`), multi-provider cancellation (`/api/v1/billing/cancel`), atomic webhook idempotency, and automated trial-expiry / past-due dunning (`src/workers/revenue_ops.py`).

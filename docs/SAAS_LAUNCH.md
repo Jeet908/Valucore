@@ -1,4 +1,4 @@
-# ValuCore Subscription & Production Launch Checklist
+# Parvouch Subscription & Production Launch Checklist
 
 The portal supports verified email/password accounts, Google sign-in, SAML 2.0 Enterprise SSO, private per-tenant jobs and reports, monthly plan limits, multi-currency billing (**Stripe** for USD/EUR/GBP and **Razorpay** for INR), and scoped VaaS API keys.
 
@@ -40,4 +40,4 @@ Do not accept public customer files or payments until these steps are complete:
 
 - Uploads are limited to `25 MB` by default (`MAX_UPLOAD_BYTES`) and isolated under `DATA_DIR/accounts/<user_id>/jobs/<job_id>`.
 - Job workspaces on disk are automatically purged after **24 hours** (`JOB_RETENTION_HOURS=24`) by `_hourly_chores()`, while SHA-256 certificate records remain verifiable in the database.
-- ValuCore is an informational modeling tool, not investment, legal, tax, or accounting advice. Customers must independently review source data and assumptions.
+- Parvouch is an informational modeling tool, not investment, legal, tax, or accounting advice. Customers must independently review source data and assumptions.
