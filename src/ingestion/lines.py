@@ -48,7 +48,7 @@ def add_rows(rows: Sequence[Series], width: int) -> Series:
             for year in (zip(*rows) if rows else [()] * width)]
 
 
-def _same(total: Series, parts: Series) -> bool:
+def adds_up(total: Series, parts: Series) -> bool:
     """Whether the parts give the total in every year, apart from rounding."""
     def close(whole: Optional[float], added: Optional[float]) -> bool:
         if whole is None or added is None:
@@ -70,7 +70,7 @@ def _parts_beside(place: int, rows: Sequence[Line], lines: Collection[int]) -> r
                 break
             run = range(place + 1, last + 1) if step > 0 else range(last, place)
             # In a single year unrelated amounts may add up by chance.
-            if (years > 1 or all(at in lines for at in run)) and _same(total, add_rows([rows[at][1] for at in run], 0)):
+            if (years > 1 or all(at in lines for at in run)) and adds_up(total, add_rows([rows[at][1] for at in run], 0)):
                 return run
     return range(0)
 
