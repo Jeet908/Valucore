@@ -88,7 +88,7 @@ def test_a_reported_profit_after_tax_is_kept(name):
 
 def test_the_average_gross_margin_leaves_out_a_year_without_cost_of_sales():
     drivers = DriverCalibrator().calibrate({"revenue": [900, 1000, 1100], "cogs": [None, 520, 560], "ebitda": [None, 230, 270]})
-    assert drivers.avg_gross_margin == pytest.approx((480 / 1000 + 540 / 1100) / 2)
+    assert drivers.avg_gross_margin == pytest.approx((480 + 540) / (1000 + 1100))
 
 
 def test_spending_listed_as_an_outflow_is_shown_as_spending():
