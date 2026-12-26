@@ -6,9 +6,10 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import Dict, List
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from src.engine.history import gross_profit, last_reported, numbers
+from src.ingestion.sales_forecast import MAX_START
 
 
 @dataclass
@@ -49,6 +50,25 @@ def _mean(values: List[float], default: float) -> float:
     return sum(values) / len(values) if values else default
 
 
+def _percent(value: float) -> str:
+    return f"{value * 100:g}%"
+
+
+def _sales_growth(sales: Sequence[Optional[float]]) -> Tuple[float, List[str]]:
+    """Growth a year for the forecast, and what a reader should know about it.
+
+    One year of very fast growth, as when a start-up makes its first sales, must not be repeated for five years.
+    """
+    first, last = next((year for year, amount in enumerate(sales) if amount is not None), None), last_reported(sales)
+    if first is None or last <= first or sales[first] <= 0 or sales[last] <= 0:
+        return DEFAULT_GROWTH, [f"Revenue growth cannot be measured from one year of accounts: {_percent(DEFAULT_GROWTH)} a year is assumed."]
+    measured = (sales[last] / sales[first]) ** (1.0 / (last - first)) - 1.0
+    if round(measured, 3) <= MAX_START:
+        return measured, []
+    return MAX_START, [f"Sales grew {measured:,.1%} a year in the accounts. Unless the valuer sets another rate, the forecast uses {_percent(MAX_START)} a year: "
+                       "few companies grow faster for five years. This limit is our assumption, not a published figure."]
+
+
 class DriverCalibrator:
     """Calibrates projection drivers from a historical financials dict."""
 
@@ -64,19 +84,8 @@ class DriverCalibrator:
             "revenue", "cogs", "gross_profit", "ebitda", "depreciation", "interest", "tax", "pbt",
             "receivables", "inventory", "payables", "capex", "debt", "net_fixed_assets")}
         rev, cogs, debt, assets = line["revenue"], line["cogs"], line["debt"], line["net_fixed_assets"]
-        notes: List[str] = []
-
-        def percent(value: float) -> str:
-            return f"{value * 100:g}%"
-
-        # --- Revenue CAGR ---
-        first = next((i for i, r in enumerate(rev) if r is not None), None)
         last = last_reported(rev)
-        if first is not None and last > first and rev[first] > 0 and rev[last] > 0:
-            revenue_cagr = (rev[last] / rev[first]) ** (1.0 / (last - first)) - 1.0
-        else:
-            revenue_cagr = DEFAULT_GROWTH
-            notes.append(f"Revenue growth cannot be measured from one year of accounts: {percent(DEFAULT_GROWTH)} a year is assumed.")
+        revenue_cagr, notes = _sales_growth(rev)
 
         # --- Margins (3-year average) ---
         avg_gross_margin = _mean(_ratios(gross_profit(line), rev)[-MARGIN_YEARS:], 0.40)
@@ -93,7 +102,7 @@ class DriverCalibrator:
         tax_rates = [rate for rate in _ratios(line["tax"], line["pbt"], positive_only=True) if rate >= 0][-MARGIN_YEARS:]
         effective_tax_rate = _mean(tax_rates, DEFAULT_TAX_RATE)
         if not tax_rates:
-            notes.append(f"No tax rate can be measured from the accounts: {percent(DEFAULT_TAX_RATE)} is assumed.")
+            notes.append(f"No tax rate can be measured from the accounts: {_percent(DEFAULT_TAX_RATE)} is assumed.")
 
         # --- Interest rate (interest / average debt) ---
         if width >= 2:
@@ -103,7 +112,7 @@ class DriverCalibrator:
             interest_rates = _ratios(line["interest"], debt, positive_only=True)
         interest_rate = _mean(interest_rates, DEFAULT_INTEREST_RATE)
         if not interest_rates and any(debt):
-            notes.append(f"No interest rate can be measured from the accounts: {percent(DEFAULT_INTEREST_RATE)} is assumed.")
+            notes.append(f"No interest rate can be measured from the accounts: {_percent(DEFAULT_INTEREST_RATE)} is assumed.")
 
         # --- Debt repayment (average annual reduction) ---
         debt_repayment_annual = _mean(
@@ -113,7 +122,7 @@ class DriverCalibrator:
         dep_rates = _ratios(line["depreciation"][1:], assets[:-1], positive_only=True)
         dep_rate = _mean(dep_rates, DEFAULT_DEPRECIATION_RATE)
         if not dep_rates and any(assets):
-            notes.append(f"No depreciation rate can be measured from the accounts: {percent(DEFAULT_DEPRECIATION_RATE)} is assumed.")
+            notes.append(f"No depreciation rate can be measured from the accounts: {_percent(DEFAULT_DEPRECIATION_RATE)} is assumed.")
 
         # --- Capital spending ---
         capex_ratios = [abs(ratio) for ratio in _ratios(line["capex"], rev)]
