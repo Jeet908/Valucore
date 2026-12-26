@@ -72,11 +72,12 @@ def _percent(value: float) -> str:
 def _sales_growth(sales: Sequence[Optional[float]]) -> Tuple[float, List[str]]:
     """Growth a year for the forecast, and what a reader should know about it.
 
+    It is measured from the first year with sales: a new company has none before, and some files fill a year they lack with zeros.
     One year of very fast growth, as when a start-up makes its first sales, must not be repeated for five years.
     """
-    first, last = next((year for year, amount in enumerate(sales) if amount is not None), None), last_reported(sales)
-    if first is None or last <= first or sales[first] <= 0 or sales[last] <= 0:
-        return DEFAULT_GROWTH, [f"Revenue growth cannot be measured from one year of accounts: {_percent(DEFAULT_GROWTH)} a year is assumed."]
+    first, last = next((year for year, amount in enumerate(sales) if amount and amount > 0), None), last_reported(sales)
+    if first is None or last <= first or sales[last] <= 0:
+        return DEFAULT_GROWTH, [f"Revenue growth cannot be measured from the accounts: {_percent(DEFAULT_GROWTH)} a year is assumed."]
     measured = (sales[last] / sales[first]) ** (1.0 / (last - first)) - 1.0
     if round(measured, 3) <= MAX_START:
         return measured, []
