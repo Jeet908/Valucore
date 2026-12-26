@@ -1,6 +1,6 @@
-# Contributing to ValuCore
+# Contributing to Parvouch
 
-Thank you for your interest in contributing to **ValuCore** (`automated-financial-engine`).
+Thank you for your interest in contributing to **Parvouch** (`automated-financial-engine`).
 
 ## Development Workflow
 

@@ -166,7 +166,7 @@ docker-compose up -d
 
 The server runs on FastAPI (`src.ingestion.api:app`) exposing:
 * `GET /`: Zero-click drag-and-drop web dropzone UI.
-* `GET /portal`: ValuCore client portal.
+* `GET /portal`: Parvouch client portal.
 * `POST /api/v1/model/generate-pack`: Multipart upload endpoint compiling the 3 deliverables and returning download URLs and metadata preview.
 * `GET /api/v1/model/download/{filename}`: Download compiled `.xlsx`, `.pdf`, `.pptx`, or `.zip` packs.
 * `GET /api/v1/health`: Liveness and health probe.

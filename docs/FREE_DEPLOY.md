@@ -1,7 +1,9 @@
-# Free domain and hosting for ValuCore ($0)
+# Free domain and hosting for Parvouch ($0)
+
+Replace `<your-domain>` below with the name you register. The app is on Render at `valucore.onrender.com`, the address from its former name, ValuCore.
 
 ```
-visitor → valucore.dpdns.org (free domain, DigitalPlat)
+visitor → <your-domain> (free domain, DigitalPlat)
         → Cloudflare free (DNS, HTTPS, CDN, WAF, DDoS protection)
         → Render free web service (the Python app)
         → Neon free Postgres (user accounts and billing records)
@@ -18,10 +20,10 @@ GitHub Actions free cron → pings /api/v1/health every 10 min (no cold starts)
 - DigitalPlat is the largest free-domain project on GitHub, with about 210k stars and more than 500k domains registered (github.com/DigitalPlatDev/FreeDomain).
 - Available endings: `.dpdns.org`, `.us.kg`, `.qzz.io`, `.xx.kg` and `.qd.je`.
 - It lets you set custom nameservers, which is what lets Cloudflare manage the domain.
-- Fallback if it's down: `valucore.is-a.dev`, from github.com/is-a-dev/register (12k stars). You claim it by opening a pull request with a small JSON file.
+- Fallback if it's down: a name ending in `.is-a.dev`, from github.com/is-a-dev/register (12k stars). You claim it by opening a pull request with a small JSON file.
 
 ## Steps (you do these in the browser; Claude can't create accounts or enter secrets for you)
-1. **Neon** (neon.tech): create project `valucore` and copy the connection string, which ends in `?sslmode=require`.
+1. **Neon** (neon.tech): create a project (any name) and copy the connection string, which ends in `?sslmode=require`.
 2. **Encryption key:** generate one locally:
    ```powershell
    py -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
@@ -29,17 +31,17 @@ GitHub Actions free cron → pings /api/v1/health every 10 min (no cold starts)
 3. **Render:** sign up with GitHub, then New → Blueprint → `automated-financial-engine`.
    - Paste `DATABASE_URL`, `TOKEN_ENCRYPTION_KEY` and an `ADMIN_API_TOKEN` (any long random string).
    - Deploy, then check that `https://valucore.onrender.com/api/v1/health` returns 200.
-4. **Free domain:** register `valucore.dpdns.org` at dash.domain.digitalplat.org.
+4. **Free domain:** register `<your-domain>`, for example a name ending in `.dpdns.org`, at dash.domain.digitalplat.org.
 5. **Cloudflare (free plan):**
-   - Choose Add a site → `valucore.dpdns.org`.
+   - Choose Add a site → `<your-domain>`.
    - Copy the two Cloudflare nameservers into the DigitalPlat dashboard.
 6. **Connect the domain:**
    - In Cloudflare DNS, add a CNAME record: name `@`, target `valucore.onrender.com`, proxied.
-   - In Render, under Settings → Custom Domains, add `valucore.dpdns.org`.
+   - In Render, under Settings → Custom Domains, add `<your-domain>`.
    - In Cloudflare, set SSL/TLS to **Full (strict)**.
 7. **Switch the app to the domain** in Render's environment settings:
-   - `PUBLIC_APP_URL=https://valucore.dpdns.org`
-   - `ALLOWED_HOSTS=valucore.dpdns.org,valucore.onrender.com`
+   - `PUBLIC_APP_URL=https://<your-domain>`
+   - `ALLOWED_HOSTS=<your-domain>,valucore.onrender.com`
    - `TRUST_CLOUDFLARE=1`
 
    Canonical links, CORS, SEO tags, email links and SAML URLs all follow automatically.
@@ -50,9 +52,9 @@ GitHub Actions free cron → pings /api/v1/health every 10 min (no cold starts)
    - Make a long random value yourself (for example `py -c "import secrets; print(secrets.token_urlsafe(48))"`). Keep it out of the repository.
    - In Cloudflare, go to Rules → Transform Rules → Modify Request Header, create a rule for all incoming requests, and **Set static** header `X-Origin-Auth` to that value.
    - In Render, add the environment variable `ORIGIN_AUTH_SECRET` with the same value, then redeploy.
-   - Check: `https://valucore.dpdns.org` still loads, and `https://valucore.onrender.com` now answers 404 (or forwards pages, if `OLD_APP_HOSTS` names it). Render's health check (`/api/v1/health`) is exempt, so deploys keep working.
+   - Check: `https://<your-domain>` still loads, and `https://valucore.onrender.com` now answers 404 (or forwards pages, if `OLD_APP_HOSTS` names it). Render's health check (`/api/v1/health`) is exempt, so deploys keep working.
    - To change the value, update Cloudflare first, then Render. To turn the lock off, delete `ORIGIN_AUTH_SECRET`.
-8. **Keep it warm:** in GitHub, go to Settings → Secrets and variables → Actions → Variables and add `PUBLIC_APP_URL=https://valucore.dpdns.org`. The `keep-warm` workflow then pings it every 10 minutes. One free service gets 750 hours a month, which covers running 24/7.
+8. **Keep it warm:** in GitHub, go to Settings → Secrets and variables → Actions → Variables and add `PUBLIC_APP_URL=https://<your-domain>`. The `keep-warm` workflow then pings it every 10 minutes. One free service gets 750 hours a month, which covers running 24/7.
 
 ## Limits to know
 - Free instances have no persistent disk, so generated files are lost on restart. Customer records are safe in Neon.
