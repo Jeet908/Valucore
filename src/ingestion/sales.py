@@ -12,6 +12,7 @@ from functools import lru_cache
 from typing import List, Optional, Sequence, Tuple
 
 from src.ingestion.lines import Line, Series, add_rows, is_measure, plain_name, without_parts
+from src.ingestion.other_income import names_other_income
 
 _SALES = re.compile(r"(?<![a-z])sales?(?![a-z])|revenue|turnover")
 # Income from the firm's own work, whatever it is called.
@@ -46,7 +47,6 @@ _RETURNS = re.compile(r"(?<![a-z])sales? returns?\b|\breturns? inwards?\b|\bretu
 _DEDUCTED = re.compile(r"^\W*(?:less|deduct)\b.*\b(?:returns?|discounts?|rebates?|allowances?|excise|dut(?:y|ies)|gst|vat|tax(?:es)?|cess"
     r"|inter-?\s?(?:company|branch|unit|group))\b")
 
-_OTHER_INCOME = re.compile(r"other income|interest (?:income|received)|dividends? (?:income|received)|non-?operating income")
 # Where the statement of income ends. Below it, sales are repeated by quarter, by product or by region.
 _PROFIT = re.compile(
     r"\b(?:profit|loss|surplus|earnings|income) (?:before|after|for the)\b|\b(?:ebitda|ebit|pbt|pat|pbdit|pbit)\b"
@@ -122,7 +122,7 @@ def _whole_or_parts(rows: Sequence[Line], lines: Sequence[int]) -> Optional[Seri
     """What these lines give together. None when there are none, or only a total that holds other income too."""
     def holds_other_income(place: int) -> bool:
         label = rows[place][0]
-        return _standing(label) == _TOTAL and "operations" not in label and any(_OTHER_INCOME.search(above) for above, _ in rows[:place])
+        return _standing(label) == _TOTAL and "operations" not in label and any(names_other_income(above) for above, _ in rows[:place])
 
     def rank(place: int) -> Tuple[bool, int]:
         return "from operations" not in rows[place][0], _standing(rows[place][0])

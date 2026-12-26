@@ -7,18 +7,20 @@ from __future__ import annotations
 
 import re
 from functools import lru_cache
+from itertools import dropwhile
 from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Tuple
 
 import pandas as pd
 from pydantic import BaseModel, Field
 
 from src.ingestion.cash import cash_held, names_cash_held
-from src.ingestion.charges import Charge, as_the_profit_shows, depreciation_given, interest_given
+from src.ingestion.charges import Reading, as_the_profit_shows, depreciation_given, interest_given
 from src.ingestion.coa_agent import CoAMappingAgent
 from src.ingestion.intangibles import mentions_intangibles, names_equipment, names_intangibles
 from src.ingestion.leased import includes_leased_assets, names_leased_assets, names_rented_assets, starts_with_leased_assets, with_operating_leases_named
 from src.ingestion.lines import Line, Series, add_rows, is_measure, plain_name, without_parts
 from src.ingestion.original_cost import at_net_figures, without_what_was_taken_off
+from src.ingestion.other_income import names_all_other_income, names_other_income, other_income_given
 from src.ingestion.sales import lowers_sales, names_sales, sales_of
 from src.ingestion.suppliers import is_part_of_the_bills, owed_to_small_firms, owed_to_the_others, with_named_suppliers
 from src.ingestion.tally_groups import looks_like_tally, map_tally_groups
@@ -110,7 +112,7 @@ _LEASES = [r"\bleases? (?:liabilit(?:y|ies)|obligations?|payables?)\b", r"\b(?:l
 _RESULT_AFTER_TAX = (r"^(?:[ivx]+ )?(?:net )?(?:(?:profits?|loss(?:es)?|surplus|deficit)\W+(?:or |and )?){1,2}"
                      r"(?:after (?:income )?tax|for the (?:year|period))")
 
-# Maps canonical field names → lists of regex patterns that match row labels. The names of sales are in sales.py.
+# Maps canonical field names → lists of regex patterns that match row labels. The names of sales and of other income are in sales.py and other_income.py.
 _ROW_PATTERNS: Dict[str, List[str]] = {
     # Income Statement
     "cogs":           [r"cost of materials consumed", r"purchase of stock-in-trade",
@@ -126,7 +128,7 @@ _ROW_PATTERNS: Dict[str, List[str]] = {
     "interest":       [r"finance costs?", r"interest (expense|cost|charge|paid|to)", r"borrowing cost", r"interest on",
                        r"^interest( (and|&) (bank|financ|borrowing)|\s*[-:\u2013]|$)", r"\b(bank|loans?|leases?|overdraft) interest$",
                        r"^(net |total |other )*financ(e|ial|ing) (costs?|charges?|expenses?)", r"^total interest$"],
-    "other_income":   [r"other income", r"interest (income|received)", r"non-?operating income"],
+    "other_income":   [],
     "pbt":            [r"profit before exceptional items (and|&) tax", r"profit before tax",
                        r"\bpbt\b", r"\bebt\b", r"(profit|loss|income|earnings|surplus)\b.*\bbefore\b.*\btax", r"pre-?tax (income|profit)"],
     "tax":            [r"tax expenses?", r"provision for (income )?tax", r"income tax( expense)?",
@@ -180,8 +182,7 @@ _ROW_PATTERNS: Dict[str, List[str]] = {
 _ROW_EXCLUSIONS: Dict[str, List[str]] = {
     "ebit": [r"ebitda", r"deprec", r"other operating income", r"working capital"],
     "depreciation": [r"ebitda", r"before", r"accumulated", r"d&a\)"],
-    "interest": [r"before", r"income", r"received", r"receivable", r"payable", r"accrued", r"controlling", r"minority", r"earned", r"\bbearing\b", r"\bfree\b", r"\bsavings?\b",
-                 r"\b(fixed|bank|term) deposits?\b(?! (from|of|taken|accepted))", r"\bdeposits? with\b", r"\bfdr?s?\b", r"investments?", r"refund", r"\bloans? (given|to)\b"],
+    "interest": [r"before", r"income", r"received", r"receivable", r"payable", r"accrued", r"controlling", r"minority", r"\bbearing\b", r"\bfree\b"],
     "pbt": [r"interest", r"deprec"],
     "pat": [r"before"],
     "tax": [r"before.*tax", r"after.*tax", r"net of tax", r"\bpbt\b", r"pre-?tax", r"\bebt\b", r"ebitda", r"\bebit\b",
@@ -260,6 +261,8 @@ def fields_named(label: str) -> FrozenSet[str]:
     sales = frozenset({"revenue"} if names_sales(label) else ())
     if is_measure(label):
         return sales
+    if not sales and names_other_income(label):
+        return frozenset({"other_income"})
     label = without_what_was_taken_off(label)
     name = plain_name(label)
     possible = _ROW_PATTERNS.keys() - _BALANCES if _any(_MOVEMENTS, label.lower()) else _ROW_PATTERNS.keys()
@@ -358,7 +361,7 @@ def named_rows(df: pd.DataFrame, period_cols: List[str]) -> List[Line]:
 
 
 def is_operating_cost(label: str) -> bool:
-    return _any(_OPERATING_COST_PATTERNS, label) and not _any(_NOT_A_COST, label) and not is_measure(label)
+    return _any(_OPERATING_COST_PATTERNS, label) and not _any(_NOT_A_COST, label) and not is_measure(label) and not names_other_income(label)
 
 
 def names_a_line(text: str) -> bool:
@@ -438,14 +441,25 @@ def _fixed_assets_of(rows: List[Line]) -> Optional[Series]:
     return [None if amount is None else amount + (more or 0.0) for amount, more in zip(sheet[owned[0]][1], added)]
 
 
-def _depreciation_and_interest(rows: List[Line], results: Mapping[str, Series], costs: List[Series]) -> Tuple[Series, Series]:
-    """Both charges of the year, each with all of its lines. The interest of a cash flow statement below the profit is not one of them."""
-    none = Charge([[None] * len(results["pbt"])], [None] * len(results["pbt"]))
+def _income_beside_sales(rows: List[Line]) -> List[Line]:
+    """The lines from the first other income down to the profit it is part of. A cash flow statement gives such income below the profit, with no sales above it."""
+    profits = [place for place, (label, _) in enumerate(rows) if not fields_named(label).isdisjoint(("pbt", "pat"))]
+    for start, end in zip([0, *profits], [*profits, len(rows)]):
+        statement = dropwhile(lambda line: start > 0 and not names_sales(line[0]), rows[start:end])
+        if lines := list(dropwhile(lambda line: not names_other_income(line[0]), (line for line in statement if not names_sales(line[0])))):
+            return lines
+    return [line for line in rows if names_all_other_income(line[0])][:1]
+
+
+def _charges_and_other_income(rows: List[Line], results: Mapping[str, Series], costs: List[Series]) -> Tuple[Series, Series, Series]:
+    """The depreciation, the interest and the other income of the year, each with all of its lines. The interest of a cash flow statement below the profit is not one of them."""
+    none = Reading([[None] * len(results["pbt"])], [None] * len(results["pbt"]))
     wear, paid = (next((place for place, (label, _) in enumerate(rows) if field in fields_named(label)), None) for field in ("depreciation", "interest"))
     end = next((place for place in range(paid or 0, len(rows)) if not fields_named(rows[place][0]).isdisjoint(("pbt", "pat"))), (paid or 0) + 1)
     interest = none if paid is None else interest_given(rows[paid:end], lambda label: "interest" in fields_named(label))
-    spent = [[None if amount is None else -abs(amount) for amount in cost] for cost in (results["cogs"], *costs)]
-    return as_the_profit_shows(none if wear is None else depreciation_given(rows, wear), interest, results, add_rows([results["revenue"], results["other_income"], *spent], 0))
+    beside, totals = _income_beside_sales(rows), [amounts for label, amounts in rows if names_sales(label)]
+    return as_the_profit_shows(none if wear is None else depreciation_given(rows, wear), interest, other_income_given(beside) if beside else none, results,
+                               [results["cogs"], *costs], totals)
 
 
 def _debt_of(rows: List[Line]) -> Optional[Series]:
@@ -606,7 +620,8 @@ class DataNormalizer:
             raw_series["payables"] = _payables_of(rows) or raw_series["payables"]
             raw_series["cfo"] = _cash_from_operations(rows) or raw_series["cfo"]
             raw_series.update({field: _result_of(rows, field, width) for field in ("pbt", "pat")})
-            raw_series["depreciation"], raw_series["interest"] = _depreciation_and_interest(rows, raw_series, [values for _, values in cost_rows])
+            charges = _charges_and_other_income(rows, raw_series, [values for _, values in cost_rows])
+            raw_series.update(zip(("depreciation", "interest", "other_income"), charges))
         # One row, one meaning: the label mapper only sees rows that are not placed yet.
         def is_placed(label: str) -> bool:
             return label in replaced or is_operating_cost(label) or _any([*_COGS_PARTS, *_CHANGES], label) or is_measure(label) or lowers_sales(

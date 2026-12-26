@@ -156,6 +156,8 @@ Uploaded files often have no line labelled EBITDA. A missing line is never read 
 4. Profit after tax plus tax, interest and depreciation, less other income.
 5. Revenue less the cost of goods sold and the operating cost lines. This is used only when every line in the file is recognised, because an unrecognised line may be a cost.
 
+Other income is what a company earns beside its own business: interest, dividends and rent it receives, gains on the sale of assets or investments, foreign exchange gains, amounts written back, and lines such as "Miscellaneous income". If the file gives it on several lines above the profit before tax, all of them count, and a total and its parts count once. Where a line may only repeat part of another, the reading that leads to the stated total income or profit before tax is taken. An income line with another name, such as "Export incentives", stays in the operating profit.
+
 A missing interest or depreciation line counts as nil only when the file shows no debt or no fixed assets. If the latest year has no operating profit after these steps, the file is refused and the run is not charged, unless the valuer has given an EBITDA margin.
 
 Capital spending that is not reported is taken as the change in net fixed assets plus depreciation. A balance sheet with only zeros counts as missing, so the assets of the next year are not taken as bought in it. With one year of accounts it is set to replace each year's depreciation.
