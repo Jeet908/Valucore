@@ -65,6 +65,14 @@ def test_the_reports_name_the_rate_if_it_is_assumed(assets: Line, depreciation: 
     assert ASSUMED in drivers.notes
 
 
+def test_without_fixed_assets_depreciation_is_measured_over_the_years_of_the_margin() -> None:
+    assert _drivers([None] * 4, [200, 50, 50, 50]).avg_ebitda_margin == pytest.approx(0.15)
+
+
+def test_a_company_without_fixed_assets_and_depreciation_needs_no_note() -> None:
+    assert _drivers([None, None], [None, None]).notes == ()
+
+
 def test_depreciation_the_assets_cannot_explain_stays_a_cost() -> None:
     drivers = _drivers([20, 20], [50, 50])
     assert drivers.depreciation_rate == 1.0

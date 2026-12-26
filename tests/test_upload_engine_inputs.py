@@ -29,7 +29,7 @@ def test_first_year_deducts_only_the_change_in_working_capital():
 
 def test_missing_balances_are_zero_not_sample_figures():
     output = ModelOrchestrator().run({"revenue": [100.0, 110.0], "cogs": [60.0, 66.0], "ebitda": [20.0, 22.0],
-                                      "periods": ["FY24A", "FY25A"]}, scenarios=["Base"])["Base"]["model_output"]
+                                      "cash": [5.0, 6.0], "other_liabilities": [2.0, 3.0], "periods": ["FY24A", "FY25A"]}, scenarios=["Base"])["Base"]["model_output"]
     assert output.bs_debt == [0.0] * 5
     assert output.is_depreciation[0] == 0.0
     assert output.bs_share_capital == [0.0] * 5

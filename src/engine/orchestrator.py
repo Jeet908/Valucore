@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional, Union
 
 from src.engine.model3s import _last
-from src.engine.history import complete_history, require_operating_profit
+from src.engine.history import complete_history, require_balance_sheet, require_operating_profit
 from src.engine.upload_sensitivity import sensitivity_table
 from src.engine.assumption_overrides import apply_driver_overrides, parse_overrides, resolve_rates
 
@@ -169,8 +169,10 @@ class ModelOrchestrator:
         # Calibrate drivers
         overrides = parse_overrides(assumption_overrides)
         margin_given = any(o.field == "ebitda_margin" for o in overrides)
-        if not margin_given and _last(hist.get("revenue")) > 0:
-            require_operating_profit(hist)
+        if _last(hist.get("revenue")) > 0:  # accounts without sales are refused as such
+            if not margin_given:
+                require_operating_profit(hist)
+            require_balance_sheet(hist)
         base_drivers, assumption_log = apply_driver_overrides(
             self.calibrator.calibrate(hist), overrides, margin_measured=any(v is not None for v in hist["ebitda"]))
         all_scenarios = self.calibrator.generate_scenarios(base_drivers)

@@ -16,7 +16,8 @@ from src.portal.database import Job, User, create_api_key, init_database
 from src.workers import tasks
 
 FIXTURES = Path(__file__).parent / "fixtures"
-INCOME_ONLY = "Particulars (Rs in lakhs),FY24A,FY25A\nRevenue from operations,1000,1100\nCost of materials consumed,600,650\nEBITDA,200,220\n"
+FEW_LINES = ("Particulars (Rs in lakhs),FY24A,FY25A\nRevenue from operations,1000,1100\nCost of materials consumed,600,650\nEBITDA,200,220\n"
+             "Cash and cash equivalents,10,12\nOther current liabilities,5,6\n")
 
 
 def _headers(user_id: str) -> dict:
@@ -65,7 +66,7 @@ def test_the_simulator_starts_from_the_issued_value(tmp_path, fixture):
 
 def test_the_simulator_keeps_the_valuers_own_assumptions(tmp_path):
     upload = tmp_path / "accounts.csv"
-    upload.write_text(INCOME_ONLY, encoding="utf-8")
+    upload.write_text(FEW_LINES, encoding="utf-8")
     overrides = [{"field": "discount_rate", "value_pct": 14, "reason": "Agreed with the client"}]
     result, _, _ = _value_upload(tmp_path, upload, overrides)
     base = solve_base(load_upload_model(tmp_path))
@@ -75,11 +76,11 @@ def test_the_simulator_keeps_the_valuers_own_assumptions(tmp_path):
 
 def test_missing_lines_stay_missing(tmp_path):
     upload = tmp_path / "accounts.csv"
-    upload.write_text(INCOME_ONLY, encoding="utf-8")
+    upload.write_text(FEW_LINES, encoding="utf-8")
     _, job_id, headers = _value_upload(tmp_path, upload)
 
     history = load_upload_model(tmp_path)["historicals"]
-    for line in ("cash", "debt", "receivables", "payables", "net_fixed_assets", "share_capital"):
+    for line in ("debt", "receivables", "payables", "net_fixed_assets", "share_capital"):
         assert not any(history[line]), line
     assert not (tmp_path / "engine_config.json").exists()
 
@@ -93,7 +94,7 @@ def test_missing_lines_stay_missing(tmp_path):
 
 def test_debt_is_paid_down_only_from_cash_the_company_has(tmp_path):
     upload = tmp_path / "accounts.csv"
-    upload.write_text(INCOME_ONLY + "Cash and cash equivalents,10,12\nBorrowings,90,100\n", encoding="utf-8")
+    upload.write_text(FEW_LINES + "Borrowings,90,100\n", encoding="utf-8")
     _value_upload(tmp_path, upload)
     _, applied = solve_what_if(load_upload_model(tmp_path), debt_paydown=50)
     assert applied == {"debt_paydown_amount": 12.0}
