@@ -5,7 +5,7 @@ and generates Base/Bull/Bear scenario assumptions.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from src.engine.history import gross_profit, last_reported, numbers
@@ -38,6 +38,11 @@ DEFAULT_INTEREST_RATE = 0.09
 DEFAULT_DEPRECIATION_RATE = 0.10
 DAYS = 365
 MARGIN_YEARS = 3
+GROWTH_STEP = 0.03  # how far the Bull and Bear cases are from the Base case, up and down
+MARGIN_STEP = 0.02
+SPENDING_STEP = 0.01
+LOSSES_NOTE = ("The company makes losses, and faster growth would only make them larger. The Bull and Bear cases therefore use the same sales growth "
+               "as the Base case and differ in margins and capital spending.")
 
 
 def _ratios(top: list, bottom: list, positive_only: bool = False) -> List[float]:
@@ -48,6 +53,16 @@ def _ratios(top: list, bottom: list, positive_only: bool = False) -> List[float]
 
 def _mean(values: List[float], default: float) -> float:
     return sum(values) / len(values) if values else default
+
+
+def _share(part: Sequence[Optional[float]], whole: Sequence[Optional[float]], default: float, years: int = 0) -> float:
+    """What the part is of the whole over the last years that report both, or over all of them, added together.
+
+    A plain average of the yearly shares would let a first year with hardly any sales decide the forecast.
+    """
+    both = [(p, w) for p, w in zip(part, whole) if p is not None and w][-years:]
+    total = sum(w for _, w in both)
+    return sum(p for p, _ in both) / total if total else default
 
 
 def _percent(value: float) -> str:
@@ -87,15 +102,15 @@ class DriverCalibrator:
         last = last_reported(rev)
         revenue_cagr, notes = _sales_growth(rev)
 
-        # --- Margins (3-year average) ---
-        avg_gross_margin = _mean(_ratios(gross_profit(line), rev)[-MARGIN_YEARS:], 0.40)
+        # --- Margins (last three years together) ---
+        avg_gross_margin = _share(gross_profit(line), rev, 0.40, MARGIN_YEARS)
         # Whoever runs the model refuses accounts without operating profit, unless a valuer gave the margin.
-        avg_ebitda_margin = _mean(_ratios(line["ebitda"], rev)[-MARGIN_YEARS:], 0.18)
+        avg_ebitda_margin = _share(line["ebitda"], rev, 0.18, MARGIN_YEARS)
 
         # --- Working capital days: a balance the accounts do not show is nil ---
-        dso_days = DAYS * _mean(_ratios(line["receivables"], rev), 0.0)
-        dii_days = DAYS * _mean(_ratios(line["inventory"], cogs), 0.0)
-        dpo_days = DAYS * _mean(_ratios(line["payables"], cogs), 0.0)
+        dso_days = DAYS * _share(line["receivables"], rev, 0.0)
+        dii_days = DAYS * _share(line["inventory"], cogs, 0.0)
+        dpo_days = DAYS * _share(line["payables"], cogs, 0.0)
 
         # --- Effective tax rate ---
         # A tax credit does not show what rate the company pays.
@@ -125,10 +140,9 @@ class DriverCalibrator:
             notes.append(f"No depreciation rate can be measured from the accounts: {_percent(DEFAULT_DEPRECIATION_RATE)} is assumed.")
 
         # --- Capital spending ---
-        capex_ratios = [abs(ratio) for ratio in _ratios(line["capex"], rev)]
         latest_assets = last_reported(assets)
-        if capex_ratios:
-            capex_intensity = _mean(capex_ratios, 0.0)
+        if _ratios(line["capex"], rev):
+            capex_intensity = _share([None if spent is None else abs(spent) for spent in line["capex"]], rev, 0.0)
         elif latest_assets is not None and assets[latest_assets] > 0 and last is not None and rev[last] > 0:
             capex_intensity = dep_rate * assets[latest_assets] / rev[last]
             notes.append("Capital spending cannot be measured from the accounts: enough to replace each year's depreciation is assumed.")
@@ -153,26 +167,19 @@ class DriverCalibrator:
 
     def generate_scenarios(self, drivers: ProjectedDrivers) -> Dict[str, ProjectedDrivers]:
         """
-        Returns Base, Bull, and Bear scenario ProjectedDrivers objects.
-        Bull: revenue_growth +3%, margins +2%, capex -1%
-        Bear: revenue_growth -3%, margins -2%, capex +1%
+        The Base case, a Bull case with faster growth, better margins and less capital spending, and a Bear case with the reverse.
+        At a loss on every sale slower growth would be good news, so the cases of a loss-making company keep the same growth.
         """
-        import copy
-
-        base = copy.deepcopy(drivers)
-
-        bull = copy.deepcopy(drivers)
-        bull.revenue_cagr = drivers.revenue_cagr + 0.03
-        bull.revenue_growth = bull.revenue_cagr
-        bull.avg_gross_margin = min(drivers.avg_gross_margin + 0.02, 0.99)
-        bull.avg_ebitda_margin = min(drivers.avg_ebitda_margin + 0.02, 0.99)
-        bull.capex_intensity = max(drivers.capex_intensity - 0.01, 0.0)
-
-        bear = copy.deepcopy(drivers)
-        bear.revenue_cagr = max(drivers.revenue_cagr - 0.03, -0.50)
-        bear.revenue_growth = bear.revenue_cagr
-        bear.avg_gross_margin = max(drivers.avg_gross_margin - 0.02, 0.0)
-        bear.avg_ebitda_margin = max(drivers.avg_ebitda_margin - 0.02, 0.0)
-        bear.capex_intensity = drivers.capex_intensity + 0.01
-
+        makes_losses = drivers.avg_ebitda_margin < 0
+        base = replace(drivers, notes=(*drivers.notes, LOSSES_NOTE)) if makes_losses else drivers
+        step = 0.0 if makes_losses else GROWTH_STEP
+        slower = min(base.revenue_growth, max(base.revenue_growth - step, -0.50))
+        bull = replace(
+            base, revenue_cagr=base.revenue_cagr + step, revenue_growth=base.revenue_growth + step,
+            avg_gross_margin=min(base.avg_gross_margin + MARGIN_STEP, 0.99), avg_ebitda_margin=min(base.avg_ebitda_margin + MARGIN_STEP, 0.99),
+            capex_intensity=max(base.capex_intensity - SPENDING_STEP, 0.0))
+        bear = replace(
+            base, revenue_cagr=slower, revenue_growth=slower,
+            avg_gross_margin=base.avg_gross_margin - MARGIN_STEP, avg_ebitda_margin=base.avg_ebitda_margin - MARGIN_STEP,
+            capex_intensity=base.capex_intensity + SPENDING_STEP)
         return {"Base": base, "Bull": bull, "Bear": bear}
