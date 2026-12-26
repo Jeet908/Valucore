@@ -8,7 +8,7 @@ import math
 from dataclasses import dataclass, field, replace
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from src.engine.history import gross_profit, last_reported, numbers
+from src.engine.history import gross_profit, last_reported, numbers, years_with_balances
 from src.ingestion.sales_forecast import MAX_START
 
 
@@ -65,6 +65,19 @@ def _share(part: Sequence[Optional[float]], whole: Sequence[Optional[float]], de
     return sum(p for p, _ in both) / total if total else default
 
 
+def _interest_rate(interest: Sequence[Optional[float]], debt: Sequence[Optional[float]]) -> Optional[float]:
+    """Interest over the average of the debt at the start and at the end of its year, all years together.
+
+    The debt at the start of the first year is not known. If no other year can be measured, the debt at the end of the year is used.
+    """
+    during = [None, *((start + end) / 2 if start is not None and end is not None else None for start, end in zip(debt, debt[1:]))]
+    for owed in (during, debt):
+        both = [(paid, amount) for paid, amount in zip(interest, owed) if paid is not None and amount is not None and amount > 0]
+        if both:
+            return sum(paid for paid, _ in both) / sum(amount for _, amount in both)
+    return None
+
+
 def _percent(value: float) -> str:
     return f"{value * 100:g}%"
 
@@ -99,7 +112,8 @@ class DriverCalibrator:
         line = {key: numbers(hist.get(key), width) for key in (
             "revenue", "cogs", "gross_profit", "ebitda", "depreciation", "interest", "tax", "pbt",
             "receivables", "inventory", "payables", "capex", "debt", "net_fixed_assets")}
-        rev, cogs, debt, assets = line["revenue"], line["cogs"], line["debt"], line["net_fixed_assets"]
+        rev, cogs, assets = line["revenue"], line["cogs"], line["net_fixed_assets"]
+        debt = [owed if known else None for owed, known in zip(line["debt"], years_with_balances(hist, width))]
         last = last_reported(rev)
         revenue_cagr, notes = _sales_growth(rev)
 
@@ -120,15 +134,12 @@ class DriverCalibrator:
         if not tax_rates:
             notes.append(f"No tax rate can be measured from the accounts: {_percent(DEFAULT_TAX_RATE)} is assumed.")
 
-        # --- Interest rate (interest / average debt) ---
-        if width >= 2:
-            average_debt = [(a + b) / 2 if a is not None and b is not None else None for a, b in zip(debt, debt[1:])]
-            interest_rates = _ratios(line["interest"][:-1], average_debt, positive_only=True)
-        else:
-            interest_rates = _ratios(line["interest"], debt, positive_only=True)
-        interest_rate = _mean(interest_rates, DEFAULT_INTEREST_RATE)
-        if not interest_rates and any(debt):
-            notes.append(f"No interest rate can be measured from the accounts: {_percent(DEFAULT_INTEREST_RATE)} is assumed.")
+        # --- Interest rate ---
+        interest_rate = _interest_rate(line["interest"], debt)
+        if interest_rate is None:
+            interest_rate = DEFAULT_INTEREST_RATE
+            if any(debt):
+                notes.append(f"No interest rate can be measured from the accounts: {_percent(DEFAULT_INTEREST_RATE)} is assumed.")
 
         # --- Debt repayment (average annual reduction) ---
         debt_repayment_annual = _mean(

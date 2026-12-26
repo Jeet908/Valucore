@@ -126,7 +126,7 @@ def complete_history(hist: Dict[str, Any]) -> Dict[str, Any]:
             for e, p, d in zip(line["ebit"], ebitda, charged["depreciation"])]
     pbt = [t if t is not None else _all_or_none(e, -n if n is not None else None)
            for t, e, n in zip(line["pbt"], ebit, charged["interest"])]
-    capex, capex_worked_out = _capital_spending(line, _years_with_balances(hist, width))
+    capex, capex_worked_out = _capital_spending(line, years_with_balances(hist, width))
 
     notes = list(hist.get("history_notes") or [])
     if used:
@@ -137,7 +137,7 @@ def complete_history(hist: Dict[str, Any]) -> Dict[str, Any]:
             "pat": _net_profit(hist, pbt, line["tax"]), "capex": capex, "history_notes": notes}
 
 
-def _years_with_balances(hist: Dict[str, Any], width: int) -> List[bool]:
+def years_with_balances(hist: Dict[str, Any], width: int) -> List[bool]:
     """Whether each year has a balance sheet. Some files fill a year they lack with zeros, which say nothing about what the company owned."""
     lines = [numbers(hist.get(name), width) for name in _BALANCES]
     return [any(line[year] for line in lines) for year in range(width)]
