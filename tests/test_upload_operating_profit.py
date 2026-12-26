@@ -27,10 +27,10 @@ SALES = {"Revenue from operations": (1000, 1100), "Cost of materials consumed": 
 CHARGES = {"Depreciation": (40, 42), "Finance costs": (10, 9)}
 
 
-def _read(tmp_path: Path, lines: dict) -> dict:
+def _read(tmp_path: Path, lines: dict, years: str = "FY24A,FY25A") -> dict:
     path = tmp_path / "accounts.csv"
     rows = [",".join([f'"{label}"', *map(str, values)]) for label, values in lines.items()]
-    path.write_text("\n".join(["Particulars,FY24A,FY25A", *rows]), encoding="utf-8")
+    path.write_text("\n".join([f"Particulars,{years}", *rows]), encoding="utf-8")
     return _to_hist_dict(UniversalIngester().ingest_file(str(path)))
 
 
@@ -130,6 +130,22 @@ def test_missing_capital_spending_is_not_read_as_none(tmp_path):
     assert -first.cf_cfi[0] == pytest.approx(first.is_depreciation[0] * 1.10)  # replaced, growing with sales
     notes = " ".join(base["model_notes"])
     assert "Capital spending cannot be measured" in notes and "Revenue growth cannot be measured" in notes
+
+
+def test_a_first_year_filled_with_zeros_changes_no_value(tmp_path):
+    lines = {**SALES, "EBITDA": (200, 220), **CHARGES, **BALANCES}
+    history = _read(tmp_path, {label: (0, *values) for label, values in lines.items()}, "FY23A,FY24A,FY25A")
+    assert history["capex"] == [None, None, 62.0]
+    assert _price(history) == pytest.approx(_price(_read(tmp_path, lines)))
+
+
+def test_one_year_after_a_year_of_zeros_replaces_what_wears_out(tmp_path):
+    lines = {**SALES, "EBITDA": (200, 220), **CHARGES, **BALANCES}
+    history = _read(tmp_path, {label: (0, values[-1]) for label, values in lines.items()})
+    base = ModelOrchestrator().run(history)["Base"]
+    assert history["capex"] == [None, None]
+    assert -base["model_output"].cf_cfi[0] == pytest.approx(base["model_output"].is_depreciation[0] * 1.10)
+    assert any("Capital spending cannot be measured" in note for note in base["model_notes"])
 
 
 def test_a_refused_upload_says_what_to_add_and_is_not_charged(tmp_path):
