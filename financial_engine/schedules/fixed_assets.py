@@ -3,7 +3,7 @@ Fixed Assets Schedule: Opening Net Block, Capex, Depreciation, and Closing Net B
 """
 
 from dataclasses import dataclass, field
-from typing import List
+from typing import List, Optional, Sequence, Tuple
 
 
 @dataclass
@@ -13,6 +13,22 @@ class FixedAssetsSchedule:
     capex: List[float] = field(default_factory=list)
     depreciation: List[float] = field(default_factory=list)
     closing_net_block: List[float] = field(default_factory=list)
+
+
+def yearly_wear(depreciation: Sequence[Optional[float]], fixed_assets: Sequence[Optional[float]],
+                sales: Sequence[Optional[float]]) -> Tuple[Optional[float], float]:
+    """Share of fixed assets that wears out in a year, and depreciation those assets cannot explain as a share of sales.
+
+    All years count together against the average of opening and closing balances, because one large
+    purchase makes a single year's rate meaningless. A year that lacks a figure is left out. A company
+    that held no fixed assets has no rate.
+    """
+    years = [(worn, (opening + closing) / 2.0, sold)
+             for worn, opening, closing, sold in zip(depreciation[1:], fixed_assets, fixed_assets[1:], sales[1:])
+             if worn is not None and opening is not None and closing is not None and sold is not None]
+    worn, held, sold = (sum(year[i] for year in years) for i in range(3))
+    rate = min(1.0, worn / held) if held > 0 else None
+    return rate, max(0.0, worn - held) / sold if sold > 0 else 0.0
 
 
 def build_fixed_assets_schedule(
