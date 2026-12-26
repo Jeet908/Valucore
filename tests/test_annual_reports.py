@@ -24,6 +24,7 @@ FIGURES = {
     "tax": [137, 133], "pat": [359, 357], "net_fixed_assets": [3962, 4467], "inventory": [2977, 2830], "receivables": [4102, 3247], "cash": [47, 43],
     "total_assets": [11819, 11174], "total_liab_equity": [11819, 11174],
 }
+WITH_INTANGIBLES = {**FIGURES, "net_fixed_assets": [3962 + 17, 4467 + 15]}
 # The directors give the main figures as well, rounded and for the whole group.
 AT_A_GLANCE = [["Performance at a glance"], ["Particulars", *YEARS], ["Revenue from operations", 25000, 24000], ["Profit before tax", 900, 800],
                ["Profit for the year", 700, 600]]
@@ -104,7 +105,7 @@ def test_a_mark_beside_a_name_is_not_the_name(tmp_path: Path, write, mark: str) 
     rows.insert(-3, ["(b) Intangible assets", "", 15, 17])
     rows.insert(-3, ["(iii) Other bank balances", "", 7, 9])
     read = read_file(write(tmp_path, [["Particulars", "", *YEARS], *rows]))
-    assert _figures(read) == FIGURES
+    assert _figures(read) == WITH_INTANGIBLES
 
 
 STEPS = ((42, LEFT), (65, LEFT), (90, LEFT), (116, LEFT), (141, LEFT), (394, RIGHT), (484, RIGHT), (564, RIGHT))
@@ -128,7 +129,7 @@ def test_names_set_in_step_by_step_behind_their_marks_are_read_in_a_pdf(tmp_path
     balances = [[*row[:3], *(row[3] if isinstance(row[3], tuple) else (row[3], "")), *row[4:]] if len(row) > 3 else row for row in MARKED]
     path = pdf(tmp_path, [["Statement of profit and loss"], headings, *income], [["Balance sheet"], headings, *balances], look=Look(columns=STEPS, padding=2))
     read, names = read_file(path), set(read_pdf(path)[1].iloc[:, 0])
-    assert (_figures(read), read.payables) == (FIGURES, [2863, 1599])
+    assert (_figures(read), read.payables) == (WITH_INTANGIBLES, [2863, 1599])
     assert {"(b) Capital work-in-progress", "(B) total outstanding dues of creditors other than micro and small enterprises"} <= names
 
 

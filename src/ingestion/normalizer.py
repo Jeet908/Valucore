@@ -13,6 +13,7 @@ import pandas as pd
 from pydantic import BaseModel, Field
 
 from src.ingestion.coa_agent import CoAMappingAgent
+from src.ingestion.intangibles import mentions_intangibles, names_equipment, names_intangibles
 from src.ingestion.lines import Line, Series, add_rows, is_measure, plain_name, without_parts
 from src.ingestion.sales import lowers_sales, names_sales, sales_of
 from src.ingestion.suppliers import is_part_of_the_bills, owed_to_small_firms, owed_to_the_others, with_named_suppliers
@@ -133,7 +134,7 @@ _ROW_PATTERNS: Dict[str, List[str]] = {
     "receivables":    [r"trade receivables?", r"accounts receiv", r"sundry debtors?", r"debtors", rf"{_OF_THE_TRADE}\breceivables\b"],
     "inventory":      [r"^inventories$", r"inventories", r"\binventor", r"stock-in-trade", r"\bstock\b"],
     "net_fixed_assets": [r"property, plant and equipment", r"property plant", r"net (fixed asset|block|property)",
-                          r"\bppe\b", r"net ppe", r"tangible asset", r"fixed assets?"],
+                          r"\bppe\b", r"net ppe", r"\btangible\b.*\bassets?\b", r"fixed assets?"],
     "other_assets":   [r"other.*asset", r"other non-current", r"other current",
                        r"loans and advances", r"other financial asset", r"capital work[- ]in[- ]progress",
                        r"cwip", r"intangible"],
@@ -254,8 +255,10 @@ def fields_named(label: str) -> FrozenSet[str]:
     name = plain_name(label)
     possible = _ROW_PATTERNS.keys() - _BALANCES if _any(_MOVEMENTS, label.lower()) else _ROW_PATTERNS.keys()
     bills = {"payables"} & possible if owed_to_small_firms(label) else set()
-    return sales | bills | {field for field in possible
-                    if _any(_ROW_PATTERNS[field], name) and not _any(_ROW_EXCLUSIONS.get(field, []), name)}
+    found = {field for field in possible if _any(_ROW_PATTERNS[field], name) and not _any(_ROW_EXCLUSIONS.get(field, []), name)}
+    if "net_fixed_assets" in possible and names_intangibles(label):
+        found = found - {"other_assets"} | {"net_fixed_assets"}
+    return sales | bills | found
 
 
 def _parse_financial_number(raw: Any) -> Optional[float]:
@@ -399,6 +402,22 @@ def _payables_of(rows: List[Line]) -> Optional[Series]:
     others_named = any(owed_to_the_others(sheet[place][0]) for place in parts)
     counted = whole or (parts if others_named else without_parts(lines, sheet))
     return add_rows([sheet[place][1] for place in counted], 0)
+
+
+def _fixed_assets_of(rows: List[Line]) -> Optional[Series]:
+    """Equipment and bought intangibles added together, or else the line that gives both. None when there are neither."""
+    sheet = _balance_sheet(rows)
+    lines = [place for place, (label, _) in enumerate(sheet) if "net_fixed_assets" in fields_named(label)]
+    bought = [place for place in lines if names_intangibles(sheet[place][0])]
+    intangibles = add_rows([sheet[place][1] for place in without_parts(bought, sheet)], 0)
+    others = [sheet[place] for place in lines if place not in bought]
+    equipment = [(label, values) for label, values in others if not mentions_intangibles(label)]
+    if intangibles and equipment:
+        # "Fixed assets" may be the total of the equipment and the intangibles beside it.
+        owned = next((values for label, values in equipment if names_equipment(label)), equipment[0][1])
+        return [None if amount is None else amount + (added or 0.0) for amount, added in zip(owned, intangibles)]
+    both = next((values for label, values in others if mentions_intangibles(label)), None)
+    return both or (equipment[0][1] if equipment else intangibles or None)
 
 
 def _debt_of(rows: List[Line]) -> Optional[Series]:
@@ -551,6 +570,7 @@ class DataNormalizer:
         if not tally_log:
             raw_series["cogs"] = _total_or_parts(rows, "cogs", _COGS_TOTAL, _COGS_PARTS) or raw_series["cogs"]
             raw_series["tax"] = _total_or_parts(rows, "tax", _TAX_TOTAL, _TAX_PARTS) or raw_series["tax"]
+            raw_series["net_fixed_assets"] = _fixed_assets_of(rows) or raw_series["net_fixed_assets"]
             raw_series["debt"] = _debt_of(rows) or raw_series["debt"]
             raw_series["payables"] = _payables_of(rows) or raw_series["payables"]
             raw_series["cfo"] = _cash_from_operations(rows) or raw_series["cfo"]
