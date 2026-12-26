@@ -12,6 +12,7 @@ from typing import Any, Dict, FrozenSet, List, Optional
 import pandas as pd
 from pydantic import BaseModel, Field
 
+from src.ingestion.cash import cash_held, names_cash_held
 from src.ingestion.coa_agent import CoAMappingAgent
 from src.ingestion.intangibles import mentions_intangibles, names_equipment, names_intangibles
 from src.ingestion.lines import Line, Series, add_rows, is_measure, plain_name, without_parts
@@ -258,10 +259,11 @@ def fields_named(label: str) -> FrozenSet[str]:
     name = plain_name(label)
     possible = _ROW_PATTERNS.keys() - _BALANCES if _any(_MOVEMENTS, label.lower()) else _ROW_PATTERNS.keys()
     bills = {"payables"} & possible if owed_to_small_firms(label) else set()
+    held = {"cash"} & possible if names_cash_held(label) else set()
     found = {field for field in possible if _any(_ROW_PATTERNS[field], name) and not _any(_ROW_EXCLUSIONS.get(field, []), name)}
     if "net_fixed_assets" in possible and names_intangibles(label):
         found = found - {"other_assets"} | {"net_fixed_assets"}
-    return sales | bills | found
+    return sales | bills | held | found
 
 
 def _parse_financial_number(raw: Any) -> Optional[float]:
@@ -575,6 +577,7 @@ class DataNormalizer:
         if not tally_log:
             raw_series["cogs"] = _total_or_parts(rows, "cogs", _COGS_TOTAL, _COGS_PARTS) or raw_series["cogs"]
             raw_series["tax"] = _total_or_parts(rows, "tax", _TAX_TOTAL, _TAX_PARTS) or raw_series["tax"]
+            raw_series["cash"] = cash_held(_balance_sheet(rows)) or raw_series["cash"]
             raw_series["net_fixed_assets"] = _fixed_assets_of(rows) or raw_series["net_fixed_assets"]
             raw_series["debt"] = _debt_of(rows) or raw_series["debt"]
             raw_series["payables"] = _payables_of(rows) or raw_series["payables"]

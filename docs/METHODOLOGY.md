@@ -109,6 +109,8 @@ $K_N$ is fixed assets at the end of the forecast, $d$ their yearly depreciation 
 $$\text{Equity Value} = \text{EV} - \text{Debt}_{\text{base}} + \text{Cash}_{\text{base}} - \text{Minority Interest} - \text{Preferred Stock}$$
 $$\text{Fair Value Per Share} = \frac{\text{Equity Value}}{\text{Diluted Shares Outstanding}}$$
 
+In uploaded accounts, cash is every line of cash and bank money on the balance sheet added together, such as "Cash and cash equivalents" and "Bank balances other than cash and cash equivalents". A total and its parts count once. Money that the line itself says is tied up (restricted, earmarked, pledged, margin money, unpaid dividends) or not available within a year stays in Other Assets. The notes to the accounts are not read, so money that only a note calls tied up still counts. Short-term investments on a line of their own are not counted.
+
 ### E. Banks and lenders
 A bank is valued on reported shareholders' equity, not on enterprise value. American Express, Bajaj Finance and Charles Schwab are valued the same way, because they too lend out borrowed money or customers' deposits. The reported lines used are operating income, tax, profit and equity for ordinary shareholders, and ordinary dividends. Fewer than three unbroken years, or accounts in an unexpected currency, and the bank is refused.
 
