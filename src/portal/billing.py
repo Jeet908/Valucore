@@ -21,6 +21,7 @@ from .database import Subscription, User, WebhookEvent, get_db, utc_now
 from .dependencies import get_session_user
 from .plans import account_summary, effective_plan, plan_catalog
 from .security import check_csrf
+from .stripe_answers import as_dict, charges_the_shown_price
 
 try:
     import stripe
@@ -120,6 +121,24 @@ def _stripe_item_price_id(stripe_sub: Any) -> str | None:
         return None
     price = items[0].get("price") or {}
     return price.get("id") if isinstance(price, dict) else str(price)
+
+
+def _require_shown_price(price_id: str, plan_key: str, currency: str) -> None:
+    """Refuse to sell a plan whose price in Stripe is not the one the site shows."""
+    plan = plan_catalog()[plan_key]
+    price = as_dict(stripe.Price.retrieve(price_id))
+    if charges_the_shown_price(price, plan, currency):
+        return
+    logger.error(
+        "Stripe price %s for %s/%s charges %s %s, recurring %s. The site shows %s a month.",
+        price_id, plan_key, currency.upper(), price.get("unit_amount"), price.get("currency"), price.get("recurring"),
+        plan["prices"].get(currency.upper()),
+    )
+    raise HTTPException(
+        status_code=503,
+        detail=f"The {plan['name']} plan cannot be paid by card right now, because its price in our payment system "
+               "is not the one shown here. You have not been charged.",
+    )
 
 
 def _claim_webhook_event(db: Session, provider: str, raw_event_id: str) -> bool:
@@ -434,7 +453,7 @@ async def upgrade_subscription_plan(
         if stripe_live:
             try:
                 stripe.api_key = stripe_key
-                stripe_sub = stripe.Subscription.retrieve(subscription.provider_subscription_id)
+                stripe_sub = as_dict(stripe.Subscription.retrieve(subscription.provider_subscription_id))
                 items = (stripe_sub.get("items") or {}).get("data") or []
                 if not items:
                     raise ValueError("No subscription item found on Stripe subscription.")
@@ -458,13 +477,12 @@ async def upgrade_subscription_plan(
                     current_price = items[0].get("price") or {}
                     sub_currency = str(current_price.get("currency") or "usd").lower()
                     new_price_id = _stripe_price_id(payload.plan_key, sub_currency)
-                    updated = stripe.Subscription.modify(
+                    _require_shown_price(new_price_id, payload.plan_key, sub_currency)
+                    stripe_sub = as_dict(stripe.Subscription.modify(
                         subscription.provider_subscription_id,
                         items=[{"id": items[0]["id"], "price": new_price_id}],
                         proration_behavior="create_prorations",
-                    )
-                    if isinstance(updated, dict) or hasattr(updated, "get"):
-                        stripe_sub = updated
+                    ))
                 # A price change does not touch a scheduled cancellation in
                 # Stripe, so mirror Stripe's flag rather than clearing it.
                 stripe_cancel = stripe_sub.get("cancel_at_period_end")
@@ -659,6 +677,7 @@ async def create_stripe_checkout(
     if stripe_key and stripe is not None:
         try:
             stripe.api_key = stripe_key
+            _require_shown_price(price_id, payload.plan_key, currency)
             session = stripe.checkout.Session.create(
                 payment_method_types=["card"],
                 line_items=[{"price": price_id, "quantity": 1}],
@@ -687,6 +706,8 @@ async def create_stripe_checkout(
                 "provider": "stripe",
                 "plan_key": payload.plan_key,
             }
+        except HTTPException:
+            raise
         except Exception as exc:
             logger.warning("Stripe checkout session creation encountered: %s", exc)
             if not _sandbox_allowed():
@@ -762,7 +783,7 @@ async def stripe_webhook(
         if not signature:
             raise HTTPException(status_code=400, detail="Missing Stripe-Signature header.")
         try:
-            event = stripe.Webhook.construct_event(body, signature, webhook_secret)
+            event = as_dict(stripe.Webhook.construct_event(body, signature, webhook_secret))
         except Exception:
             raise HTTPException(status_code=400, detail="Webhook signature verification failed.")
     else:

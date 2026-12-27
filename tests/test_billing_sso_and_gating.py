@@ -684,6 +684,15 @@ def test_self_serve_plan_upgrade_and_account_summary_fields(monkeypatch):
 
 
 
+def _firm_plan_price(currency: str = "usd"):
+    """Stripe's price for the Firm plan, set up as the site shows it."""
+    from types import SimpleNamespace
+
+    amount = plan_catalog()["business"]["prices"][currency.upper()] * 100
+    price = {"unit_amount": amount, "currency": currency, "recurring": {"interval": "month", "interval_count": 1}}
+    return SimpleNamespace(retrieve=lambda price_id: price)
+
+
 def test_stripe_upgrade_keeps_the_subscription_currency(monkeypatch):
     """A Stripe subscriber changing tier is re-priced in the currency they already pay in."""
     import asyncio
@@ -700,8 +709,9 @@ def test_stripe_upgrade_keeps_the_subscription_currency(monkeypatch):
         api_key=None,
         Subscription=SimpleNamespace(
             retrieve=lambda sub_id: {"items": {"data": [{"id": "si_1", "price": {"currency": "eur"}}]}},
-            modify=lambda sub_id, **kwargs: modified.update(kwargs),
+            modify=lambda sub_id, **kwargs: modified.update(kwargs) or {},
         ),
+        Price=_firm_plan_price("eur"),
     )
     monkeypatch.setattr(billing_module, "stripe", fake_stripe)
     monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_placeholder")
@@ -788,8 +798,9 @@ def test_stripe_upgrade_retry_repairs_drift(monkeypatch):
         api_key=None,
         Subscription=SimpleNamespace(
             retrieve=lambda sub_id: {"items": {"data": [{"id": "si_1", "price": stripe_price}]}},
-            modify=lambda sub_id, **kwargs: modified.update(kwargs),
+            modify=lambda sub_id, **kwargs: modified.update(kwargs) or {},
         ),
+        Price=_firm_plan_price(),
     )
     monkeypatch.setattr(billing_module, "stripe", fake_stripe)
     monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_placeholder")
@@ -859,6 +870,7 @@ def test_stripe_upgrade_keeps_scheduled_cancellation(monkeypatch):
             retrieve=lambda sub_id: stripe_state,
             modify=lambda sub_id, **kwargs: stripe_state,
         ),
+        Price=_firm_plan_price(),
     )
     monkeypatch.setattr(billing_module, "stripe", fake_stripe)
     monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_placeholder")
@@ -891,6 +903,7 @@ def _stripe_upgrade_setup(monkeypatch, stripe_state, modify=None):
             retrieve=lambda sub_id: stripe_state,
             modify=modify or (lambda sub_id, **kwargs: stripe_state),
         ),
+        Price=_firm_plan_price(),
     )
     monkeypatch.setattr(billing_module, "stripe", fake_stripe)
     monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_placeholder")
