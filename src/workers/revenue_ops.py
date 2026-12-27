@@ -22,7 +22,8 @@ from sqlalchemy.orm import Session
 
 from src.portal import database
 from src.portal.database import EmailToken, FirmMember, Subscription, User, WebhookEvent, utc_now
-from src.portal.mailer import email_delivery_configured, send_email
+from src.portal.mailer import email_delivery_configured, owner_address, send_email
+from src.portal.payment_setup import checkout_currencies
 from src.portal.plans import plan_catalog
 from src.runtime_config import public_app_url
 
@@ -77,10 +78,16 @@ def _payment_reminder(sub: Subscription, user: User, now: datetime) -> Reminder:
 def _trial_reminder(sub: Subscription, user: User) -> Reminder:
     end = _as_utc(sub.current_period_end)
     monthly = plan_catalog()["free"]["monthly_valuations"]
+    # The site's pages sell in rupees. While that is closed, a plan can only be arranged by writing to the owner.
+    keep_pro = (
+        f"To keep everything in Pro, choose a plan: {public_app_url()}/pricing"
+        if "INR" in checkout_currencies("pro")
+        else "Online payment is not open yet. If you want to keep everything in Pro, reply to this email and we will write back."
+    )
     text = (
         f"Your free trial of Parvouch ends on {_written(end)}. You will not be charged.\n\n"
         f"Your account then moves to the Free plan, with {monthly} valuation{'' if monthly == 1 else 's'} a month. "
-        f"To keep everything in Pro, choose a plan: {public_app_url()}/pricing"
+        f"{keep_pro}"
     )
     subject = f"Your Parvouch trial ends on {_written(end)}"
     return Reminder(_key(user, end, "trial_ending"), user.email, subject, _letter(text), about_trial=True)
@@ -135,7 +142,8 @@ def _send_once(db: Session, reminder: Reminder) -> bool:
         db.rollback()
         return False
     try:
-        send_email(reminder.recipient, reminder.subject, reminder.body)
+        # Brevo may send from an address of its own, so a reply needs to be told where to go.
+        send_email(reminder.recipient, reminder.subject, reminder.body, reply_to=owner_address())
     except (OSError, RuntimeError) as exc:
         logger.warning("Reminder %s could not be sent and will be tried again: %s", reminder.key, exc)
         db.delete(taken)

@@ -16,6 +16,7 @@ from src.workers import revenue_ops
 
 START = utc_now()
 Mail = tuple[str, str, str]
+RAZORPAY = ("RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET", "RAZORPAY_PLAN_ID_PRO")
 
 
 @pytest.fixture(autouse=True)
@@ -31,7 +32,9 @@ def outbox(monkeypatch: pytest.MonkeyPatch) -> list[Mail]:
     sent: list[Mail] = []
     monkeypatch.setenv("PUBLIC_APP_URL", "https://app.example")
     monkeypatch.setattr(revenue_ops, "email_delivery_configured", lambda: True)
-    monkeypatch.setattr(revenue_ops, "send_email", lambda to, subject, body: sent.append((to, subject, body)))
+    monkeypatch.setattr(revenue_ops, "send_email", lambda to, subject, body, **_: sent.append((to, subject, body)))
+    for name in RAZORPAY:
+        monkeypatch.setenv(name, "placeholder")
     return sent
 
 
@@ -110,6 +113,29 @@ def test_a_trial_brings_one_email_shortly_before_it_ends(outbox: list[Mail]) -> 
     assert "API" not in body and "Free_Trial" not in body
 
 
+def test_nobody_is_asked_to_pay_before_online_payment_is_open(outbox: list[Mail], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("RAZORPAY_WEBHOOK_SECRET")
+    _trial(2)
+    _on_day(0)
+    (_, _, body), = outbox
+    assert "/pricing" not in body and "choose a plan" not in body
+    assert "Online payment is not open yet." in body and "reply to this email" in body
+    assert "You will not be charged." in body and "Free plan, with 1 valuation a month" in body
+
+
+@pytest.mark.parametrize(("contact", "reader"), [("help@firm.example", "help@firm.example"), ("", "site@firm.example")])
+def test_replies_reach_the_owner(outbox: list[Mail], monkeypatch: pytest.MonkeyPatch, contact: str, reader: str) -> None:
+    """Brevo may send from an address of its own, which nobody reads."""
+    replies_go_to: list[str | None] = []
+    monkeypatch.setenv("EMAIL_FROM", "Parvouch <site@firm.example>")
+    monkeypatch.setenv("PUBLIC_SUPPORT_EMAIL", contact)
+    monkeypatch.setattr(revenue_ops, "send_email", lambda *_, reply_to=None: replies_go_to.append(reply_to))
+    _trial(2)
+    _customer("past_due", 4)
+    _on_day(0)
+    assert replies_go_to == [reader, reader]
+
+
 def test_a_trial_started_with_an_address_nobody_confirmed_brings_no_email(outbox: list[Mail]) -> None:
     """The quick trial takes any address, so it may belong to someone who never asked for anything."""
     _trial(2, google=False)
@@ -144,7 +170,7 @@ def test_a_member_of_a_paying_firm_is_not_told_that_an_old_trial_ends(outbox: li
 
 
 def test_an_email_that_could_not_be_sent_is_tried_again(outbox: list[Mail], monkeypatch: pytest.MonkeyPatch) -> None:
-    def broken(*_: str) -> None:
+    def broken(*_: str, **__: str) -> None:
         raise RuntimeError("Transactional email delivery failed.")
 
     first, second = _customer("past_due", 4), _customer("past_due", 4)
@@ -157,7 +183,7 @@ def test_an_email_that_could_not_be_sent_is_tried_again(outbox: list[Mail], monk
 
 def test_a_second_copy_of_the_site_does_not_send_it_too(outbox: list[Mail], monkeypatch: pytest.MonkeyPatch) -> None:
     """While Render replaces the site, the old and the new copy run side by side for a while."""
-    def send_while_the_other_copy_looks(to: str, subject: str, body: str) -> None:
+    def send_while_the_other_copy_looks(to: str, subject: str, body: str, **_: str) -> None:
         outbox.append((to, subject, body))
         assert len(outbox) == 1, "sent twice"
         _on_day(0)
