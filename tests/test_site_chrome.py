@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from app import app
 
-PUBLIC_PAGES = ["/", "/pricing", "/tools/dcf-calculator", "/tools/rule-11ua-calculator", "/terms", "/privacy"]
+PUBLIC_PAGES = ["/", "/pricing", "/tools/dcf-calculator", "/tools/rule-11ua-calculator", "/terms", "/privacy", "/about", "/contact", "/refunds"]
 
 
 @pytest.fixture(scope="module")
