@@ -98,5 +98,12 @@ def test_the_refund_page_names_the_trial_that_is_really_given(client: TestClient
     assert f"7 valuations over {trial['trial_days']} days" in client.get("/refunds").text
 
 
+def test_the_privacy_notice_names_the_companies_that_hold_the_data(client: TestClient) -> None:
+    page = _main(client.get("/privacy").text)
+    assert "cloud hosting (Render)" in page
+    assert "account and billing database (Neon)" in page
+    assert "Railway" not in page
+
+
 def test_the_about_page_says_who_runs_the_site(client: TestClient, owner: None) -> None:
     assert "Example Valuation Software" in _main(client.get("/about").text)
