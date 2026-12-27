@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from .database import Subscription, User, WebhookEvent, get_db, utc_now
 from .dependencies import get_session_user
-from .plans import account_summary, effective_plan, plan_catalog
+from .plans import account_summary, effective_plan, plan_catalog, record_failed_payment
 from .security import check_csrf
 from .stripe_answers import (
     as_dict,
@@ -147,6 +147,19 @@ def _require_shown_price(price_id: str, plan_key: str, currency: str) -> None:
     )
 
 
+def _require_no_paid_plan(db: Session, user: User) -> None:
+    """Refuse a checkout that would leave the customer with two subscriptions."""
+    current_plan, subscription = effective_plan(db, user.id)
+    if current_plan in {"free", "free_trial"}:
+        return
+    if subscription is not None and subscription.status in {"past_due", "halted"}:
+        raise HTTPException(
+            status_code=409,
+            detail="Your last payment failed. Update your payment details to keep your plan, instead of paying for a second one.",
+        )
+    raise HTTPException(status_code=409, detail="Cancel or change your existing subscription before checking out.")
+
+
 def _claim_webhook_event(db: Session, provider: str, raw_event_id: str) -> bool:
     """Atomically claim a webhook event ID to prevent concurrent replay races."""
     digest = raw_event_id if len(raw_event_id) <= 96 else hashlib.sha256(raw_event_id.encode("utf-8")).hexdigest()
@@ -261,9 +274,7 @@ async def create_checkout(
         raise HTTPException(status_code=422, detail="Choose a paid plan to start checkout.")
 
     current_subscription = db.get(Subscription, user.id)
-    current_plan, _ = effective_plan(db, user.id)
-    if current_plan not in {"free", "free_trial"}:
-        raise HTTPException(status_code=409, detail="Cancel or change your existing subscription before checking out.")
+    _require_no_paid_plan(db, user)
 
     catalog = plan_catalog()
     plan = catalog[payload.plan_key]
@@ -632,15 +643,14 @@ async def razorpay_webhook(
             "subscription.cancelled": "cancelled",
             "subscription.completed": "completed",
         }
-        if event_name in status_by_event:
-            subscription.status = status_by_event[event_name]
-        elif entity.get("status"):
-            subscription.status = str(entity["status"])
+        status = status_by_event.get(event_name) or str(entity.get("status") or subscription.status)
+        if status in {"past_due", "pending", "halted"}:
+            record_failed_payment(subscription, "halted" if status == "halted" else "past_due")
+        else:
+            subscription.status = status
+            subscription.current_period_end = _subscription_expiry(entity) or subscription.current_period_end
         if event_name in {"subscription.cancelled", "subscription.completed"}:
             subscription.cancel_at_period_end = False
-        new_expiry = _subscription_expiry(entity)
-        if new_expiry is not None:
-            subscription.current_period_end = new_expiry
         subscription.updated_at = utc_now()
     db.commit()
     return {"status": "accepted"}
@@ -661,9 +671,7 @@ async def create_stripe_checkout(
     if currency not in {"usd", "eur", "gbp", "inr"}:
         raise HTTPException(status_code=422, detail="Supported currencies are USD, EUR, GBP, and INR.")
 
-    current_plan, _ = effective_plan(db, user.id)
-    if current_plan not in {"free", "free_trial"}:
-        raise HTTPException(status_code=409, detail="Cancel or change your existing subscription before checking out.")
+    _require_no_paid_plan(db, user)
 
     base_url = _public_base_url(request)
     success_url = _validate_redirect_url(
@@ -838,13 +846,16 @@ async def stripe_webhook(
             sub = db.scalar(select(Subscription).where(Subscription.provider_subscription_id == str(sub_id)))
             if sub:
                 status = data_obj.get("status", sub.status)
-                sub.status = "active" if status in ("active", "trialing") else status
+                if status == "past_due":
+                    record_failed_payment(sub)
+                else:
+                    sub.status = "active" if status in ("active", "trialing") else status
+                    sub.current_period_end = subscription_period_end(data_obj) or sub.current_period_end
                 stripe_plan = _plan_for_stripe_price(_stripe_item_price_id(data_obj))
                 if stripe_plan:
                     sub.plan_key = stripe_plan
                 if data_obj.get("cancel_at_period_end") is not None:
                     sub.cancel_at_period_end = bool(data_obj.get("cancel_at_period_end"))
-                sub.current_period_end = subscription_period_end(data_obj) or sub.current_period_end
                 sub.updated_at = utc_now()
 
     elif event_type == "customer.subscription.deleted":
@@ -870,7 +881,7 @@ async def stripe_webhook(
         if sub_id:
             sub = db.scalar(select(Subscription).where(Subscription.provider_subscription_id == str(sub_id)))
             if sub:
-                sub.status = "past_due"
+                record_failed_payment(sub)
                 sub.updated_at = utc_now()
 
     db.commit()

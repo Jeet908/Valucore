@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from .database import EmailToken, FailedLoginAttempt, Subscription, User, get_db, utc_now
 from .dependencies import get_current_user
 from .mailer import email_delivery_configured, send_email
-from .plans import account_summary
+from .plans import account_summary, effective_plan
 from .security import (
     check_csrf,
     clear_session,
@@ -526,7 +526,8 @@ def activate_trial(
 ) -> dict[str, str]:
     check_csrf(request)
     existing_sub = db.get(Subscription, user.id)
-    if existing_sub and existing_sub.status in ("active", "trialing") and existing_sub.plan_key != "free":
+    keeps_a_plan = effective_plan(db, user.id)[0] != "free"  # also in the days after a failed charge
+    if existing_sub and existing_sub.plan_key != "free" and (existing_sub.status in ("active", "trialing") or keeps_a_plan):
         return {"status": "active", "message": f"Already active on {existing_sub.plan_key}."}
     if existing_sub:
         existing_sub.plan_key = "free_trial"

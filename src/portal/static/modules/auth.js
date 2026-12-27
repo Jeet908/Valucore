@@ -4,6 +4,7 @@
  */
 
 import { apiRequest, appState, csrfHeaders, showToast } from './api.js';
+import { failedPaymentNote } from './payment-note.js';
 
 export function setAuthFeedback(message, isError = false) {
     const feedback = document.getElementById('auth-feedback');
@@ -94,10 +95,8 @@ export function setAccess(account) {
         }
         const subscription = account.subscription;
         if (subNote) {
-            if (subscription && subscription.status === 'past_due') {
-                subNote.textContent = 'Payment past due. Update your billing method to keep uninterrupted access.';
-            } else if (subscription && subscription.status === 'halted') {
-                subNote.textContent = 'Subscription halted due to failed renewal. Update payment details to reactivate.';
+            if (subscription && ['past_due', 'halted'].includes(subscription.status)) {
+                subNote.textContent = failedPaymentNote(plan.key, subscription);
             } else if (subscription && subscription.cancel_at_period_end) {
                 const endLabel = subscription.current_period_end
                     ? new Date(subscription.current_period_end).toLocaleDateString()

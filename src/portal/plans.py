@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
@@ -162,10 +162,22 @@ def plan_catalog() -> dict[str, dict[str, object]]:
     }
 
 
+PAYMENT_GRACE_DAYS = 4  # Razorpay tries a failed charge again on each of the next three days
+_FAILED_PAYMENT = frozenset({"past_due", "halted"})
+
+
+def record_failed_payment(subscription: Subscription, status: str = "past_due") -> None:
+    """Keep a paying customer's plan for a few days after a failed charge; later failures add no days."""
+    if subscription.status not in _FAILED_PAYMENT:
+        was_paying = subscription.status in {"active", "trialing"}
+        subscription.current_period_end = utc_now() + timedelta(days=PAYMENT_GRACE_DAYS) if was_paying else None
+    subscription.status = status
+
+
 def _subscription_is_current(subscription: Subscription | None) -> bool:
     if subscription is None:
         return False
-    status_is_current = subscription.status in {"active", "trialing"}
+    status_is_current = subscription.status in {"active", "trialing"} | _FAILED_PAYMENT
     cancellation_is_pending = subscription.cancel_at_period_end and subscription.status == "cancelled"
     if not status_is_current and not cancellation_is_pending:
         return False
