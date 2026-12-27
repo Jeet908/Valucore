@@ -40,11 +40,16 @@ for _email_var in ("BREVO_API_KEY", "EMAIL_FROM", "SMTP_HOST", "SMTP_FROM", "SMT
 atexit.register(shutil.rmtree, _RUN_DIR, ignore_errors=True)
 
 from src.ingestion.market_universe import MarketUniverseManager  # noqa: E402  (reads the folders set above)
+from src.workers import revenue_ops  # noqa: E402
 
 # app.py starts the daily refresh of market values in the background as soon as a test file imports it. It would
 # ask Yahoo Finance for one company after another while other tests run, so it is off for the whole run.
 REAL_SYNC_IN_BACKGROUND = MarketUniverseManager.sync_in_background
 MarketUniverseManager.sync_in_background = lambda self: False
+
+# It also starts the hourly work, whose reminder emails would mix with those of the test that happens to run then.
+REAL_SEND_DUE_REMINDERS = revenue_ops.send_due_reminders
+revenue_ops.send_due_reminders = lambda: None
 
 
 @pytest.fixture(autouse=True, scope="module")

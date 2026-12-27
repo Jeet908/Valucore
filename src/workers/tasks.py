@@ -766,10 +766,9 @@ def daily_benchmark_refresh_task(self) -> dict[str, Any]:
 )
 def daily_dunning_and_trial_check_task(self) -> dict[str, Any]:
     """
-    Daily 08:00 UTC Celery Beat task sending idempotent trial-expiry & past-due dunning reminders.
+    Daily 08:00 UTC Celery Beat task sending the reminders about failed payments and ending trials.
     """
     init_database()
-    from src.workers.revenue_ops import run_trial_expiry_and_dunning_cycle
+    from src.workers.revenue_ops import send_due_reminders
 
-    with database.SessionLocal() as db:
-        return run_trial_expiry_and_dunning_cycle(db)
+    return send_due_reminders()

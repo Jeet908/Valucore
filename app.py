@@ -47,6 +47,7 @@ from src.portal.security import SESSION_COOKIE, load_session_secret
 from src.observability.telemetry import sla_tracker
 from src.observability.security_watchdog import start_security_watchdog_daemon, watchdog
 from src.storage.object_store import check_object_storage_connectivity, is_s3_configured
+from src.workers import revenue_ops
 from src.workers.celery_app import check_redis_connectivity
 
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -637,10 +638,13 @@ _start_daily_background_refresh()
 
 
 def _hourly_chores() -> None:
-    """Every hour, delete expired job workspaces (24h by default) and email the requests still waiting."""
+    """Every hour, delete expired job workspaces (24h by default) and send the emails that are due.
+
+    Those are the requests from the site's form that are still waiting and the reminders to customers.
+    """
     time.sleep(10)
     while True:
-        for chore in (jobs.purge_expired_job_workspaces, enquiries.send_waiting):
+        for chore in (jobs.purge_expired_job_workspaces, enquiries.send_waiting, revenue_ops.send_due_reminders):
             try:
                 chore()
             except Exception as exc:

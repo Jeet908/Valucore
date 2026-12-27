@@ -165,7 +165,7 @@ def test_the_reminder_says_how_long_the_plan_stays(
         user = db.get(User, customer.user_id)
         end = db.get(Subscription, customer.user_id).current_period_end
     assert said in sent[user.email]
-    assert (end.strftime("%Y-%m-%d") in sent[user.email]) is (days == 0)
+    assert (f"{end.day} {end:%B %Y}" in sent[user.email]) is (days == 0)
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is not installed")
