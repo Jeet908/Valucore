@@ -21,7 +21,7 @@ from tests.test_tally_groups import tally_xlsx  # noqa: F401  (fixture)
 from tests.test_verifiable_reports import _pdf_text, _result
 
 ROOT = Path(__file__).resolve().parent.parent
-PAGES = ("/", "/app", "/pricing", "/verify", "/tools/rule-11ua-calculator", "/tools/dcf-calculator", "/terms", "/privacy")
+PAGES = ("/", "/app", "/pricing", "/verify", "/tools/rule-11ua-calculator", "/tools/dcf-calculator", "/terms", "/privacy", "/about", "/contact", "/refunds")
 OLD_ICON = "M8 10 L20 31 L32 10"
 
 # The old name stays only where changing it would break something, or where it explains the change.

@@ -5,7 +5,6 @@ import functools
 import hashlib
 from concurrent.futures import ThreadPoolExecutor
 import hmac
-import html
 import logging
 import os
 import threading
@@ -31,6 +30,7 @@ from src.portal import (
     firm,
     jobs,
     saml_sso,
+    text_pages,
     verify_routes,
 )
 from src.portal.database import database_ready, get_storage_backend, init_database, utc_now
@@ -112,6 +112,7 @@ app.include_router(auth.router)
 app.include_router(saml_sso.router)
 app.include_router(billing.router)
 app.include_router(enquiries.router)
+app.include_router(text_pages.router)
 app.include_router(jobs.router)
 app.include_router(erp_routes.router)
 app.include_router(api_keys.router)
@@ -330,6 +331,9 @@ SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/verify", "monthly", "0.6"),
     ("/terms", "monthly", "0.3"),
     ("/privacy", "monthly", "0.3"),
+    ("/refunds", "monthly", "0.3"),
+    ("/about", "monthly", "0.5"),
+    ("/contact", "monthly", "0.5"),
 )
 
 
@@ -426,99 +430,6 @@ async def health_security_watchdog(request: Request):
     if is_production:
         report = {k: v for k, v in report.items() if k != "recent_incidents"}
     return report
-
-
-_LEGAL_TEMPLATE = """<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{title} | Parvouch</title>
-    <link rel="icon" href="/favicon.ico">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&family=Caveat:wght@600&display=swap">
-    <link rel="stylesheet" href="/static/landing.css?v=7">
-    <link rel="stylesheet" href="/static/buttons.css?v=1">
-    <link rel="stylesheet" href="/static/doodles.css?v=4">
-    <script src="/static/doodles.js?v=2" defer></script>
-    <link rel="stylesheet" href="/static/site-chrome.css?v=1">
-    <script type="module" src="/static/site-chrome.js?v=1"></script>
-</head>
-<body class="page">
-    <header class="topbar">
-        <div class="wrap topbar-row">
-            <a class="brand" href="/" aria-label="Parvouch home">
-                <svg viewBox="0 0 40 40" aria-hidden="true"><path class="draw" d="M14 31 C 13.6 24, 13.6 16, 14 9 C 21 6.6, 30.5 8, 30.5 15 C 30.5 22, 22 23.4, 14.2 21.6"/><path class="draw" d="M5 35 C 14 33, 26 37, 36 34"/></svg>
-                <span>Parvouch</span>
-            </a>
-            <nav aria-label="Primary">
-                <a href="/pricing">Pricing</a>
-                <a href="/tools/dcf-calculator">Free calculators</a>
-                <a href="/app">Sign in</a>
-            </nav>
-            <a class="btn btn-small" href="/app">Start free</a>
-        </div>
-    </header>
-    <main class="legal">
-        <h1>{title}</h1>
-        <svg class="doodle doodle-stamp-legal sway" viewBox="0 0 120 120" aria-hidden="true"><path class="draw ink-red" d="M60 8 C90 8 112 30 112 60 C112 90 90 112 60 112 C30 112 8 90 8 60 C8 32 28 10 58 8"/><path class="draw ink-red" d="M60 22 C82 22 98 38 98 60 C98 82 82 98 60 98 C38 98 22 82 22 60 C22 38 38 22 62 22"/><path class="draw" d="M40 62 L54 74 L82 44"/></svg>
-        <p class="legal-meta">Service operator: {operator}. Contact: {contact}.</p>
-        <ol>{clauses}</ol>
-        <svg class="doodle-signoff" viewBox="0 0 200 50" aria-hidden="true"><path class="draw" d="M6 34 C20 6 34 6 30 30 C27 46 44 40 54 22 C60 12 66 20 62 32 C70 18 82 14 84 30 C86 40 98 30 108 26 C130 18 150 40 194 28"/></svg>
-    </main>
-    <footer class="site-footer">
-        <div class="wrap footer-row">
-            <p>Parvouch, valuation software for professionals. Not investment advice.</p>
-            <nav aria-label="Footer"><a href="/pricing">Pricing</a><a href="/verify">Verify a report</a><a href="/tools/rule-11ua-calculator">Rule 11UA calculator</a><a href="/tools/dcf-calculator">DCF calculator</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/app">App</a></nav>
-        </div>
-    </footer>
-</body>
-</html>
-"""
-
-
-def _legal_page(title: str, paragraphs: list[str]) -> str:
-    legal_name = html.escape(os.environ.get("PUBLIC_LEGAL_NAME", "Parvouch"))
-    email = os.environ.get("PUBLIC_SUPPORT_EMAIL", "").strip()
-    contact = (
-        f'<a href="mailto:{html.escape(email)}">{html.escape(email)}</a>'
-        if "@" in email
-        else 'not published yet'
-    )
-    clauses = "".join(f"<li>{html.escape(paragraph)}</li>" for paragraph in paragraphs)
-    return _LEGAL_TEMPLATE.format(
-        title=html.escape(title),
-        operator=legal_name,
-        contact=contact,
-        clauses=clauses,
-    )
-
-
-@app.get("/terms", response_class=HTMLResponse)
-async def terms_of_service():
-    gov_law = os.environ.get("PUBLIC_GOVERNING_LAW", "applicable commercial law of the operator's principal place of business")
-    return _legal_page(
-        "Terms of Service",
-        [
-            "Parvouch provides institutional financial modeling tools and automated valuation analysis for informational and decision-support purposes only. Nothing generated by Parvouch constitutes investment, legal, tax, or accounting advice, or an offer or recommendation to buy or sell any security.",
-            "Market data, third-party feeds, and uploaded financial statements may contain delays, omissions, or classification differences. You remain solely responsible for reviewing source inputs, modeling assumptions, and outputs before making financial or commercial decisions.",
-            "Paid subscriptions renew automatically at the billing interval selected at checkout (plus applicable taxes such as GST/VAT where required). You may cancel at any time from your account billing portal; cancellations take effect at the end of the current paid billing period, and fees already billed are non-refundable except where required by applicable consumer law.",
-            f"To the maximum extent permitted by law, Parvouch's aggregate liability arising out of or relating to the service is limited to the subscription fees paid by you in the twelve (12) months preceding the claim. These terms are governed by {gov_law}.",
-        ],
-    )
-
-
-@app.get("/privacy", response_class=HTMLResponse)
-async def privacy_notice():
-    retention_hours = int(os.environ.get("JOB_RETENTION_HOURS", "24"))
-    return _legal_page(
-        "Privacy Notice",
-        [
-            "Parvouch processes account registration details, subscription records, usage telemetry, uploaded financial statements, and generated valuation deliverables solely to operate, secure, and support the service. If you ask for a pilot or a quote, Parvouch keeps the firm name, email address and answers you send, and uses them only to reply to you. Client-uploaded files and job outputs are logically isolated per tenant.",
-            "Payment credentials are collected and processed directly by our PCI-compliant payment processors (Stripe and/or Razorpay); Parvouch does not store raw credit card numbers or banking credentials.",
-            f"Uploaded source files and temporary job workspaces are automatically purged on a rolling {retention_hours}-hour retention schedule. Account metadata and billing audit logs are retained while your account remains active or as required by tax and accounting regulations. You may request account deletion or data export at any time via your account settings or support contact.",
-            "Core infrastructure subprocessors include cloud hosting (Railway), managed object storage (S3/R2 when enabled), transactional email delivery, and payment processing (Stripe / Razorpay), with appropriate encryption in transit (TLS) and tenant-scoped access controls.",
-        ],
-    )
 
 
 @app.get("/api/v1/market/top100")
