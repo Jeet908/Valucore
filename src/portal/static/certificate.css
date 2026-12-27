@@ -31,6 +31,8 @@
 
 /* ---------- Pricing: the certificate is the Pro headline ---------- */
 .price-col .headline-feature { color: var(--ink); font-weight: 600; }
+.price-col .payment-closed { margin: 0; color: var(--ink-soft); font-size: 0.95rem; }
+.price-col .btn[aria-disabled="true"] { opacity: 0.5; box-shadow: none; pointer-events: none; }
 .pricing-proof { margin-top: 3.5rem; display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: clamp(2rem, 5vw, 4rem); align-items: center; }
 .pricing-proof .certificate-card { transform: rotate(0.8deg); }
 

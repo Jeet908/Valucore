@@ -106,7 +106,7 @@ def test_currency_routed_checkout_stripe_and_razorpay(monkeypatch):
     assert pro_plan["prices"]["USD"] == 59
     assert pro_plan["prices"]["EUR"] == 55
     assert pro_plan["prices"]["GBP"] == 49
-    assert pro_plan["checkout_available"] is True
+    assert set(pro_plan["checkout_currencies"]) == {"INR", "USD", "EUR", "GBP"}
 
     # Test Stripe checkout with session simulation
     from src.portal.billing import StripeCheckoutRequest, create_stripe_checkout

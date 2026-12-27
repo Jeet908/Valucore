@@ -6,6 +6,7 @@
 import { apiRequest, appState, csrfHeaders, showToast } from './api.js';
 import { refreshAccount, showAuthPanel, setAuthFeedback } from './auth.js';
 import { openEnquiryForm } from './enquiry.js';
+import { canPayOnline, PAYMENT_CLOSED } from './payment-note.js';
 import { apiJobResult, markAllCompleted, renderLiveDashboard, setStep } from './valuation.js';
 
 // Plans are sold in rupees, matching the public site and /pricing (prices exclude GST).
@@ -92,8 +93,10 @@ export function renderPlans() {
     grid.replaceChildren();
     const currSymbols = { USD: '$', INR: '₹', EUR: '€', GBP: '£' };
     const sym = currSymbols[activeCurrency] || '$';
+    document.getElementById('payment-methods').hidden = !plans.some(plan => canPayOnline(plan, activeCurrency));
 
     plans.forEach(plan => {
+        const payable = canPayOnline(plan, activeCurrency);
         const card = document.createElement('article');
         card.className = 'plan-card bento-cell';
         card.dataset.planKey = plan.key;
@@ -227,7 +230,7 @@ export function renderPlans() {
             });
             actions.appendChild(button);
 
-            if (!activePlan) {
+            if (!activePlan && payable) {
                 const altLink = document.createElement('a');
                 altLink.href = 'javascript:void(0)';
                 altLink.className = 'plan-secondary-link';
@@ -253,15 +256,16 @@ export function renderPlans() {
         } else {
             button.className = 'secondary-button plan-cta-secondary';
             button.textContent = activePlan ? 'Current Active Tier' : `Choose ${plan.name}`;
-            button.disabled = Boolean(activePlan || (plan.key !== 'free' && !plan.checkout_available));
+            button.disabled = Boolean(activePlan || !payable);
             button.addEventListener('click', () => startCheckout(plan.key));
             actions.appendChild(button);
         }
-        if (plan.key !== 'free' && plan.key !== 'free_trial' && !plan.checkout_available) {
-            const setup = document.createElement('p');
-            setup.className = 'locked-note';
-            setup.textContent = 'Checkout setup is in progress.';
-            actions.appendChild(setup);
+        // Enterprise is sold by quote and invoice, so it does not wait for online payment.
+        if (!payable && !activePlan && plan.key !== 'enterprise') {
+            const closed = document.createElement('p');
+            closed.className = 'locked-note';
+            closed.textContent = PAYMENT_CLOSED;
+            actions.appendChild(closed);
         }
         card.appendChild(actions);
         grid.appendChild(card);

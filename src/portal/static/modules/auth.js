@@ -225,15 +225,6 @@ export async function refreshFeatures() {
             google.setAttribute('aria-disabled', 'true');
             google.title = 'Google sign-in is being configured.';
         }
-        const billNote = document.getElementById('billing-note');
-        if (billNote) {
-            if (!systemFeatures.email_verification) {
-                billNote.textContent = 'Account verification email is being configured. Subscription checkout is provided by Razorpay after setup.';
-            }
-            if (!systemFeatures.razorpay) {
-                billNote.textContent = 'Paid checkout is disabled until Razorpay credentials, monthly plans, and the webhook are configured.';
-            }
-        }
     } catch {
         appState.setState({ systemFeatures: {} });
     }

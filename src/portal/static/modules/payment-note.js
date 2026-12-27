@@ -1,7 +1,14 @@
 /**
  * src/portal/static/modules/payment-note.js
- * What a customer reads after a failed payment: how long the plan stays, and where to fix it.
+ * What a customer reads about paying: whether a plan can be bought online, and how to fix a failed payment.
  */
+
+export const PAYMENT_CLOSED = 'Online payment is not open yet.';
+
+/** The server lists the currencies whose payment service is set up. */
+export function canPayOnline(plan, currency) {
+    return Boolean(plan?.checkout_currencies?.includes(currency));
+}
 
 export function failedPaymentNote(planKey, subscription) {
     const fix = subscription.provider === 'razorpay'
