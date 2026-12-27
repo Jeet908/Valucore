@@ -89,7 +89,7 @@ def test_revenue_ops_trial_expiry_and_dunning_idempotent(monkeypatch):
 
         sent = []
         monkeypatch.setattr("src.workers.revenue_ops.email_delivery_configured", lambda: True)
-        monkeypatch.setattr("src.workers.revenue_ops.send_email", lambda to, subj, body: sent.append((to, subj)))
+        monkeypatch.setattr("src.workers.revenue_ops.send_email", lambda to, subj, body, **_: sent.append((to, subj)))
 
         res1 = run_trial_expiry_and_dunning_cycle(db, now=now)
         assert res1["trial_reminders_sent"] >= 1

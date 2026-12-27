@@ -106,7 +106,7 @@ def test_payment_reminders_link_to_the_configured_address(monkeypatch: pytest.Mo
     monkeypatch.setenv("PUBLIC_APP_URL", f"{NEW}/")
     bodies: dict[str, str] = {}
     monkeypatch.setattr(revenue_ops, "email_delivery_configured", lambda: True)
-    monkeypatch.setattr(revenue_ops, "send_email", lambda to, _subject, body: bodies.update({to: body}))
+    monkeypatch.setattr(revenue_ops, "send_email", lambda to, _subject, body, **_: bodies.update({to: body}))
     email = f"late_{uuid.uuid4().hex[:8]}@example.com"
     with database.SessionLocal() as db:
         user = User(id=str(uuid.uuid4()), email=email, email_verified=True)

@@ -159,7 +159,7 @@ def test_the_reminder_says_how_long_the_plan_stays(
     customer.days_pass(days)
     sent: dict[str, str] = {}
     monkeypatch.setattr(revenue_ops, "email_delivery_configured", lambda: True)
-    monkeypatch.setattr(revenue_ops, "send_email", lambda to, subject, body: sent.update({to: body}))
+    monkeypatch.setattr(revenue_ops, "send_email", lambda to, subject, body, **_: sent.update({to: body}))
     with database.SessionLocal() as db:
         revenue_ops.run_trial_expiry_and_dunning_cycle(db)
         user = db.get(User, customer.user_id)
