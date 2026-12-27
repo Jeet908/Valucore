@@ -116,7 +116,7 @@ def test_payment_reminders_link_to_the_configured_address(monkeypatch: pytest.Mo
                             current_period_end=utc_now() - timedelta(days=1)))
         db.commit()
         revenue_ops.run_trial_expiry_and_dunning_cycle(db)
-    assert f"{NEW} " in bodies[email]
+    assert bodies[email].count("https://") == 1 and f"{NEW}/app" in bodies[email]
 
 
 def test_outreach_drafts_use_the_configured_address(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

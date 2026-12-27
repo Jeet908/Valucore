@@ -1,131 +1,168 @@
 """
-revenue_ops.py — Autonomous Trial-Expiry & Past-Due Dunning Agent.
+revenue_ops.py — Reminder emails about failed payments and ending trials.
 
-Runs daily via Celery Beat (`daily_dunning_and_trial_check_task`) to:
-  1. Remind trial users whose period expires within 3 days.
-  2. Notify `past_due` subscribers to update payment details.
-Uses `WebhookEvent` with daily idempotency keys (`dunning:<user_id>:<date>:<kind>`)
-so restarts or retries never double-notify a user.
+The site's hourly work (`app.py`) sends them, and so does the daily Celery Beat task where one runs.
+A customer gets each reminder once:
+  1. when a payment failed, saying until which day the plan stays;
+  2. when that day has passed and the plan has stopped;
+  3. up to three days before a free trial ends.
+`WebhookEvent` keeps which ones went out (`dunning:<user_id>:<last day>:<kind>`).
 """
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Optional
+from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import exists, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from src.portal.database import Subscription, User, WebhookEvent, utc_now
+from src.portal import database
+from src.portal.database import EmailToken, FirmMember, Subscription, User, WebhookEvent, utc_now
 from src.portal.mailer import email_delivery_configured, send_email
+from src.portal.plans import plan_catalog
 from src.runtime_config import public_app_url
 
 logger = logging.getLogger(__name__)
 
-
-def _normalize_utc(dt: Optional[datetime]) -> Optional[datetime]:
-    if dt is None:
-        return None
-    if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
-    return dt
+TRIAL_NOTICE = timedelta(days=3)
+# How long after a plan stopped its email may still go out, for instance once email works again.
+STOPPED_NOTICE = timedelta(days=3)
 
 
-def run_trial_expiry_and_dunning_cycle(
-    db: Session,
-    *,
-    now: Optional[datetime] = None,
-    dry_run: bool = False,
-) -> Dict[str, Any]:
+@dataclass(frozen=True)
+class Reminder:
+    key: str
+    recipient: str
+    subject: str
+    body: str
+    about_trial: bool = False
+
+
+def _as_utc(moment: datetime) -> datetime:
+    return moment.replace(tzinfo=timezone.utc) if moment.tzinfo is None else moment
+
+
+def _written(day: datetime) -> str:
+    return f"{day.day} {day:%B %Y}"
+
+
+def _key(user: User, end: datetime, kind: str) -> str:
+    return f"dunning:{user.id}:{end:%Y-%m-%d}:{kind}"
+
+
+def _letter(text: str) -> str:
+    return f"Hello,\n\n{text}\n\nRegards,\nParvouch"
+
+
+def _payment_reminder(sub: Subscription, user: User, now: datetime) -> Reminder:
+    end = _as_utc(sub.current_period_end)
+    plan = plan_catalog().get(sub.plan_key, {}).get("name", sub.plan_key.title())
+    fix = (
+        "use the link in the email from Razorpay."
+        if sub.provider == "razorpay"
+        else f"choose Manage Billing on your account page: {public_app_url()}/app"
+    )
+    failed = f"Your last payment for Parvouch ({plan} plan) failed"
+    if now < end:
+        text = f"{failed}. Your plan stays active until {_written(end)}.\n\nTo keep it, {fix}"
+        return Reminder(_key(user, end, "payment_failed"), user.email, "Your Parvouch payment failed", _letter(text))
+    text = f"{failed}, so your plan has stopped.\n\nTo restart it, {fix}"
+    return Reminder(_key(user, end, "plan_stopped"), user.email, "Your Parvouch plan has stopped", _letter(text))
+
+
+def _trial_reminder(sub: Subscription, user: User) -> Reminder:
+    end = _as_utc(sub.current_period_end)
+    monthly = plan_catalog()["free"]["monthly_valuations"]
+    text = (
+        f"Your free trial of Parvouch ends on {_written(end)}. You will not be charged.\n\n"
+        f"Your account then moves to the Free plan, with {monthly} valuation{'' if monthly == 1 else 's'} a month. "
+        f"To keep everything in Pro, choose a plan: {public_app_url()}/pricing"
+    )
+    subject = f"Your Parvouch trial ends on {_written(end)}"
+    return Reminder(_key(user, end, "trial_ending"), user.email, subject, _letter(text), about_trial=True)
+
+
+def _failed_payments(db: Session, now: datetime) -> Sequence[Any]:
+    """Customers whose payment failed, from the first failure until shortly after the plan stopped."""
+    return db.execute(
+        select(Subscription, User)
+        .join(User, Subscription.user_id == User.id)
+        .where(Subscription.status.in_(("past_due", "halted")), Subscription.current_period_end > now - STOPPED_NOTICE)
+    ).all()
+
+
+def _ending_trials(db: Session, now: datetime) -> Sequence[Any]:
+    """Trials about to end, of people who confirmed their address and are not covered by a firm's plan.
+
+    The quick trial takes any address and marks it as verified, so that mark alone does not show whose it is.
     """
-    Scan active trials expiring within 3 days and past-due subscriptions,
-    dispatching at most one reminder per user per day.
-    """
-    ref_now = _normalize_utc(now) or utc_now()
-    date_key = ref_now.strftime("%Y-%m-%d")
-    trial_cutoff = ref_now + timedelta(days=3)
-    app_url = public_app_url()
+    confirmed = or_(
+        User.google_subject.is_not(None),
+        Subscription.provider == "saml_sso",
+        exists().where(EmailToken.user_id == User.id, EmailToken.used_at.is_not(None)),
+    )
+    return db.execute(
+        select(Subscription, User)
+        .join(User, Subscription.user_id == User.id)
+        .where(
+            Subscription.status.in_(("active", "trialing")),
+            Subscription.provider.in_(("trial", "saml_sso")),
+            Subscription.current_period_end > now,
+            Subscription.current_period_end <= now + TRIAL_NOTICE,
+            confirmed,
+            ~exists().where(FirmMember.user_id == User.id),
+        )
+    ).all()
+
+
+def _due_reminders(db: Session, now: datetime) -> list[Reminder]:
+    payments = [_payment_reminder(sub, user, now) for sub, user in _failed_payments(db, now)]
+    trials = [_trial_reminder(sub, user) for sub, user in _ending_trials(db, now)]
+    return [reminder for reminder in payments + trials if not reminder.recipient.endswith(".local")]
+
+
+def _send_once(db: Session, reminder: Reminder) -> bool:
+    """Send a reminder unless another copy of the site has taken it. One that cannot be sent waits for the next hour."""
+    taken = WebhookEvent(event_id=reminder.key)
+    db.add(taken)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return False
+    try:
+        send_email(reminder.recipient, reminder.subject, reminder.body)
+    except (OSError, RuntimeError) as exc:
+        logger.warning("Reminder %s could not be sent and will be tried again: %s", reminder.key, exc)
+        db.delete(taken)
+        db.commit()
+        return False
+    return True
+
+
+def run_trial_expiry_and_dunning_cycle(db: Session, *, now: datetime | None = None, dry_run: bool = False) -> dict[str, Any]:
+    """Send every reminder that is due and has not gone out yet."""
+    ref_now = _as_utc(now) if now else utc_now()
     smtp_ready = email_delivery_configured()
-
-    rows = db.execute(select(Subscription, User).join(User, Subscription.user_id == User.id)).all()
-
-    trial_reminders = 0
-    dunning_reminders = 0
-    skipped_already_notified = 0
-    dry_run_count = 0
-
-    for sub, user in rows:
-        if not user.email or user.email.endswith(".local"):
-            continue
-
-        notice_kind: Optional[str] = None
-        subject = ""
-        body = ""
-
-        period_end = _normalize_utc(sub.current_period_end)
-        if sub.status == "past_due":
-            notice_kind = "past_due"
-            subject = "Action required: Update payment method for Parvouch"
-            in_grace = period_end is not None and ref_now < period_end
-            outcome = (
-                f"failed. Your plan stays active until {period_end.strftime('%Y-%m-%d')}.\n"
-                f"Please update your billing details at {app_url} before then to keep it."
-                if in_grace
-                else f"failed, so your plan has stopped.\n"
-                f"Please update your billing details at {app_url} to restart it."
-            )
-            body = (
-                f"Hello,\n\n"
-                f"Your last payment for Parvouch ({sub.plan_key.title()}) {outcome}\n\n"
-                f"Regards,\nParvouch Billing"
-            )
-        elif (
-            sub.status in ("active", "trialing")
-            and sub.provider in ("trial", "saml_sso")
-            and period_end is not None
-            and ref_now < period_end <= trial_cutoff
-        ):
-            days_left = max(1, int((period_end - ref_now).total_seconds() // 86400) + 1)
-            notice_kind = "trial_expiring"
-            subject = f"Your Parvouch trial ends in {days_left} day(s)"
-            body = (
-                f"Hello,\n\n"
-                f"Your Parvouch trial ({sub.plan_key.title()}) expires in {days_left} day(s) "
-                f"on {period_end.strftime('%Y-%m-%d')}.\n"
-                f"Upgrade at {app_url} to retain 8-tab Excel, Vector PDF, PPTX board packs, and API access.\n\n"
-                f"Regards,\nParvouch Team"
-            )
-
-        if not notice_kind:
-            continue
-
-        event_id = f"dunning:{user.id}:{date_key}:{notice_kind}"
-        if db.get(WebhookEvent, event_id) is not None:
-            skipped_already_notified += 1
-            continue
-
-        if dry_run or not smtp_ready:
-            dry_run_count += 1
-            continue
-
-        try:
-            send_email(user.email, subject, body)
-            db.add(WebhookEvent(event_id=event_id))
-            db.commit()
-            if notice_kind == "past_due":
-                dunning_reminders += 1
-            else:
-                trial_reminders += 1
-        except Exception as exc:
-            logger.warning("RevenueOps email failed for user %s (%s): %s", user.id, notice_kind, exc)
-            db.rollback()
-
+    due = _due_reminders(db, ref_now)
+    waiting = [reminder for reminder in due if db.get(WebhookEvent, reminder.key) is None]
+    may_send = smtp_ready and not dry_run
+    sent = [reminder for reminder in waiting if _send_once(db, reminder)] if may_send else []
     return {
         "as_of": ref_now.isoformat(),
         "smtp_configured": smtp_ready,
         "dry_run": dry_run,
-        "trial_reminders_sent": trial_reminders,
-        "dunning_reminders_sent": dunning_reminders,
-        "dry_run_queued": dry_run_count,
-        "skipped_already_notified": skipped_already_notified,
+        "trial_reminders_sent": sum(reminder.about_trial for reminder in sent),
+        "dunning_reminders_sent": sum(not reminder.about_trial for reminder in sent),
+        "dry_run_queued": 0 if may_send else len(waiting),
+        "skipped_already_notified": len(due) - len(waiting),
     }
+
+
+def send_due_reminders() -> dict[str, Any]:
+    with database.SessionLocal() as db:
+        return run_trial_expiry_and_dunning_cycle(db)

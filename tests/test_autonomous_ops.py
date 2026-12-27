@@ -60,7 +60,7 @@ def test_revenue_ops_trial_expiry_and_dunning_idempotent(monkeypatch):
     past_due_email = f"pastdue_{uuid.uuid4().hex[:8]}@example.com"
 
     with database.SessionLocal() as db:
-        u1 = User(id=str(uuid.uuid4()), email=trial_email, email_verified=True)
+        u1 = User(id=str(uuid.uuid4()), email=trial_email, email_verified=True, google_subject=trial_email)
         u2 = User(id=str(uuid.uuid4()), email=past_due_email, email_verified=True)
         db.add_all([u1, u2])
         db.flush()
