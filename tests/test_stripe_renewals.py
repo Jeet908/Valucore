@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from app import app
 from src.portal import billing, database
 from src.portal.database import Subscription, init_database, utc_now
+from src.portal.plans import PAYMENT_GRACE_DAYS
 from tests.test_billing_sso_and_gating import _create_test_user
 
 SHAPES = ["current", "before 2025"]
@@ -93,7 +94,7 @@ def test_the_renewal_after_a_plan_change_extends_the_plan(customer: tuple[str, s
 def test_a_failed_payment_is_noticed_and_a_later_one_restores_the_plan(customer: tuple[str, str], shape: str) -> None:
     user_id, number = customer
     _stripe_says("invoice.payment_failed", _invoice(number, shape, NEW_END))
-    assert _status_and_days_left(user_id) == ("past_due", OLD_END)
+    assert _status_and_days_left(user_id) == ("past_due", PAYMENT_GRACE_DAYS)
     _stripe_says("invoice.payment_succeeded", _invoice(number, shape, NEW_END))
     assert _status_and_days_left(user_id) == ("active", NEW_END)
 

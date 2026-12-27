@@ -66,11 +66,17 @@ def run_trial_expiry_and_dunning_cycle(
         if sub.status == "past_due":
             notice_kind = "past_due"
             subject = "Action required: Update payment method for Parvouch"
+            in_grace = period_end is not None and ref_now < period_end
+            outcome = (
+                f"failed. Your plan stays active until {period_end.strftime('%Y-%m-%d')}.\n"
+                f"Please update your billing details at {app_url} before then to keep it."
+                if in_grace
+                else f"failed, so your plan has stopped.\n"
+                f"Please update your billing details at {app_url} to restart it."
+            )
             body = (
                 f"Hello,\n\n"
-                f"Your Parvouch ({sub.plan_key.title()}) subscription payment is currently past due.\n"
-                f"Please update your billing details at {app_url} to keep uninterrupted access to "
-                f"valuations and API keys.\n\n"
+                f"Your last payment for Parvouch ({sub.plan_key.title()}) {outcome}\n\n"
                 f"Regards,\nParvouch Billing"
             )
         elif (

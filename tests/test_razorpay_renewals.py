@@ -65,17 +65,16 @@ def test_a_monthly_charge_extends_the_plan(customer: tuple[str, str]) -> None:
     assert _plan(user_id) == "pro"
 
 
-def test_a_failed_charge_stops_the_plan_until_a_later_one_succeeds(customer: tuple[str, str]) -> None:
+def test_a_charge_that_succeeds_later_extends_the_plan(customer: tuple[str, str]) -> None:
     user_id, number = customer
     _razorpay_says("pending", number, "pending")
     assert _status_and_days_left(user_id)[0] == "past_due"
-    assert _plan(user_id) == "free"
     _razorpay_says("charged", number, "active")
     assert _status_and_days_left(user_id) == ("active", NEW_END)
     assert _plan(user_id) == "pro"
 
 
-@pytest.mark.parametrize("event", ["halted", "cancelled", "completed", "paused"])
+@pytest.mark.parametrize("event", ["cancelled", "completed", "paused"])
 def test_the_plan_ends_when_razorpay_stops_charging(customer: tuple[str, str], event: str) -> None:
     user_id, number = customer
     _razorpay_says(event, number, event)

@@ -30,7 +30,8 @@ Do not accept public customer files or payments until these steps are complete:
    - In Stripe, create a monthly price for each plan in `USD`, `EUR` and `GBP`, with the amounts in `src/portal/plans.py`. Set `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and one `STRIPE_PRICE_ID_<PLAN>_<CURRENCY>` per price (`PRO`, `BUSINESS`, `ENTERPRISE`).
    - In Stripe, register the webhook `https://<your-domain>/api/v1/billing/stripe/webhook` with the events `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_succeeded` and `invoice.payment_failed`. Without them the site does not learn of payments and renewals.
    - The site asks Stripe for the price before each checkout and plan change. If the amount, currency or billing period is not the one it shows, it refuses and writes both to the log.
-   - In Razorpay, create monthly INR plans (`₹4,999` Pro, `₹14,999` Firm, `₹39,999` Enterprise), set `RAZORPAY_PLAN_ID_PRO` / `RAZORPAY_PLAN_ID_BUSINESS` / `RAZORPAY_PLAN_ID_ENTERPRISE`, and register `https://<your-domain>/api/v1/billing/webhook`.
+   - In Razorpay, create monthly INR plans (`₹4,999` Pro, `₹14,999` Firm, `₹39,999` Enterprise), set `RAZORPAY_PLAN_ID_PRO` / `RAZORPAY_PLAN_ID_BUSINESS` / `RAZORPAY_PLAN_ID_ENTERPRISE`, and register `https://<your-domain>/api/v1/billing/webhook` with the events `subscription.activated`, `charged`, `pending`, `halted`, `cancelled`, `completed`, `paused` and `resumed`.
+   - After a failed renewal the customer keeps the plan for 4 days (`PAYMENT_GRACE_DAYS` in `src/portal/plans.py`), counted from the first failed charge. The account page and the reminder email name the day.
 6. **Legal & Compliance:**
    - Set `PUBLIC_LEGAL_NAME` and `PUBLIC_SUPPORT_EMAIL`, and review `/terms` and `/privacy` for your operator identity, governing law, tax/GST, and privacy disclosures.
 7. **Pilot & Quote Requests:**
