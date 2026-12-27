@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from .database import Subscription, User, WebhookEvent, get_db, utc_now
 from .dependencies import get_session_user
+from .payment_setup import checkout_currencies, stripe_price_setting
 from .plans import account_summary, effective_plan, plan_catalog, record_failed_payment
 from .security import check_csrf
 from .stripe_answers import (
@@ -88,17 +89,12 @@ def _public_base_url(request: Request) -> str:
 
 
 def _stripe_price_id(plan_key: str, currency: str = "usd") -> str:
-    cur = currency.upper()
-    pk = plan_key.upper()
-    price_id = (
-        os.environ.get(f"STRIPE_PRICE_ID_{pk}_{cur}")
-        or os.environ.get(f"STRIPE_PRICE_ID_{pk}")
-    )
+    price_id = stripe_price_setting(plan_key, currency)
     if not price_id:
         if not _sandbox_allowed():
             raise HTTPException(
                 status_code=503,
-                detail=f"Stripe price ID is not configured for {plan_key}/{cur}.",
+                detail=f"Stripe price ID is not configured for {plan_key}/{currency.upper()}.",
             )
         return f"price_test_{plan_key}_{currency.lower()}"
     return price_id
@@ -256,7 +252,7 @@ def public_plans() -> dict[str, object]:
                 "trial_days": 0,
                 "features": plan.get("features", []),
                 "monthly_valuations": plan["monthly_valuations"],
-                "checkout_available": True,
+                "checkout_currencies": list(plan["prices"]) if _sandbox_allowed() else checkout_currencies(key),
             }
         )
     return {"plans": plans}

@@ -16,6 +16,7 @@
     <script src="/static/doodles.js?v=2" defer></script>
     <link rel="stylesheet" href="/static/site-chrome.css?v=1">
     <script type="module" src="/static/site-chrome.js?v=1"></script>
+    <script type="module" src="/static/pricing.js?v=1"></script>
 </head>
 <body class="page">
     <div class="scroll-progress" aria-hidden="true"><span></span></div>
@@ -53,7 +54,8 @@
                     <h2 class="plan-name">Pro</h2>
                     <p class="price"><span class="mono">₹4,999</span> a month</p>
                     <ul><li class="headline-feature">Authenticity certificate in every report, verifiable by anyone</li><li>15 valuations a month</li><li>DCF, peers, LBO and scenarios</li><li>Full report pack as one download</li></ul>
-                    <a class="btn" href="/app#pricing">Choose Pro</a>
+                    <p class="payment-closed" id="payment-closed" hidden>Online payment is not open yet.</p>
+                    <a class="btn" id="choose-pro" href="/app#pricing">Choose Pro</a>
                 </article>
                 <article class="price-col">
                     <h2 class="plan-name">Firm</h2>
