@@ -4,10 +4,10 @@ The portal supports verified email/password accounts, Google sign-in, SAML 2.0 E
 
 | Plan | Key | USD / mo | INR / mo | Valuations / mo |
 | --- | --- | ---: | ---: | ---: |
-| Executive Pilot (Free) | `free` | \$0 | ₹0 | 1 |
-| Advisory & Corporate Desk | `pro` | \$499 | ₹39,999 | 25 |
-| Private Equity & Fund Desk | `business` | \$1,499 | ₹1,19,999 | 100 |
-| Institutional Sovereign | `enterprise` | \$4,999 | ₹3,99,999 | 999 |
+| Free | `free` | \$0 | ₹0 | 1 |
+| Pro | `pro` | \$59 | ₹4,999 | 15 |
+| Firm | `business` | \$179 | ₹14,999 | 60 |
+| Enterprise | `enterprise` | \$479 | ₹39,999 | 300 |
 
 Limits and prices can be configured via environment variables. One live-company analysis or uploaded-file pack consumes one successful monthly valuation; failed jobs do not consume quota.
 
@@ -28,7 +28,7 @@ Do not accept public customer files or payments until these steps are complete:
    - Configure Google OAuth redirect URI: `https://<your-domain>/api/v1/auth/google/callback` (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`).
 5. **Billing (Stripe & Razorpay):**
    - Configure Stripe API keys, price IDs, and webhook secret for `USD`/`EUR`/`GBP`.
-   - In Razorpay, create monthly INR plans (`₹39,999` Pro, `₹1,19,999` Business, `₹3,99,999` Enterprise), set `RAZORPAY_PLAN_ID_PRO` / `RAZORPAY_PLAN_ID_BUSINESS` / `RAZORPAY_PLAN_ID_ENTERPRISE`, and register `https://<your-domain>/api/v1/billing/webhook`.
+   - In Razorpay, create monthly INR plans (`₹4,999` Pro, `₹14,999` Firm, `₹39,999` Enterprise), set `RAZORPAY_PLAN_ID_PRO` / `RAZORPAY_PLAN_ID_BUSINESS` / `RAZORPAY_PLAN_ID_ENTERPRISE`, and register `https://<your-domain>/api/v1/billing/webhook`.
 6. **Legal & Compliance:**
    - Set `PUBLIC_LEGAL_NAME` and `PUBLIC_SUPPORT_EMAIL`, and review `/terms` and `/privacy` for your operator identity, governing law, tax/GST, and privacy disclosures.
 7. **Pilot & Quote Requests:**
