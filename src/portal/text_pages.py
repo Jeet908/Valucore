@@ -122,7 +122,7 @@ async def privacy_notice() -> str:
             "Parvouch processes account registration details, subscription records, usage telemetry, uploaded financial statements, and generated valuation deliverables solely to operate, secure, and support the service. If you ask for a pilot or a quote, Parvouch keeps the firm name, email address and answers you send, and uses them only to reply to you. Client-uploaded files and job outputs are logically isolated per tenant.",
             "Payment credentials are collected and processed directly by our PCI-compliant payment processors (Stripe and/or Razorpay); Parvouch does not store raw credit card numbers or banking credentials.",
             f"Uploaded source files and temporary job workspaces are automatically purged on a rolling {retention_hours}-hour retention schedule. Account metadata and billing audit logs are retained while your account remains active or as required by tax and accounting regulations. You may request account deletion or data export at any time via your account settings or support contact.",
-            "Core infrastructure subprocessors include cloud hosting (Railway), managed object storage (S3/R2 when enabled), transactional email delivery, and payment processing (Stripe / Razorpay), with appropriate encryption in transit (TLS) and tenant-scoped access controls.",
+            "Core infrastructure subprocessors include cloud hosting (Render), the account and billing database (Neon), managed object storage (S3/R2 when enabled), transactional email delivery, and payment processing (Stripe / Razorpay), with appropriate encryption in transit (TLS) and tenant-scoped access controls.",
         ],
     )
 
