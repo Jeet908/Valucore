@@ -21,7 +21,13 @@ from .database import Subscription, User, WebhookEvent, get_db, utc_now
 from .dependencies import get_session_user
 from .plans import account_summary, effective_plan, plan_catalog
 from .security import check_csrf
-from .stripe_answers import as_dict, charges_the_shown_price
+from .stripe_answers import (
+    as_dict,
+    charges_the_shown_price,
+    invoice_period_end,
+    invoice_subscription,
+    subscription_period_end,
+)
 
 try:
     import stripe
@@ -838,8 +844,7 @@ async def stripe_webhook(
                     sub.plan_key = stripe_plan
                 if data_obj.get("cancel_at_period_end") is not None:
                     sub.cancel_at_period_end = bool(data_obj.get("cancel_at_period_end"))
-                if data_obj.get("current_period_end"):
-                    sub.current_period_end = datetime.fromtimestamp(int(data_obj["current_period_end"]), tz=timezone.utc)
+                sub.current_period_end = subscription_period_end(data_obj) or sub.current_period_end
                 sub.updated_at = utc_now()
 
     elif event_type == "customer.subscription.deleted":
@@ -852,25 +857,16 @@ async def stripe_webhook(
                 sub.updated_at = utc_now()
 
     elif event_type == "invoice.payment_succeeded":
-        sub_id = data_obj.get("subscription")
+        sub_id = invoice_subscription(data_obj)
         if sub_id:
             sub = db.scalar(select(Subscription).where(Subscription.provider_subscription_id == str(sub_id)))
             if sub:
                 sub.status = "active"
-                line_items = (data_obj.get("lines") or {}).get("data") or []
-                period_end_ts = (
-                    (line_items[0].get("period") or {}).get("end")
-                    if line_items and isinstance(line_items[0], dict)
-                    else None
-                ) or data_obj.get("period_end")
-                if period_end_ts:
-                    sub.current_period_end = datetime.fromtimestamp(int(period_end_ts), tz=timezone.utc)
-                else:
-                    sub.current_period_end = utc_now() + timedelta(days=30)
+                sub.current_period_end = invoice_period_end(data_obj) or utc_now() + timedelta(days=30)
                 sub.updated_at = utc_now()
 
     elif event_type == "invoice.payment_failed":
-        sub_id = data_obj.get("subscription")
+        sub_id = invoice_subscription(data_obj)
         if sub_id:
             sub = db.scalar(select(Subscription).where(Subscription.provider_subscription_id == str(sub_id)))
             if sub:
