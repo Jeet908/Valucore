@@ -21,6 +21,17 @@ class PrescribedValue:
 
 
 @dataclass(frozen=True)
+class Signatory:
+    """Who signs the report. Each law names its own professionals, so the wording cannot be shared."""
+
+    signed_by: str = "the valuer"  # completes "signature by ..." on the cover
+    name_label: str = "Name of valuer"
+    details: tuple[tuple[str, str], ...] = (  # label, hint for the open field
+        ("Registration number", "registration or professional membership number"),
+    )
+
+
+@dataclass(frozen=True)
 class ReportPurpose:
     key: str
     label: str
@@ -31,6 +42,7 @@ class ReportPurpose:
     checklist: tuple[str, ...]
     value_note: str = ""  # warning printed right above the model's figures
     prescribed: PrescribedValue | None = None
+    signatory: Signatory = Signatory()
 
 
 NET_ASSET_FORMULA = "(A + B + C + D − L) × PV ÷ PE"
@@ -133,8 +145,16 @@ RULE_11UA = ReportPurpose(
         "Where shares were received or transferred, this is not the fair market value under Rule 11UA: use the net asset "
         "formula. It counts only for shares issued under section 56(2)(viib), when a merchant banker determines it."
     ),
+    signatory=Signatory(
+        details=(
+            ("Professional category", "merchant banker, if the discounted cash flow value is used under section 56(2)(viib)"),
+            *Signatory().details,
+        ),
+    ),
 )
 
+# Signers checked on 2 January 2027 in a reproduction of rule 21 as notified on 17 October 2019, not on the RBI's
+# own site. The RBI's draft Foreign Investment Rules of July 2026 would replace these rules: check again once final.
 FEMA = ReportPurpose(
     key="fema",
     label="FEMA pricing (foreign investment)",
@@ -142,8 +162,12 @@ FEMA = ReportPurpose(
     purpose_line="Fair value of equity instruments for issue or transfer involving a person resident outside India, under FEMA (Non-debt Instruments) Rules, 2019",
     standard_hint="FEMA (Non-debt Instruments) Rules, 2019; internationally accepted pricing methodology on an arm's length basis",
     regulatory_points=(
-        "For unlisted companies, the pricing guidelines require fair value determined by an internationally accepted "
-        "pricing methodology on an arm's length basis, certified by a professional permitted under the rules.",
+        "For unlisted companies, other than in a share swap, the pricing guidelines require fair value determined by an "
+        "internationally accepted pricing methodology on an arm's length basis. A chartered accountant, a SEBI-registered "
+        "merchant banker or a practising cost accountant must certify it. A registered valuer may sign only if they also "
+        "hold one of these qualifications.",
+        "For a share swap, whatever the size of the transaction, the valuation must be made by a SEBI-registered merchant "
+        "banker or an investment banker outside India registered with the host-country regulator.",
         "On issue or transfer to a person resident outside India, the price generally may not be below fair value; "
         "on transfer from a person resident outside India to a resident, it generally may not be above fair value.",
         "Confirm the instrument, the direction of the transaction and the professional category of the signatory.",
@@ -151,9 +175,20 @@ FEMA = ReportPurpose(
     checklist=(
         "Direction of the transaction (resident to non-resident, or the reverse) is stated",
         "Instrument type (equity shares, CCPS, CCDs, etc.) is stated",
+        "Whether the transaction is a share swap is stated, because fewer professionals may sign for one",
         "Method is an internationally accepted pricing methodology and is named",
         "Signatory's professional category is permitted to certify this valuation",
         "Valuation date is within the period accepted for the reporting form",
+    ),
+    signatory=Signatory(
+        signed_by="a professional permitted to certify it under the FEMA rules",
+        name_label="Name of certifying professional",
+        details=(
+            ("Professional category",
+             "chartered accountant, SEBI-registered merchant banker or practising cost accountant; for a share swap, only a "
+             "SEBI-registered merchant banker or an investment banker outside India registered with the host-country regulator"),
+            *Signatory().details,
+        ),
     ),
 )
 
@@ -167,14 +202,27 @@ COMPANIES_ACT = ReportPurpose(
         "Section 247 requires the valuation to be made by a registered valuer appointed by the audit committee or, "
         "where there is none, the board of directors.",
         "The Companies (Registered Valuers and Valuation) Rules, 2017 require the report to follow the applicable valuation standards.",
-        "The valuer must not have a direct or indirect interest in the asset being valued, and must disclose any past interest.",
+        "A registered valuer may value only the asset classes they are registered for; shares fall under Securities or "
+        "Financial Assets. Where a firm or company is appointed, only a partner or director who is a registered valuer "
+        "for that asset class may sign.",
+        "The valuer must not have a direct or indirect interest in the asset being valued, and must not have had one in the "
+        "three years before the appointment or take one in the three years after the valuation.",
     ),
     checklist=(
         "Appointing authority (audit committee or board) and date of appointment recorded",
         "Registration number and asset class of the registered valuer stated",
-        "Declaration of independence and absence of interest included",
+        "Declaration of independence included: no interest now or in the three years before the appointment, and an "
+        "undertaking not to take one in the three years after the valuation",
         "Valuation standards followed are named",
         "Sources of information and procedures performed are listed",
+    ),
+    signatory=Signatory(
+        signed_by="the registered valuer",
+        name_label="Name of registered valuer",
+        details=(
+            ("Registration number", "registration number with the IBBI"),
+            ("Asset class of registration", "Securities or Financial Assets, for shares"),
+        ),
     ),
 )
 

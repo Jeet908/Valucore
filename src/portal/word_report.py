@@ -15,7 +15,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Pt, RGBColor
 
 from financial_engine.reporting.bank_report import FADE as BANK_FADE, METHOD as BANK_METHOD
-from .report_purposes import GENERAL, PrescribedValue, ReportPurpose
+from .report_purposes import GENERAL, PrescribedValue, ReportPurpose, Signatory
 from financial_engine.core.accounting import difference_text
 from src.exporters.audit_annexure import SCOPE_NOTE as ANNEXURE_SCOPE_NOTE, TITLE as ANNEXURE_TITLE, annexure_rows
 from src.exporters.model_checks import NOT_AN_AUDIT
@@ -31,8 +31,8 @@ LIMITING_CONDITIONS = (
     "certificate and was not audited by the preparer of this report.",
     "Projections are estimates of future performance; actual results will differ and the differences may be material.",
     "The value is stated as at the valuation date and for the stated purpose only, and should not be used for any other purpose.",
-    "This draft was generated with Parvouch. The registered valuer is responsible for reviewing the assumptions, "
-    "applying professional judgement and issuing the final report.",
+    "This draft was generated with Parvouch. The professional who signs the report is responsible for reviewing the "
+    "assumptions, applying professional judgement and issuing the final report.",
 )
 
 
@@ -115,7 +115,8 @@ def _cover(doc: Document, company: Mapping[str, Any], generated: str, purpose: R
     run.font.size = Pt(18)
     note = doc.add_paragraph()
     note_run = note.add_run(
-        f"Draft prepared with Parvouch on {generated}. For review, completion and signature by the registered valuer."
+        f"Draft prepared with Parvouch on {generated}. For review, completion and signature by "
+        f"{purpose.signatory.signed_by}."
     )
     note_run.font.color.rgb = MUTED
     note_run.italic = True
@@ -337,14 +338,14 @@ def _annexure(doc: Document, result: Mapping[str, Any], generated: str) -> None:
     _table(doc, rows, header=("Item", "Record"))
 
 
-def _conditions_and_signature(doc: Document, notes: list[str] | None) -> None:
+def _conditions_and_signature(doc: Document, notes: list[str] | None, signatory: Signatory) -> None:
     _heading(doc, "Assumptions and limiting conditions")
     for condition in (*LIMITING_CONDITIONS, RATES_SOURCED if notes else RATES_NOT_SOURCED):
         doc.add_paragraph(condition, style="List Number")
     _heading(doc, "Valuer's declaration and signature")
     _fill_in(doc.add_paragraph(), "valuer's statement of independence and conclusion of value")
-    for label in ("Name of registered valuer", "Registration number", "Place", "Date", "Signature"):
-        _labelled_line(doc, label, fill_hint="")
+    for label, hint in ((signatory.name_label, ""), *signatory.details, ("Place", ""), ("Date", ""), ("Signature", "")):
+        _labelled_line(doc, label, fill_hint=hint)
 
 
 def _regulatory(doc: Document, purpose: ReportPurpose) -> None:
@@ -386,7 +387,7 @@ def build_word_report(
     _market_check(doc, result.get("market_check"), str(company.get("currency") or ""))
     _range(doc, result.get("monte_carlo"), str(company.get("currency") or ""), purpose)
     _checks(doc, result.get("accounting_audit"), result.get("merkle_root_sha256"))
-    _conditions_and_signature(doc, result.get("model_notes"))
+    _conditions_and_signature(doc, result.get("model_notes"), purpose.signatory)
     _annexure(doc, result, generated)
 
     buffer = io.BytesIO()
