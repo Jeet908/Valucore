@@ -9,7 +9,7 @@ from pathlib import Path
 
 ALLOWED = re.compile(
     r"not an audit|no auditor has examined|not audited|audit trail|audit logs?\b"
-    r"|audited balance sheet|audit committee|certified by a professional"  # what the law asks of the client
+    r"|audited balance sheet|audit committee"  # what the law asks of the client
     r"|audit\(or\)\?",  # the pattern that finds a company's audit fees
     re.I,
 )
