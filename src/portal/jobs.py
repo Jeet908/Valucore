@@ -47,7 +47,7 @@ from .dependencies import AuthContext, get_verified_user, optional_audit_auth, r
 from .plans import account_summary, effective_plan, has_plan_feature, require_plan_feature, reserve_job
 from .security import _secure_cookies, check_csrf
 from .firm import validate_folder_for_upload
-from .report_purposes import get_purpose
+from .report_purposes import PURPOSES, get_purpose
 from .word_report import DOCX_MEDIA_TYPE, build_word_report, report_filename
 
 logger = logging.getLogger(__name__)
@@ -741,7 +741,7 @@ def download_job_file(
 @router.get("/jobs/{job_id}/report.docx")
 def download_word_report(
     job_id: str,
-    purpose: str = Query(default="general", pattern="^(general|rule_11ua|fema|companies_act)$"),
+    purpose: str = Query(default="general", pattern=f"^({'|'.join(PURPOSES)})$"),
     auth: AuthContext = Depends(require_scope("model:read", allow_guest=True)),
     db: Session = Depends(get_db),
 ) -> Response:

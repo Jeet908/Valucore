@@ -15,7 +15,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Pt, RGBColor
 
 from financial_engine.reporting.bank_report import FADE as BANK_FADE, METHOD as BANK_METHOD
-from .report_purposes import GENERAL, ReportPurpose
+from .report_purposes import GENERAL, PrescribedValue, ReportPurpose
 from financial_engine.core.accounting import difference_text
 from src.exporters.audit_annexure import SCOPE_NOTE as ANNEXURE_SCOPE_NOTE, TITLE as ANNEXURE_TITLE, annexure_rows
 from src.exporters.model_checks import NOT_AN_AUDIT
@@ -144,13 +144,23 @@ def _subject(doc: Document, company: Mapping[str, Any]) -> None:
     ])
 
 
-def _methodology(doc: Document, company: Mapping[str, Any], bank: Mapping[str, Any] | None = None) -> None:
+def _methodology(
+    doc: Document, company: Mapping[str, Any], bank: Mapping[str, Any] | None = None, prescribed: PrescribedValue | None = None,
+) -> None:
     _heading(doc, "Approach and method")
+    if prescribed:
+        _labelled_line(doc, "Method set by the rule", prescribed.method)
     if bank:
         doc.add_paragraph(f"Income approach: {BANK_METHOD[0].lower()}{BANK_METHOD[1:]}")
         doc.add_paragraph(f"{BANK_FADE} The cost of equity is estimated at {_pct(bank.get('cost_of_equity_pct'))}.")
+    else:
+        _cash_flow_method(doc, company)
+    # A rule that sets the method leaves no approach to choose or weight.
+    if not prescribed:
         _reasons(doc)
-        return
+
+
+def _cash_flow_method(doc: Document, company: Mapping[str, Any]) -> None:
     doc.add_paragraph(
         "Income approach: discounted cash flow (DCF). Free cash flows were projected from a linked, "
         "balanced three-statement model and discounted at the weighted average cost of capital (WACC), "
@@ -161,7 +171,6 @@ def _methodology(doc: Document, company: Mapping[str, Any], bank: Mapping[str, A
     doc.add_paragraph(
         "Market approach: comparable listed companies were used as a cross-check where peer data was available."
     )
-    _reasons(doc)
 
 
 def _reasons(doc: Document) -> None:
@@ -178,10 +187,29 @@ def aggregate_unit(company: Mapping[str, Any]) -> str:
     return "Cr" if str(company.get("currency") or "").upper() == "INR" else "B"
 
 
-def _conclusion(doc: Document, company: Mapping[str, Any], bank: Mapping[str, Any] | None = None) -> None:
+def _prescribed_value(doc: Document, prescribed: PrescribedValue | None) -> None:
+    """The value the rule itself defines, left for the valuer to complete."""
+    if not prescribed:
+        return
+    _heading(doc, prescribed.heading)
+    doc.add_paragraph(prescribed.intro)
+    for term, meaning in prescribed.terms:
+        paragraph = doc.add_paragraph()
+        paragraph.add_run(f"{term}: ").bold = True
+        paragraph.add_run(f"{meaning} ")
+        _fill_in(paragraph, "amount")
+    label, hint = prescribed.result
+    _labelled_line(doc, label, fill_hint=hint)
+
+
+def _conclusion(
+    doc: Document, company: Mapping[str, Any], bank: Mapping[str, Any] | None = None, purpose: ReportPurpose = GENERAL,
+) -> None:
     currency = str(company.get("currency") or "")
     unit_suffix = f" {aggregate_unit(company)}".rstrip()
-    _heading(doc, "Summary of value")
+    _heading(doc, "Income approach value (comparison only)" if purpose.prescribed else "Summary of value")
+    if purpose.value_note:
+        doc.add_paragraph().add_run(purpose.value_note).bold = True
     rows = [
         ("Enterprise value", _money(company.get("enterprise_value"), currency, unit_suffix)),
         ("Equity value", _money(company.get("equity_value"), currency, unit_suffix)),
@@ -198,7 +226,7 @@ def _conclusion(doc: Document, company: Mapping[str, Any], bank: Mapping[str, An
     per_share = _num(company.get("fair_value_per_share"))
     market = _num(company.get("current_market_price"))
     if per_share:
-        rows.append(("Value per share", _money(per_share, currency)))
+        rows.append(("Income approach value per share" if purpose.prescribed else "Value per share", _money(per_share, currency)))
     if market and per_share:
         gap = (per_share / market - 1.0) * 100.0
         direction = "above" if gap >= 0 else "below"
@@ -258,14 +286,14 @@ def _model_notes(doc: Document, notes: list[str] | None) -> None:
         doc.add_paragraph(str(note), style="List Bullet")
 
 
-def _range(doc: Document, monte_carlo: Mapping[str, Any] | None, currency: str) -> None:
+def _range(doc: Document, monte_carlo: Mapping[str, Any] | None, currency: str, purpose: ReportPurpose = GENERAL) -> None:
     if not monte_carlo:
         return
     percentiles = [("10th percentile", "pct_10"), ("25th percentile", "pct_25"), ("75th percentile", "pct_75"), ("90th percentile", "pct_90")]
     rows = [(label, _money(monte_carlo.get(key), currency)) for label, key in percentiles if monte_carlo.get(key) is not None]
     if not rows:
         return
-    _heading(doc, "Range of value")
+    _heading(doc, "Range of income approach value (comparison only)" if purpose.prescribed else "Range of value")
     doc.add_paragraph(
         "Per-share value across 10,000 simulated combinations of growth, margin and discount-rate assumptions:"
     )
@@ -349,13 +377,14 @@ def build_word_report(
     _engagement(doc, purpose)
     _subject(doc, company)
     bank = result.get("bank_valuation")
-    _methodology(doc, company, bank)
+    _methodology(doc, company, bank, purpose.prescribed)
     _regulatory(doc, purpose)
-    _conclusion(doc, company, bank)
+    _prescribed_value(doc, purpose.prescribed)
+    _conclusion(doc, company, bank, purpose)
     _valuer_judgements(doc, result.get("assumption_log"))
     _model_notes(doc, result.get("model_notes"))
     _market_check(doc, result.get("market_check"), str(company.get("currency") or ""))
-    _range(doc, result.get("monte_carlo"), str(company.get("currency") or ""))
+    _range(doc, result.get("monte_carlo"), str(company.get("currency") or ""), purpose)
     _checks(doc, result.get("accounting_audit"), result.get("merkle_root_sha256"))
     _conditions_and_signature(doc, result.get("model_notes"))
     _annexure(doc, result, generated)

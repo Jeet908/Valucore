@@ -83,7 +83,7 @@ def test_purpose_versions_name_the_rule_and_add_a_checklist():
     from src.portal.report_purposes import PURPOSES
 
     general = _text(build_word_report(RESULT, purpose=PURPOSES["general"]))
-    assert "Regulatory points" in general and "Rule 11UA sets out" not in general
+    assert "Regulatory points" in general and "Rule 11UA applies" not in general
 
     rule = _text(build_word_report(RESULT, purpose=PURPOSES["rule_11ua"]))
     assert "Valuation Report under Rule 11UA of the Income-tax Rules, 1962" in rule

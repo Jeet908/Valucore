@@ -1,6 +1,7 @@
 /**
- * Rule 11UA(1)(c)(b) of the Income-tax Rules, 1962: fair market value of
- * unquoted equity shares (net asset method used for transfers).
+ * Rule 57 (Table, Sl. No. 4) of the Income-tax Rules, 2026: fair market value
+ * of unquoted equity shares. For valuation dates before 1 April 2026, Rule
+ * 11UA(1)(c)(b) of the Income-tax Rules, 1962 sets the same formula.
  *
  *   FMV = (A + B + C + D - L) x (PV) / (PE)
  *
