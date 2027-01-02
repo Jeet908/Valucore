@@ -300,7 +300,7 @@ async def serve_pricing():
 
 @app.get("/tools/rule-11ua-calculator", response_class=HTMLResponse)
 async def serve_rule_11ua_calculator():
-    """Free Rule 11UA net-asset calculator (runs entirely in the browser)."""
+    """Free Rule 57 (formerly Rule 11UA) net-asset calculator. The address is kept so that old links still work."""
     return _read_page("rule_11ua_calculator.html")
 
 

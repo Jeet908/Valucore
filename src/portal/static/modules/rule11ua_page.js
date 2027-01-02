@@ -1,5 +1,5 @@
 /**
- * Wires the Rule 11UA calculator page. All maths lives in rule11ua.js;
+ * Wires the Rule 57 (formerly Rule 11UA) calculator page. All maths lives in rule11ua.js;
  * nothing is sent to the server.
  */
 import { FIELDS, rule11uaValue } from './rule11ua.js';

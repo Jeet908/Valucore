@@ -10,6 +10,17 @@ from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
+class PrescribedValue:
+    """A value the rule itself defines, for rules that the engine's discounted cash flow value does not meet."""
+
+    heading: str
+    method: str
+    intro: str
+    terms: tuple[tuple[str, str], ...]  # letter in the formula, what it stands for
+    result: tuple[str, str]  # label, hint for the open field
+
+
+@dataclass(frozen=True)
 class ReportPurpose:
     key: str
     label: str
@@ -18,7 +29,11 @@ class ReportPurpose:
     standard_hint: str
     regulatory_points: tuple[str, ...]
     checklist: tuple[str, ...]
+    value_note: str = ""  # warning printed right above the model's figures
+    prescribed: PrescribedValue | None = None
 
+
+NET_ASSET_FORMULA = "(A + B + C + D − L) × PV ÷ PE"
 
 GENERAL = ReportPurpose(
     key="general",
@@ -34,25 +49,89 @@ GENERAL = ReportPurpose(
     ),
 )
 
+# Checked on the Income Tax Department's site on 2 January 2027: rules 56 and 57 of the Income-tax Rules, 2026,
+# and sections 79 and 92 of the Income-tax Act, 2025.
+RULE_57 = ReportPurpose(
+    key="rule_57",
+    label="Income-tax: Rule 57 (from 1 April 2026)",
+    title="Valuation Report under Rule 57 of the Income-tax Rules, 2026",
+    purpose_line="Fair market value of unquoted equity shares under Rule 57 of the Income-tax Rules, 2026",
+    standard_hint="Rule 57 (Table, Sl. No. 4), Income-tax Rules, 2026",
+    regulatory_points=(
+        "Rule 57 applies where the valuation date is on or after 1 April 2026. For an earlier date, "
+        "use Rule 11UA of the Income-tax Rules, 1962.",
+        f"For unquoted equity shares the rule gives one method, the net asset formula {NET_ASSET_FORMULA}. "
+        "It has no discounted cash flow option.",
+        "The valuation date (Rule 56) is the date the shares are received for section 92, the date they are transferred "
+        "for section 79, and the date inventory is converted into, or treated as, a capital asset for section 26(2)(j).",
+        "For an Indian company the rule needs the audited balance sheet drawn up on the valuation date (Rule 56).",
+        "Other unquoted shares and securities, such as preference shares, are not valued with this formula. They are taken "
+        "at the price they would fetch in the open market, and a report from a merchant banker or an accountant may be "
+        "obtained (Table, Sl. No. 5).",
+    ),
+    checklist=(
+        "Section of the Income-tax Act, 2025 under which the valuation is required is identified",
+        "Valuation date is stated and is on or after 1 April 2026",
+        "Audited balance sheet drawn up on the valuation date is on file",
+        "Registered valuer's report for jewellery and artistic work (B) is on file, if the company holds any",
+        "Shares and securities the company holds (C) are valued under the same rule",
+        "Stamp duty value of immovable property (D) is on file, if the company holds any",
+        "Each amount left out of the assets (A) and the liabilities (L) is listed with its reason",
+    ),
+    value_note=(
+        "This is not the fair market value under Rule 57. The rule does not accept the income approach for unquoted "
+        "equity shares, so this value and the figures after it are for comparison only."
+    ),
+    prescribed=PrescribedValue(
+        heading="Fair market value under Rule 57",
+        method=f"Net asset value, {NET_ASSET_FORMULA}. The income approach described below is for comparison only.",
+        intro=(
+            f"Fair market value of unquoted equity shares = {NET_ASSET_FORMULA}. Parvouch has not worked out this value, "
+            "because it needs market values and stamp duty values that are not in the books. Complete each line from the "
+            "audited balance sheet and the supporting valuations. The free Rule 57 calculator on the Parvouch site does "
+            "the arithmetic."
+        ),
+        terms=(
+            ("A", "book value of all assets other than jewellery, artistic work, shares, securities and immovable property, "
+                  "less income-tax paid (net of refund claimed) and amounts that do not represent the value of any asset"),
+            ("B", "open-market value of jewellery and artistic work, from a registered valuer's report"),
+            ("C", "fair market value of shares and securities, determined under this rule"),
+            ("D", "stamp duty value of immovable property"),
+            ("L", "book value of liabilities, leaving out equity capital, reserves and surplus other than those set apart "
+                  "towards depreciation, undeclared dividends, excess tax provision, provisions for unascertained "
+                  "liabilities, and contingent liabilities other than arrears of cumulative preference dividend"),
+            ("PV", "paid-up value of one equity share"),
+            ("PE", "total paid-up equity share capital in the balance sheet"),
+        ),
+        result=("Fair market value per equity share", NET_ASSET_FORMULA),
+    ),
+)
+
 RULE_11UA = ReportPurpose(
     key="rule_11ua",
-    label="Income-tax: Rule 11UA",
+    label="Income-tax: Rule 11UA (before 1 April 2026)",
     title="Valuation Report under Rule 11UA of the Income-tax Rules, 1962",
     purpose_line="Fair market value of unquoted equity shares under Rule 11UA of the Income-tax Rules, 1962",
     standard_hint="Rule 11UA, Income-tax Rules, 1962; ICAI Valuation Standards 2018",
     regulatory_points=(
-        "Rule 11UA sets out the methods for determining the fair market value of unquoted equity shares, "
-        "including the book-value (net asset) method and the discounted cash flow method.",
-        "Where the DCF method is used, the rule specifies who may issue the report. Confirm that the signatory "
-        "is eligible for the section under which the valuation is made.",
+        "Rule 11UA applies where the valuation date is before 1 April 2026. From that date, "
+        "use Rule 57 of the Income-tax Rules, 2026.",
+        "Where shares were received or transferred (sections 56(2)(x) and 50CA), the rule sets the net asset formula "
+        f"{NET_ASSET_FORMULA}. A discounted cash flow value is not the fair market value in that case.",
+        "The discounted cash flow method counts only for shares issued under section 56(2)(viib), and only when a merchant "
+        "banker determines the value. That section was withdrawn from assessment year 2025-26.",
         "The valuation date must match the date the rule requires for the transaction (for example, the date of issue or transfer).",
     ),
     checklist=(
         "Section of the Income-tax Act under which the valuation is required is identified",
         "Method chosen (DCF or book value) is permitted for that section and the choice is recorded",
         "Signatory's eligibility to issue this report is confirmed",
-        "Book-value (net asset) figure computed from the audited balance sheet, if required",
+        "Net asset figure computed from the audited balance sheet, if required",
         "Projections are approved by management and the approval is on file",
+    ),
+    value_note=(
+        "Where shares were received or transferred, this is not the fair market value under Rule 11UA: use the net asset "
+        "formula. It counts only for shares issued under section 56(2)(viib), when a merchant banker determines it."
     ),
 )
 
@@ -99,7 +178,7 @@ COMPANIES_ACT = ReportPurpose(
     ),
 )
 
-PURPOSES: dict[str, ReportPurpose] = {p.key: p for p in (GENERAL, RULE_11UA, FEMA, COMPANIES_ACT)}
+PURPOSES: dict[str, ReportPurpose] = {p.key: p for p in (GENERAL, RULE_57, FEMA, COMPANIES_ACT, RULE_11UA)}
 
 
 def get_purpose(key: str | None) -> ReportPurpose:

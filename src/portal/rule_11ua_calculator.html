@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Rule 11UA Calculator: Fair Market Value of Unquoted Equity Shares (NAV method) | Parvouch</title>
-    <meta name="description" content="Free Rule 11UA(1)(c)(b) calculator for the fair market value of unquoted equity shares: (A + B + C + D − L) × PV / PE, with every adjustment shown step by step. For CAs, registered valuers and finance teams.">
+    <title>Rule 57 Calculator (formerly Rule 11UA): Fair Market Value of Unquoted Equity Shares | Parvouch</title>
+    <meta name="description" content="Free calculator for the fair market value of unquoted equity shares under Rule 57 of the Income-tax Rules, 2026 (formerly Rule 11UA): (A + B + C + D − L) × PV / PE, with every adjustment shown step by step. For CAs, registered valuers and finance teams.">
     <link rel="canonical" href="/tools/rule-11ua-calculator">
     <link rel="icon" href="/favicon.ico">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&family=Caveat:wght@600&display=swap">
@@ -26,7 +26,7 @@
             <nav aria-label="Primary">
                 <a href="/pricing">Pricing</a>
                 <a href="/tools/dcf-calculator">DCF calculator</a>
-                <a href="/tools/rule-11ua-calculator" aria-current="page">Rule 11UA calculator</a>
+                <a href="/tools/rule-11ua-calculator" aria-current="page">Rule 57 calculator</a>
                 <a href="/app">Sign in</a>
             </nav>
             <a class="btn btn-small" href="/app">Start free</a>
@@ -34,9 +34,9 @@
     </header>
 
     <main class="tool">
-        <h1>Rule 11UA calculator: fair market value of unquoted equity shares</h1>
-        <p class="lede">Net asset value under Rule 11UA(1)(c)(b), the method used when unquoted equity shares are transferred (for example under sections 56(2)(x) and 50CA). Enter the balance-sheet figures; every adjustment is shown so you can tie it back to the accounts.</p>
-        <p class="tool-meta">Free tool, Income-tax Rules, 1962</p>
+        <h1>Rule 57 calculator (formerly Rule 11UA): fair market value of unquoted equity shares</h1>
+        <p class="lede">Net asset value under Rule 57 of the Income-tax Rules, 2026, used when unquoted equity shares are received or transferred (sections 92 and 79 of the Income-tax Act, 2025). Enter the balance-sheet figures; every adjustment is shown so you can tie it back to the accounts.</p>
+        <p class="tool-meta">Free tool. Valuation dates from 1 April 2026: Rule 57. Dates before 1 April 2026: Rule 11UA(1)(c)(b), same formula.</p>
         <div class="formula" aria-label="Formula">FMV = (A + B + C + D − L) × PV ÷ PE<svg class="doodle doodle-pencil scribble" viewBox="0 0 80 80" aria-hidden="true"><path class="draw" d="M14 66 L58 22 L68 32 L24 76 Z"/><path class="draw" d="M14 66 L9 78 L24 76"/><path class="draw ink-red" d="M58 22 L64 16 C66 14 70 14 72 16 L74 18 C76 20 76 24 74 26 L68 32"/></svg></div>
 
         <div class="grid">
@@ -52,7 +52,7 @@
                 <fieldset>
                     <legend>B, C, D · Assets at market value</legend>
                     <div class="field"><label for="jewelleryArtFmv">B: jewellery and artistic work at open-market value (registered valuer’s report)</label><input id="jewelleryArtFmv" inputmode="decimal"></div>
-                    <div class="field"><label for="sharesSecuritiesFmv">C: shares and securities at fair market value under Rule 11UA</label><input id="sharesSecuritiesFmv" inputmode="decimal"></div>
+                    <div class="field"><label for="sharesSecuritiesFmv">C: shares and securities at fair market value under the same rule</label><input id="sharesSecuritiesFmv" inputmode="decimal"></div>
                     <div class="field"><label for="immovableStampValue">D: immovable property at stamp duty value</label><input id="immovableStampValue" inputmode="decimal"></div>
                 </fieldset>
                 <fieldset>
@@ -90,7 +90,7 @@
                         <tr><td>Value of shares transferred</td><td id="out-total">—</td></tr>
                     </tbody>
                 </table>
-                <p style="margin:1.2rem 0 0.6rem; font-size:0.92rem;">Need the full report? Parvouch turns a Tally export into a balanced model, a DCF and an editable Rule 11UA report.</p>
+                <p style="margin:1.2rem 0 0.6rem; font-size:0.92rem;">Need the full report? Parvouch turns a Tally export into a balanced model, a DCF and an editable Word report.</p>
                 <a class="btn" href="/app">Try it free</a>
             </aside>
         </div>
@@ -98,8 +98,10 @@
         <section class="notes" style="margin-top:3rem;">
             <h2>Notes before you rely on this</h2>
             <ul>
-                <li>This applies the net asset formula in Rule 11UA(1)(c)(b) as published by the Income Tax Department. It does not cover the other valuation options available in some cases, such as a merchant banker’s DCF valuation.</li>
-                <li>Section 56(2)(viib) (tax on share premium, “angel tax”) was withdrawn by the Finance (No. 2) Act, 2024 from assessment year 2025-26. Check which provision and which year apply to your transaction.</li>
+                <li>This applies the net asset formula in Rule 57 (Table, Sl. No. 4) as published by the Income Tax Department. For unquoted equity shares, Rule 57 has no discounted cash flow option.</li>
+                <li>The valuation date is the day the shares are received (section 92) or transferred (section 79). For an Indian company, use the audited balance sheet drawn up on the valuation date (Rule 56).</li>
+                <li>For a date before 1 April 2026, Rule 11UA(1)(c)(b) of the Income-tax Rules, 1962 sets the same formula, for sections 56(2)(x) and 50CA of the old Act. A merchant banker’s DCF value counted only for shares issued under section 56(2)(viib) (“angel tax”), which was withdrawn from assessment year 2025-26.</li>
+                <li>Preference shares and other unquoted securities are valued at their open-market price, not with this formula.</li>
                 <li>B and C need supporting valuations, and D needs the stamp duty value on the valuation date.</li>
                 <li>This is a working aid, not tax or legal advice. Have the figures and the current text of the rule checked by a qualified professional before filing or signing.</li>
                 <li>Nothing you type here leaves your browser.</li>
@@ -111,7 +113,7 @@
     <footer class="site-footer">
         <div class="wrap footer-row">
             <p>Parvouch, valuation software for professionals. Not investment advice.</p>
-            <nav aria-label="Footer"><a href="/pricing">Pricing</a><a href="/verify">Verify a report</a><a href="/tools/rule-11ua-calculator">Rule 11UA calculator</a><a href="/tools/dcf-calculator">DCF calculator</a><a href="/about">About</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/refunds">Refunds</a><a href="/app">App</a></nav>
+            <nav aria-label="Footer"><a href="/pricing">Pricing</a><a href="/verify">Verify a report</a><a href="/tools/rule-11ua-calculator">Rule 57 calculator</a><a href="/tools/dcf-calculator">DCF calculator</a><a href="/about">About</a><a href="/contact">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/refunds">Refunds</a><a href="/app">App</a></nav>
         </div>
     </footer>
 
